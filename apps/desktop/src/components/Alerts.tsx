@@ -13,11 +13,18 @@ export const LEVEL_ICON = {
   error: <CircleAlert className="size-4 text-danger" />,
 };
 
-/** Text of a device event (alert or operation), in the user's language. */
-export function eventText(t: ReturnType<typeof useT>, lang: "en" | "it", e: FleetEvent) {
+/**
+ * Text of a device event in the user's language, or `null` for what needs no note. Device
+ * events (`fleet.ev.*`) first; otherwise it is an alert of that device's engine, read like
+ * this computer's own (`alertText`): never a raw code.
+ */
+export function eventText(t: ReturnType<typeof useT>, lang: "en" | "it", e: FleetEvent): string | null {
   const key = `fleet.ev.${e.code}`;
-  const base = t(key) === key ? translateError(lang, e.code) : t(key);
-  return e.detail ? `${base} · ${translateError(lang, e.detail)}` : base;
+  if (t(key) === key) return alertText(lang, e);
+  // A measured value ("92 °C") or a translated error is worth adding; a raw one isn't.
+  const d = e.detail ? translateError(lang, e.detail) : "";
+  const measured = /\d\s*(°C|%|k?W\b)/.test(d);
+  return d && (d !== e.detail || measured) ? `${t(key)} · ${d}` : t(key);
 }
 
 export interface Note {
@@ -38,18 +45,23 @@ export function useNotes(): Note[] {
   const t = useT();
   const lang = useLang();
   const alerts = useApp((s) => s.status?.alerts);
+  // The status (and its alerts) is the shown computer's.
+  const shownName = useApp((s) => s.fleet?.devices.find((d) => d.id === (s.target ?? "local"))?.name);
   const events = useApp((s) => s.events);
   return useMemo(() => {
-    const here = t("nav.computer");
+    const here = shownName ?? t("switcher.thisComputer");
     const local = (alerts ?? []).flatMap((a) => {
       const text = alertText(lang, a);
       return text ? [{ key: `a${a.id}`, ts: a.ts, level: a.level, text, source: here }] : [];
     });
     const devices = events
       .filter((e) => e.deviceId !== "local")
-      .map((e) => ({ key: `e${e.id}`, ts: e.ts, level: e.level, text: eventText(t, lang, e), source: e.deviceName ?? t("fleet.alerts.general") }));
+      .flatMap((e) => {
+        const text = eventText(t, lang, e);
+        return text ? [{ key: `e${e.id}`, ts: e.ts, level: e.level, text, source: e.deviceName ?? t("fleet.alerts.general") }] : [];
+      });
     return [...local, ...devices].sort((a, b) => b.ts - a.ts);
-  }, [alerts, events, lang, t]);
+  }, [alerts, events, lang, t, shownName]);
 }
 
 /** Warnings and errors not seen yet: the badge in the sidebar. */

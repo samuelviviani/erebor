@@ -72,9 +72,11 @@ function MinerRow({ kind }: { kind: MinerKind }) {
           )}
         </span>
         <span className="flex shrink-0 gap-1.5">
-          <Button size="sm" variant="ghost" onClick={select} disabled={busy}>
-            {t("mining.select.short")}
-          </Button>
+          {select && (
+            <Button size="sm" variant="ghost" onClick={select} disabled={busy}>
+              {t("mining.select.short")}
+            </Button>
+          )}
           {pinned && (!m.path || outdated || !m.verified) && (
             <Button
               size="sm"

@@ -118,24 +118,6 @@ export function StatusBar({ control = true }: { control?: boolean }) {
   };
   return (
     <div className="flex min-h-14 min-w-0 items-center gap-3 text-sm">
-      {/* The power key from Home, small: it shows the state and is the switch, on every page. */}
-      {status && control && (
-        <button
-          type="button"
-          onClick={toggle}
-          disabled={busy || (!active && !!status.startBlocker)}
-          aria-label={active ? t("dash.stop.long") : t("dash.start.long")}
-          title={active ? t("dash.stop.long") : t("dash.start.long")}
-          className="group press -ml-1 shrink-0 rounded-full disabled:opacity-50"
-        >
-          <PowerKnob
-            running={state === "running"}
-            paused={state === "paused" || held}
-            busy={busy || phase.busy}
-            size="sm"
-          />
-        </button>
-      )}
       <div
         role="status"
         aria-live="polite"
@@ -151,6 +133,25 @@ export function StatusBar({ control = true }: { control?: boolean }) {
           </span>
         </span>
       </div>
+      {/* The power key from Home, small, at the far right: it shows the state and is the
+          switch on every page, and the text beside it never moves. */}
+      {status && control && (
+        <button
+          type="button"
+          onClick={toggle}
+          disabled={busy || (!active && !!status.startBlocker)}
+          aria-label={active ? t("dash.stop.long") : t("dash.start.long")}
+          title={active ? t("dash.stop.long") : t("dash.start.long")}
+          className="group press shrink-0 rounded-full disabled:opacity-50"
+        >
+          <PowerKnob
+            running={state === "running"}
+            paused={state === "paused" || held}
+            busy={busy || phase.busy}
+            size="sm"
+          />
+        </button>
+      )}
     </div>
   );
 }

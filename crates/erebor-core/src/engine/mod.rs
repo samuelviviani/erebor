@@ -391,6 +391,9 @@ pub struct Engine {
     gpu_table: coins::GpuTable,
     /// Last push per alert code (rate limit).
     pushed: HashMap<String, Instant>,
+    /// A coin picked while mining needs a miner that isn't installed yet: mining starts
+    /// again once `spawn_install` has put it in place.
+    start_after_install: bool,
     /// "Stop for a while": when to start again, and whether the schedule had started it.
     resume_at: Option<(Instant, bool)>,
     /// Since when the GPU hashrate is below normal, and the last restart it caused.
@@ -569,6 +572,7 @@ impl Engine {
             drop_restart_at: None,
             resume_at: None,
             pushed: HashMap::new(),
+            start_after_install: false,
             gpu_table,
             tune: None,
             on_backup: false,
@@ -614,6 +618,10 @@ impl Engine {
         if !notify::has_telegram(n) || notify::quiet_now(n) {
             return;
         }
+        // Only what needs the person: what Erebor fixes by itself stays in the app.
+        let Some((headline, body)) = notify::message(&self.config.language, code, detail) else {
+            return;
+        };
         if self
             .pushed
             .get(code)
@@ -622,8 +630,7 @@ impl Engine {
             return;
         }
         self.pushed.insert(code.to_string(), Instant::now());
-        let (n, title) = (n.clone(), format!("Erebor · {}", self.worker_label()));
-        let body = notify::text(&self.config.language, code, detail);
+        let (n, title) = (n.clone(), format!("{} · {headline}", self.worker_label()));
         std::thread::spawn(move || notify::send(&n, &title, &body));
     }
 
@@ -642,11 +649,12 @@ impl Engine {
         if n.telegram_token.is_empty() || n.telegram_chat.is_empty() {
             return Err("notify_not_configured".into());
         }
-        let title = format!("Erebor · {}", self.worker_label());
+        let (headline, body) =
+            notify::message(&self.config.language, "test", None).unwrap_or_default();
         Ok((
             n.clone(),
-            title,
-            notify::text(&self.config.language, "test", None),
+            format!("{} · {headline}", self.worker_label()),
+            body,
         ))
     }
 

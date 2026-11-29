@@ -146,6 +146,10 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
     }
     match cmd {
         Cmd::Start => mining(dir, MiningCmd::Start(Default::default()), json),
+        Cmd::Advanced => {
+            println!("{}", ui::advanced_help());
+            Ok(())
+        }
         Cmd::Service { state } => service(dir, state, json),
         Cmd::Power { level } => power(dir, level, json),
         Cmd::Update => update(dir, json),

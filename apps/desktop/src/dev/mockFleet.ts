@@ -51,7 +51,7 @@ export function mockFleet(withDevices: boolean) {
   const events: FleetEvent[] = [];
   const ev = (deviceId: string | null, level: FleetEvent["level"], code: string, detail: string | null = null) =>
     events.unshift({ id: seq++, ts: Math.floor(Date.now() / 1000), deviceId, deviceName: devices.find((d) => d.id === deviceId)?.name ?? null, level, code, detail });
-  let devices: DeviceRow[] = [row({ id: "local", name: "This PC", kind: "local_pc", simulated: false, conn: "offline" })];
+  let devices: DeviceRow[] = [row({ id: "local", name: "This PC", kind: "local_pc", simulated: false })];
   if (withDevices) {
     devices.push(
       row({ id: "agent:rig1", name: "sim-rig-1", kind: "gpu_rig", mining: "mining", hashrate: 2430, revenueDay: 0.31, costDay: 0.84, netDay: -0.53 }),

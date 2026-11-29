@@ -31,6 +31,7 @@ to release unless it passes. `cargo audit` needs `cargo install --locked cargo-a
 | Other devices (registry, live state, alerts, bulk ops) | `crates/erebor-core/src/controller/` (see `mod.rs` header) |
 | Notification texts (system notifications, Telegram) | `crates/erebor-core/src/notify.rs` |
 | Tray, system notifications, window, app startup | `apps/desktop/src-tauri/src/main.rs` |
+| macOS menu bar panel (click on the pickaxe) | `src-tauri/src/panel.rs` (window) + `src/TrayPanel.tsx` (view) |
 | `erebor` commands | `crates/erebor-cli/src/args.rs` (clap) → `main.rs::run` → `status.rs` / `mining.rs` / `settings.rs` / `agent.rs` / `fleet.rs` |
 | UI ↔ Rust types and calls | `apps/desktop/src/lib/api.ts` (mirror of the serde structs, camelCase) |
 | UI state, polling | `apps/desktop/src/lib/store.ts` |
@@ -42,7 +43,13 @@ to release unless it passes. `cargo audit` needs `cargo install --locked cargo-a
 ## Recipes
 
 - **New engine command**: method on `Engine` → arm in `rpc::call` → function in `api.ts` →
-  case in `dev/mockBackend.ts` → test in the engine module's `tests.rs`.
+  case in `dev/mockBackend.ts` → test in the engine module's `tests.rs`. If the pages use it
+  for another computer too, add it to `REMOTE_ENGINE` in `remote/server.rs` (and to
+  `ENGINE_MUTATING` if it changes something).
+- **Pages and the selected computer**: every `api.*` call goes to the computer picked in the
+  sidebar (`store.selectDevice` → `fleet_engine` → agent `engine`). Something only this
+  computer can do (file picker, its disk, login item) hides behind `useRemote()`; this
+  computer's own config goes through `own.*`.
 - **New config field**: field + default in `config.rs` (validate it if a user can type it) →
   `AppConfig` in `api.ts` → default in `mockBackend.ts`.
 - **New alert**: `self.alert(Level::…, "code", detail)` in the engine → `alert.code` in both

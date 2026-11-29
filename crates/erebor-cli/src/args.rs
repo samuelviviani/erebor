@@ -6,8 +6,11 @@ use super::*;
 #[command(
     name = "erebor",
     version,
-    about = "Erebor mining manager — terminal interface",
+    about = "Erebor · mining on this computer",
     styles = ui::HELP,
+    // Only the everyday commands (ui::MAIN); the rest is in `erebor advanced`.
+    before_help = ui::main_help(),
+    help_template = ui::help_template(),
     after_help = ui::after_help(),
 )]
 pub(crate) struct Cli {
@@ -26,6 +29,8 @@ pub(crate) struct Cli {
 pub(crate) enum Cmd {
     /// Start mining. Erebor keeps running in the background after this terminal closes.
     Start,
+    /// Every command not in `erebor --help`: other devices, settings by name, pools…
+    Advanced,
     /// Stop mining.
     Stop,
     /// Mining state, hashrate, pool, shares, temperature, power.

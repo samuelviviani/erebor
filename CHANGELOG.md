@@ -4,8 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
-## [0.1.10] - 2026-11-28
+## [0.1.10] - 2026-11-29
 
+- Pick a computer at the top of the sidebar: Home, Coins, This computer, Energy, Earnings and Settings then show and control that computer through its agent.
+- macOS menu bar panel: click the pickaxe for status and quick controls without opening the window.
+- New installer artwork for Windows (NSIS, English and Italian) and the macOS DMG.
+- `erebor --help` lists the everyday commands; `erebor advanced` lists the rest by topic.
+- XMRig 6.27.0 and SRBMiner 3.9.2.
 - Add `erebor agent setup` and an `--agent` installer mode for one-step pairing, including a running miner without interruption.
 - Configure UFW for trusted local networks on Linux and improve LAN discovery when broadcast is blocked.
 - Refine the Devices controls, filters, tags and pairing dialog.

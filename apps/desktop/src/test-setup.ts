@@ -1,5 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 
+// jsdom has no layout: scrolling to a part of a page does nothing (tests spy on it).
+Element.prototype.scrollIntoView ??= function () {};
+Element.prototype.scrollTo ??= function () {};
+
 // The quick guide opens on first launch; tests that need it clear this flag.
 beforeEach(() => localStorage.setItem("erebor.guideSeen", "1"));
 

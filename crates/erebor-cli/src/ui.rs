@@ -51,42 +51,130 @@ pub const HELP: clap::builder::Styles = clap::builder::Styles::styled()
     .valid(OK)
     .invalid(WARN);
 
+/// The commands `erebor --help` shows: what someone mining on this computer uses.
+/// Everything else is in `ADVANCED` (`erebor advanced`). A test keeps every command in
+/// one of the two lists.
+pub const MAIN: &[(&str, &str)] = &[
+    ("status", "Is it mining, how fast, what it earns"),
+    (
+        "start",
+        "Start mining (it goes on after you close the terminal)",
+    ),
+    ("stop", "Stop mining"),
+    ("monitor", "Live dashboard with controls"),
+    (
+        "coins",
+        "Coins this computer can mine · coins set <ID|auto>",
+    ),
+    ("power", "How hard to work: eco, balanced or max"),
+    ("wallet", "Where your earnings are paid"),
+    (
+        "agent setup",
+        "Let the Erebor app manage this computer (pairing code)",
+    ),
+    (
+        "service",
+        "Mine always, also after a restart: service on|off",
+    ),
+    (
+        "doctor",
+        "Find out what's wrong: hardware, miners, wallet, pool",
+    ),
+    ("update", "Install the latest Erebor"),
+    (
+        "advanced",
+        "Every other command: other devices, settings, pools…",
+    ),
+];
+
+/// `erebor advanced`, by topic.
+pub const ADVANCED: &[(&str, &[(&str, &str)])] = &[
+    (
+        "Other devices (managed from this computer)",
+        &[
+            (
+                "devices",
+                "Computers, rigs and ASICs: list, add, state, logs",
+            ),
+            (
+                "mining",
+                "Start, stop, restart · --device, --group or --all",
+            ),
+            ("groups", "Group devices (\"GPU rigs\", \"ASIC farm\")"),
+            ("profiles", "One mining setup applied to many devices"),
+            ("sim", "A simulated farm to try all this without hardware"),
+        ],
+    ),
+    (
+        "This computer",
+        &[
+            ("onboard", "The guided setup again, every option reviewed"),
+            ("config", "Every setting by name: config get|set <key>"),
+            ("pools", "Mining pools: list, test, choose"),
+            ("miner", "Install a miner program (verified releases)"),
+            ("hardware", "CPU, GPUs and sensors detected"),
+            ("device", "This computer's name and id"),
+            ("agent", "The background process, pairing and controllers"),
+            ("logs", "What the engine has been doing (-f to follow)"),
+            ("export", "Mining history as CSV"),
+            ("demo", "Simulated mining, nothing real: demo on|off"),
+        ],
+    ),
+];
+
+fn list(items: &[(&str, &str)]) -> String {
+    items
+        .iter()
+        .map(|(cmd, what)| format!("  {}{what}\n", paint(format!("{cmd:<14}"), CMD)))
+        .collect()
+}
+
+/// The command list of `erebor --help` (before the options).
+pub fn main_help() -> String {
+    format!("{}{}", paint("Commands:\n", BRAND), list(MAIN).trim_end())
+}
+
+/// `erebor --help`: the hand-made command list (`main_help`) instead of clap's.
+pub fn help_template() -> String {
+    format!(
+        "{{about-with-newline}}\n{{usage-heading}} {{usage}}\n\n{{before-help}}{}\n{{options}}{{after-help}}",
+        paint("Options:", BRAND)
+    )
+}
+
+/// What `erebor advanced` prints.
+pub fn advanced_help() -> String {
+    let mut s = String::new();
+    for (title, items) in ADVANCED {
+        s += &format!("{}{}\n", paint(format!("{title}:\n"), BRAND), list(items));
+    }
+    s + &paint(
+        "Details of any command: erebor help <command> · docs/CLI.md",
+        DIM,
+    )
+}
+
 /// The text after `erebor --help`: examples, then exit codes.
 pub fn after_help() -> String {
     let mut s = paint("Examples:\n", BRAND);
     for (cmd, what) in [
         ("erebor", "dashboard (first time: guided setup)"),
-        (
-            "erebor coins set XMR",
-            "mine one coin (auto: the most profitable)",
-        ),
-        ("erebor config set performance.preset custom", ""),
-        (
-            "erebor config set performance.customThreadsPercent 75",
-            "custom share of CPU threads",
-        ),
-        (
-            "erebor config set energy.pricePerKwh 0.25",
-            "net earnings, stop if unprofitable",
-        ),
-        (
-            "erebor config set pool.worker rig01",
-            "worker name on the pool",
-        ),
+        ("erebor coins set auto", "mine the most profitable coin"),
+        ("erebor power eco", "quieter and cooler"),
         ("erebor service on", "mine always, also after a restart"),
-        ("erebor logs -f", "follow the engine log"),
+        ("erebor agent setup", "then type the code in the Erebor app"),
         ("erebor status --json", "for scripts and monitoring"),
     ] {
-        s += &format!("  {}", paint(format!("{cmd:<55}"), CMD));
-        if !what.is_empty() {
-            s += &paint(what, DIM);
-        }
-        s += "\n";
+        s += &format!(
+            "  {}{}\n",
+            paint(format!("{cmd:<24}"), CMD),
+            paint(what, DIM)
+        );
     }
     s += &format!(
         "\n{}\n{}",
         paint(
-            "Every setting: erebor config · details: erebor help <command> · docs/CLI.md",
+            "More commands: erebor advanced · details: erebor help <command>",
             DIM
         ),
         paint(

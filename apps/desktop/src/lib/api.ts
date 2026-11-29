@@ -481,6 +481,25 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>("call", { cmd, args });
 }
 
+/** Computer the pages are showing: `null` = this one, else a device id (`fleet_engine`). */
+let target: string | null = null;
+export const setTarget = (id: string | null) => {
+  target = id;
+};
+
+/** An engine command for the selected computer. Every `api` call goes through here. */
+function engine<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return target == null ? call<T>(cmd, args) : call<T>("fleet_engine", { id: target, cmd, args: args ?? null });
+}
+
+/** This computer's own config, whatever is selected (language and theme live there). */
+export const own = {
+  getConfig: () => call<AppConfig>("get_config"),
+  updateConfig: (config: AppConfig) => call<AppConfig>("update_config", { config }),
+  /** Before this app updates itself: its mining resumes in the new version. */
+  prepareUpdate: () => call<void>("prepare_update"),
+};
+
 /** This app only: start at login. */
 export const local = {
   loginItem: () => invoke<boolean>("login_item"),
@@ -488,47 +507,53 @@ export const local = {
     invoke<void>("set_login_item", { enabled }),
 };
 
+/** The macOS menu bar panel (src-tauri/src/panel.rs): size, hide, open a page, quit. */
+export const trayPanel = (
+  action: "fit" | "hide" | "open" | "quit",
+  args: { height?: number; page?: string; id?: string } = {},
+) => invoke<void>("panel", { action, ...args }).catch(() => {});
+
 export const api = {
-  appInfo: () => call<AppInfo>("app_info"),
-  getConfig: () => call<AppConfig>("get_config"),
+  appInfo: () => engine<AppInfo>("app_info"),
+  getConfig: () => engine<AppConfig>("get_config"),
   updateConfig: (config: AppConfig) =>
-    call<AppConfig>("update_config", { config }),
+    engine<AppConfig>("update_config", { config }),
   validateWallet: (address: string) =>
-    call<AddressInfo>("validate_wallet", { address }),
-  coinOptions: () => call<CoinOption[]>("coin_options"),
+    engine<AddressInfo>("validate_wallet", { address }),
+  coinOptions: () => engine<CoinOption[]>("coin_options"),
   validateCoinWallet: (coin: string, address: string) =>
-    call<void>("validate_coin_wallet", { coin, address }),
-  poolCatalog: () => call<PoolInfo[]>("pool_catalog"),
+    engine<void>("validate_coin_wallet", { coin, address }),
+  poolCatalog: () => engine<PoolInfo[]>("pool_catalog"),
   checkPool: (host: string, port: number) =>
-    call<number>("check_pool", { host, port }),
-  poolAccount: () => call<PoolAccount>("pool_account"),
-  detectHardware: () => call<HardwareInfo>("detect_hardware"),
+    engine<number>("check_pool", { host, port }),
+  poolAccount: () => engine<PoolAccount>("pool_account"),
+  detectHardware: () => engine<HardwareInfo>("detect_hardware"),
   installMiner: (kind: MinerKind = "xmrig") =>
-    call<void>("install_miner", { kind }),
-  allowInDefender: () => call<AppConfig>("allow_in_defender"),
+    engine<void>("install_miner", { kind }),
+  allowInDefender: () => engine<AppConfig>("allow_in_defender"),
   selectMiner: (path: string, kind: MinerKind = "xmrig") =>
-    call<AppConfig>("select_miner", { path, kind }),
-  runBenchmark: () => call<void>("run_benchmark"),
-  cancelJob: () => call<void>("cancel_job"),
-  startMining: () => call<void>("start_mining"),
-  stopMining: () => call<void>("stop_mining"),
-  resumeMining: () => call<void>("resume_mining"),
-  getStatus: () => call<Status>("get_status"),
-  getLogs: () => call<string[]>("get_logs"),
+    engine<AppConfig>("select_miner", { path, kind }),
+  runBenchmark: () => engine<void>("run_benchmark"),
+  cancelJob: () => engine<void>("cancel_job"),
+  startMining: () => engine<void>("start_mining"),
+  stopMining: () => engine<void>("stop_mining"),
+  resumeMining: () => engine<void>("resume_mining"),
+  getStatus: () => engine<Status>("get_status"),
+  getLogs: () => engine<string[]>("get_logs"),
   /** Statistics for the `rangeSecs` before `to` (unix seconds; default now). */
   getStats: (rangeSecs: number, to?: number) =>
-    call<StatsReport>("get_stats", { rangeSecs, to: to ?? null }),
-  exportConfig: () => call<string>("export_config"),
+    engine<StatsReport>("get_stats", { rangeSecs, to: to ?? null }),
+  exportConfig: () => engine<string>("export_config"),
   /** Before an app update restarts Erebor: mining resumes in the new version. */
-  prepareUpdate: () => call<void>("prepare_update"),
-  stopFor: (minutes: number) => call<void>("stop_for", { minutes }),
-  testNotify: () => call<void>("test_notify"),
-  tunePower: () => call<void>("tune_power"),
-  coinPools: () => call<Record<string, CoinPool[]>>("coin_pools"),
+  prepareUpdate: () => engine<void>("prepare_update"),
+  stopFor: (minutes: number) => engine<void>("stop_for", { minutes }),
+  testNotify: () => engine<void>("test_notify"),
+  tunePower: () => engine<void>("tune_power"),
+  coinPools: () => engine<Record<string, CoinPool[]>>("coin_pools"),
   /** Writes the CSV to Downloads and returns its path. */
-  saveCsv: (rangeSecs: number) => call<string>("save_csv", { rangeSecs }),
-  deleteAllData: () => call<AppConfig>("delete_all_data"),
-  dataDir: () => call<string>("data_dir"),
+  saveCsv: (rangeSecs: number) => engine<string>("save_csv", { rangeSecs }),
+  deleteAllData: () => engine<AppConfig>("delete_all_data"),
+  dataDir: () => engine<string>("data_dir"),
 };
 
 // ---------- devices managed from here (crates/erebor-core/src/controller.rs) ----------

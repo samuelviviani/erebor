@@ -141,7 +141,7 @@ test("settings hold the app and, folded away, the advanced miner tools; energy a
   // One price, no rules: every half hour is the same, so there is no day plan to show.
   expect(screen.queryByRole("img", { name: "Today" })).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "This computer" }));
+  fireEvent.click(screen.getByRole("button", { name: "Computer" }));
   expect(await screen.findByText("GPU power limit")).toBeInTheDocument();
   expect(screen.queryByText("Monero pool")).not.toBeInTheDocument();
 });
@@ -184,7 +184,7 @@ test("coins: automatic lists coins without selecting; choosing by hand warns and
     wallet: VALID_WALLET,
     miner: {
       path: "/demo/xmrig",
-      version: "6.26.0",
+      version: "6.27.0",
       sha256: null,
       verified: true,
     },
@@ -224,7 +224,7 @@ test("advice: a Monero payout is told how to get BTC; a manual coin is told to g
     coin: "XMR",
     miner: {
       path: "/demo/xmrig",
-      version: "6.26.0",
+      version: "6.27.0",
       sha256: null,
       verified: true,
     },
@@ -347,8 +347,8 @@ test("home sums the computer up in four numbers; the live charts are on Computer
   expect(
     screen.getByRole("navigation", { name: "Erebor" }),
   ).not.toHaveTextContent("Mining inactive");
-  // The link on Home (the last "This computer" button: the sidebar comes first).
-  fireEvent.click(screen.getAllByRole("button", { name: "This computer" }).at(-1)!);
+  // The link on Home (the last "Computer" button: the sidebar comes first).
+  fireEvent.click(screen.getAllByRole("button", { name: "Computer" }).at(-1)!);
   expect(await screen.findByText("Demo GPU")).toBeInTheDocument();
   expect(await screen.findByText(/6\.7 \/ 12 GB/)).toBeInTheDocument();
   // Live charts fill in as readings arrive (one every 2 s).
@@ -362,7 +362,7 @@ test("coins & wallets: the main payout can be changed from a clear dialog", asyn
     wallet: "krxOLD123",
     miner: {
       path: "/demo/xmrig",
-      version: "6.26.0",
+      version: "6.27.0",
       sha256: null,
       verified: true,
     },
@@ -418,7 +418,7 @@ test("coins & wallets: a coin's sheet sets its own wallet and leaves it out of a
     wallet: VALID_WALLET,
     miner: {
       path: "/demo/xmrig",
-      version: "6.26.0",
+      version: "6.27.0",
       sha256: null,
       verified: true,
     },

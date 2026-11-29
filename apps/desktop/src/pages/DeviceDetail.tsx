@@ -1,18 +1,18 @@
-import { ArrowLeft, Pencil, Play, RotateCcw, ScrollText, Square, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowUpRight, MoreHorizontal, Pencil, Play, RotateCcw, Square, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionButton, ConnBadge, DeviceIcon, HistoryChart, kindLabel, MiningBadge, SimBadge, Stat, useAgo, useFleetPolling, useLang } from "../components/fleet";
-import { Button, Card, CardTitle, compactInput, ConfirmDialog, cx, Field, inputClass, Notice, Row, Segmented } from "../components/ui";
-import { errorText, fleet, type AppConfig, type AsicStatus, type CoinOption, type DeviceKind, type DeviceRow, type FleetEvent, type MiningProfile, type Preset } from "../lib/api";
+import { Button, Card, CardTitle, compactInput, ConfirmDialog, cx, Field, inputClass, Notice, Row } from "../components/ui";
+import { errorText, fleet, type AsicStatus, type Capability, type DeviceKind, type DeviceRow, type FleetEvent } from "../lib/api";
 import { hashrate, money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 
-/** One device: state, history, configuration, actions, log and operations. */
+/** One device: who it is and what it is doing, its specs, history, organisation and activity. */
 export default function DeviceDetail() {
   const t = useT();
   const lang = useLang();
   useFleetPolling();
-  const { fleet: data, deviceId, setPage, refreshFleet, toast } = useApp();
+  const { fleet: data, deviceId, setPage, refreshFleet, toast, selectDevice } = useApp();
   const row = data?.devices.find((d) => d.id === deviceId);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [busy, setBusy] = useState("");
@@ -45,62 +45,75 @@ export default function DeviceDetail() {
   const local = row.kind === "local_pc";
   const fmt = (v: number | null) => (v == null ? "—" : money(v, row.currency, lang));
 
+  const mining = row.mining === "mining" || row.mining === "starting";
+  // One power key: what it does depends on the state, like the one in the top bar.
+  const power = mining ? row.actions.stop : row.actions.start;
+  const canOpen = !isAsic && (local || row.conn === "online");
+  const gateway = row.gateway ? (data?.devices.find((d) => d.id === row.gateway)?.name ?? row.gateway) : null;
+
   return (
     <div>
       <BackLink />
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2.5">
-            <DeviceIcon row={row} className="size-6" />
-            {rename == null ? (
-              <h1 className="truncate font-display text-2xl leading-tight">{row.name}</h1>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  act("rename", () => fleet.rename(row.id, rename), t("fleet.renamed")).then(() => setRename(null));
-                }}
-                className="flex items-center gap-2"
-              >
-                <input autoFocus className={compactInput} value={rename} onChange={(e) => setRename(e.target.value)} aria-label={t("fleet.rename")} maxLength={64} />
-                <Button size="sm" type="submit" variant="primary">
-                  {t("save")}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setRename(null)}>
-                  {t("cancel")}
-                </Button>
-              </form>
-            )}
-            {rename == null && (
-              <button type="button" className="rounded-full p-1.5 text-faint hover:bg-surface-2 hover:text-fg" aria-label={t("fleet.rename")} onClick={() => setRename(row.name)}>
-                <Pencil className="size-4" />
-              </button>
-            )}
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <ConnBadge conn={row.conn} />
-            {row.conn === "online" && <MiningBadge mining={row.mining} />}
+      {/* Who it is and what it is doing; then the two things people do here (open it,
+          start or stop it) and the rest behind "more". */}
+      <header className="mb-6 flex flex-wrap items-center gap-4">
+        <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-line bg-surface shadow-[var(--highlight)]">
+          <DeviceIcon row={row} className="size-7 text-muted" />
+        </span>
+        <div className="min-w-0 flex-1">
+          {rename == null ? (
+            <h1 className="truncate font-display text-2xl leading-tight">{row.name}</h1>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                act("rename", () => fleet.rename(row.id, rename), t("fleet.renamed")).then(() => setRename(null));
+              }}
+              className="flex items-center gap-2"
+            >
+              <input autoFocus className={compactInput} value={rename} onChange={(e) => setRename(e.target.value)} aria-label={t("fleet.rename")} maxLength={64} />
+              <Button size="sm" type="submit" variant="primary">
+                {t("save")}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setRename(null)}>
+                {t("cancel")}
+              </Button>
+            </form>
+          )}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+            {row.conn === "online" ? <MiningBadge mining={row.mining} /> : <ConnBadge conn={row.conn} />}
             {row.simulated && <SimBadge />}
-            <span className="text-xs text-faint">
-              {kindLabel(t, row.kind)} · {row.address}
+            <span className="truncate">
+              {kindLabel(t, row.kind)}
+              {row.conn === "online" && row.coin ? ` · ${row.coin}` : ""}
+              {row.conn !== "online" ? ` · ${t("fleet.col.seen")} ${ago(row.lastSeen)}` : ""}
             </span>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <ActionButton cap={row.actions.start} variant="go" loading={busy === "start"} onClick={() => act("start", () => fleet.mining([row.id], "start"), t("fleet.started"))}>
-            <Play /> {t("fleet.start")}
-          </ActionButton>
-          <ActionButton cap={row.actions.stop} loading={busy === "stop"} onClick={() => act("stop", () => fleet.mining([row.id], "stop"), t("fleet.stopped"))}>
-            <Square /> {t("fleet.stop")}
-          </ActionButton>
-          <ActionButton cap={row.actions.restart} loading={busy === "restart"} onClick={() => act("restart", () => fleet.mining([row.id], "restart"), t("fleet.restarted"))}>
-            <RotateCcw /> {t("fleet.restart")}
-          </ActionButton>
-          <ActionButton cap={row.actions.remove} variant="danger" onClick={() => setConfirmRemove(true)}>
-            <Trash2 /> {t("fleet.remove")}
-          </ActionButton>
+        <div className="flex items-center gap-2">
+          {power.supported && (
+            <Button
+              variant={mining ? "secondary" : "go"}
+              loading={busy === "power"}
+              onClick={() => act("power", () => fleet.mining([row.id], mining ? "stop" : "start"), t(mining ? "fleet.stopped" : "fleet.started"))}
+            >
+              {mining ? <Square /> : <Play />} {t(mining ? "fleet.stop" : "fleet.start")}
+            </Button>
+          )}
+          {canOpen && (
+            <Button variant="primary" loading={busy === "open"} onClick={() => act("open", () => selectDevice(local ? null : row.id))} title={t("remote.open.hint")}>
+              <ArrowUpRight /> {t("remote.open")}
+            </Button>
+          )}
+          <More
+            items={[
+              { label: t("fleet.restart"), icon: <RotateCcw />, cap: row.actions.restart, onClick: () => act("power", () => fleet.mining([row.id], "restart"), t("fleet.restarted")) },
+              { label: t("fleet.rename"), icon: <Pencil />, onClick: () => setRename(row.name) },
+              { label: t("fleet.remove"), icon: <Trash2 />, cap: row.actions.remove, danger: true, onClick: () => setConfirmRemove(true) },
+            ]}
+          />
         </div>
-      </div>
+      </header>
 
       <div className="space-y-6">
         {row.simulated && <Notice tone="warn">{t("fleet.simulated.hint")}</Notice>}
@@ -113,33 +126,37 @@ export default function DeviceDetail() {
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label={t("fleet.hashrate")} value={row.hashrate != null ? hashrate(row.hashrate) : "—"} sub={row.algo ?? undefined} />
-          <Stat label={t("fleet.col.temp")} value={row.tempC != null ? `${Math.round(row.tempC)} °C` : "—"} />
-          <Stat label={t("fleet.power")} value={row.powerW != null ? `${Math.round(row.powerW)} W` : "—"} sub={row.powerW != null ? t(row.powerMeasured ? "fleet.power.measured" : "fleet.power.estimated") : t("fleet.unsupported")} />
-          <Stat label={t("fleet.netDay")} value={fmt(row.netDay)} sub={`${t("fleet.revenueDay")} ${fmt(row.revenueDay)} · ${t("fleet.costDay")} ${fmt(row.costDay)}`} />
+          <Stat label={t("fleet.col.temp")} value={row.tempC != null ? `${Math.round(row.tempC)} °C` : "—"} tone={row.tempC != null && row.tempC >= 85 ? "text-danger" : undefined} />
+          <Stat label={t("fleet.power")} value={row.powerW != null ? `${Math.round(row.powerW)} W` : "—"} sub={row.powerW != null ? t(row.powerMeasured ? "fleet.power.measured" : "fleet.power.estimated") : undefined} />
+          <Stat label={t("fleet.netDay")} value={fmt(row.netDay)} tone={row.netDay != null && row.netDay < 0 ? "text-danger" : undefined} />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>
-            <CardTitle>{t("fleet.general")}</CardTitle>
+            <CardTitle>{t("fleet.specs")}</CardTitle>
             <Row label={t("fleet.add.kind")}>{isAsic || local ? kindLabel(t, row.kind) : <KindSelect row={row} />}</Row>
             <Row label={t("fleet.hardware")}>{row.hardware || "—"}</Row>
             {row.os && <Row label={t("fleet.os")}>{row.os}</Row>}
             <Row label={isAsic ? t("fleet.firmware") : t("fleet.agentVersion")}>{row.version ?? "—"}</Row>
+            {!local && <Row label={t("fleet.add.address")}>{row.address}</Row>}
+            {gateway && <Row label={t("fleet.add.via")}>{gateway}</Row>}
+          </Card>
+          <Card>
+            <CardTitle>{t("fleet.miningCard")}</CardTitle>
             <Row label={t("fleet.coin")}>{row.coin ?? "—"}</Row>
             <Row label={t("fleet.pool")}>{row.pool ?? "—"}</Row>
             <Row label={t("fleet.shares")}>
               {row.accepted} / <span className={cx(row.rejected > 0 && "text-warn")}>{row.rejected}</span>
             </Row>
+            <Row label={t("fleet.revenueDay")}>{fmt(row.revenueDay)}</Row>
+            <Row label={t("fleet.costDay")}>{fmt(row.costDay)}</Row>
             <Row label={t("fleet.col.seen")}>{ago(row.lastSeen)}</Row>
-            {row.gateway && <Row label={t("fleet.add.via")}>{data?.devices.find((d) => d.id === row.gateway)?.name ?? row.gateway}</Row>}
           </Card>
-          <Organize row={row} />
         </div>
 
         <HistoryChart id={row.id} />
-
-        {isAsic ? <AsicPanel row={row} /> : <ConfigPanel row={row} />}
-        {!isAsic && <Logs id={row.id} />}
+        {isAsic && <AsicPanel row={row} />}
+        <Organize row={row} />
         <Operations id={row.id} />
       </div>
 
@@ -156,6 +173,59 @@ export default function DeviceDetail() {
           act("remove", () => fleet.remove(row.id), t("fleet.removed")).then(() => setPage("devices"));
         }}
       />
+    </div>
+  );
+}
+
+/** The less frequent actions, in a small menu; an unsupported one says why. */
+function More({ items }: { items: { label: string; icon: ReactNode; onClick: () => void; cap?: Capability; danger?: boolean }[] }) {
+  const t = useT();
+  const lang = useLang();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <Button variant="ghost" aria-label={t("fleet.more")} title={t("fleet.more")} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <MoreHorizontal />
+      </Button>
+      {open && (
+        <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-52 rounded-2xl border border-line-strong bg-surface p-1.5 shadow-[var(--shadow-lg)]">
+          {items.map((i) => {
+            const off = !!i.cap && !i.cap.supported;
+            return (
+              <button
+                key={i.label}
+                type="button"
+                role="menuitem"
+                disabled={off}
+                title={off && i.cap?.reason ? translateError(lang, i.cap.reason) : undefined}
+                onClick={() => {
+                  setOpen(false);
+                  i.onClick();
+                }}
+                className={cx(
+                  "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-surface-2 focus-visible:bg-surface-2 disabled:opacity-50 disabled:hover:bg-transparent [&_svg]:size-4",
+                  i.danger ? "text-danger" : "text-fg",
+                )}
+              >
+                {i.icon}
+                {i.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -195,7 +265,7 @@ function Organize({ row }: { row: DeviceRow }) {
   return (
     <Card>
       <CardTitle>{t("fleet.organize")}</CardTitle>
-      <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-3">
         <Field label={t("fleet.group")}>
           <select className={inputClass} value={row.group ?? ""} onChange={(e) => wrap(fleet.assignGroup([row.id], e.target.value ? Number(e.target.value) : null))}>
             <option value="">{t("fleet.ungrouped")}</option>
@@ -240,159 +310,6 @@ function Organize({ row }: { row: DeviceRow }) {
         </Field>
       </div>
     </Card>
-  );
-}
-
-const PRESETS: Preset[] = ["eco", "balanced", "performance"];
-
-/** A computer's mining setup, read from it and saved back (validated by its own engine). */
-function ConfigPanel({ row }: { row: DeviceRow }) {
-  const t = useT();
-  const lang = useLang();
-  const { refreshFleet, toast } = useApp();
-  const [cfg, setCfg] = useState<AppConfig | null>(null);
-  const [coins, setCoins] = useState<CoinOption[]>([]);
-  const [profiles, setProfiles] = useState<MiningProfile[]>([]);
-  const [json, setJson] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const online = row.conn === "online";
-  useEffect(() => {
-    if (!online) return;
-    fleet.config(row.id).then(setCfg).catch(() => {});
-    fleet.query<CoinOption[]>(row.id, "coins").then(setCoins).catch(() => {});
-    fleet.profiles().then(setProfiles).catch(() => {});
-  }, [row.id, online]);
-  if (!online || !cfg) {
-    return (
-      <Card>
-        <CardTitle>{t("fleet.config")}</CardTitle>
-        <p className="text-sm text-faint">{online ? "…" : translateError(lang, row.actions.configure.reason ?? "device_offline")}</p>
-      </Card>
-    );
-  }
-  const save = async (next: AppConfig) => {
-    setSaving(true);
-    try {
-      await fleet.setConfig(row.id, next);
-      setCfg(await fleet.config(row.id));
-      toast("info", t("fleet.config.saved"));
-      await refreshFleet();
-    } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
-    } finally {
-      setSaving(false);
-    }
-  };
-  return (
-    <Card>
-      <CardTitle
-        action={
-          <Button size="sm" variant="ghost" onClick={() => setJson(json == null ? JSON.stringify(cfg, null, 2) : null)}>
-            {json == null ? t("fleet.config.json") : t("fleet.config.form")}
-          </Button>
-        }
-        sub={t("fleet.config.sub")}
-      >
-        {t("fleet.config")}
-      </CardTitle>
-      {json != null ? (
-        <div className="space-y-3">
-          <textarea className={cx(inputClass, "num h-72 py-2 text-xs")} value={json} onChange={(e) => setJson(e.target.value)} spellCheck={false} aria-label={t("fleet.config.json")} />
-          <div className="flex justify-end">
-            <Button
-              variant="primary"
-              loading={saving}
-              onClick={() => {
-                try {
-                  save(JSON.parse(json));
-                } catch {
-                  toast("error", t("fleet.config.badJson"));
-                }
-              }}
-            >
-              {t("save")}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <ConfigForm cfg={cfg} coins={coins} saving={saving} onSave={save} />
-      )}
-      {profiles.length > 0 && (
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-          <span className="text-sm text-muted">{t("fleet.applyProfile")}</span>
-          <select
-            className={cx(compactInput, "h-8 text-xs")}
-            value=""
-            onChange={async (e) => {
-              const p = profiles.find((x) => String(x.id) === e.target.value);
-              if (!p) return;
-              const r = await fleet.applyProfile([row.id], p.id).catch((err) => (toast("error", translateError(lang, errorText(err))), null));
-              const res = r?.[0];
-              if (res) toast(res.state === "completed" ? "info" : "error", res.state === "completed" ? t("fleet.profileApplied", { name: p.name }) : translateError(lang, (res.error ?? res.state).split(":")[0]));
-              setCfg(await fleet.config(row.id));
-              refreshFleet();
-            }}
-            aria-label={t("fleet.applyProfile")}
-          >
-            <option value="">—</option>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-    </Card>
-  );
-}
-
-function ConfigForm({ cfg, coins, saving, onSave }: { cfg: AppConfig; coins: CoinOption[]; saving: boolean; onSave: (c: AppConfig) => void }) {
-  const t = useT();
-  const [d, setD] = useState(cfg);
-  useEffect(() => setD(cfg), [cfg]);
-  const changed = JSON.stringify(d) !== JSON.stringify(cfg);
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t("fleet.coin")}>
-          <select className={inputClass} value={d.coin} onChange={(e) => setD({ ...d, coin: e.target.value })}>
-            <option value="AUTO">{t("fleet.coin.auto")}</option>
-            {coins.map((c) => (
-              <option key={c.coin.id} value={c.coin.id} disabled={!!c.blocker && c.coin.id !== d.coin}>
-                {c.coin.name} ({c.coin.algo}){c.blocker ? ` — ${t("fleet.coin.blocked")}` : ""}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label={t("fleet.worker")}>
-          <input className={inputClass} value={d.pool.worker} onChange={(e) => setD({ ...d, pool: { ...d.pool, worker: e.target.value } })} spellCheck={false} />
-        </Field>
-      </div>
-      <Field label={t("fleet.wallet")} hint={t("fleet.wallet.hint")}>
-        <input className={cx(inputClass, "num")} value={d.wallet} onChange={(e) => setD({ ...d, wallet: e.target.value })} spellCheck={false} autoComplete="off" />
-      </Field>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <span className="mb-1.5 block text-sm font-medium text-muted">{t("fleet.preset")}</span>
-          <Segmented
-            size="sm"
-            label={t("fleet.preset")}
-            value={PRESETS.includes(d.performance.preset) ? d.performance.preset : "balanced"}
-            onChange={(preset) => setD({ ...d, performance: { ...d.performance, preset } })}
-            options={PRESETS.map((p) => ({ value: p, label: t(`hw.mode.${p}`) }))}
-          />
-        </div>
-        <label className="flex items-center gap-2 text-sm text-muted">
-          {t("hw.maxTemp")}
-          <input type="number" min={60} max={95} className={cx(compactInput, "w-20")} value={d.safety.maxTempC} onChange={(e) => setD({ ...d, safety: { ...d.safety, maxTempC: Number(e.target.value) } })} />
-          °C
-        </label>
-        <Button variant="primary" disabled={!changed} loading={saving} onClick={() => onSave(d)}>
-          {t("save")}
-        </Button>
-      </div>
-    </div>
   );
 }
 
@@ -495,31 +412,6 @@ function AsicPanel({ row }: { row: DeviceRow }) {
         </div>
       </Card>
     </div>
-  );
-}
-
-function Logs({ id }: { id: string }) {
-  const t = useT();
-  const [lines, setLines] = useState<string[] | null>(null);
-  const load = () => fleet.query<string[]>(id, "logs").then(setLines).catch(() => setLines([]));
-  return (
-    <Card>
-      <CardTitle
-        icon={<ScrollText />}
-        action={
-          <Button size="sm" variant="ghost" onClick={load}>
-            {lines ? t("fleet.logs.refresh") : t("fleet.logs.show")}
-          </Button>
-        }
-      >
-        {t("fleet.logs")}
-      </CardTitle>
-      {lines && (
-        <pre className="num max-h-72 overflow-auto rounded-xl bg-surface-2 p-3 text-2xs leading-relaxed text-muted">
-          {lines.length ? lines.join("\n") : t("fleet.logs.empty")}
-        </pre>
-      )}
-    </Card>
   );
 }
 

@@ -14,5 +14,8 @@ test("engine codes and English details never reach the person", () => {
   expect(alertText("en", { code: "restart_failed", detail: "spawn failed: x" })).toBe(
     "The miner couldn't restart",
   );
-  expect(alertText("en", { code: "brand_new_code", detail: null })).toBe("brand new code");
+  // A newer device's code: a sentence, never the code itself.
+  expect(alertText("en", { code: "brand_new_code", detail: null })).not.toContain("brand_new_code");
+  // Older versions report the fee's planned restart of SRBMiner as a problem: no note.
+  expect(alertText("it", { code: "switch_failed_restarting", detail: "hot_switch_unsupported" })).toBeNull();
 });

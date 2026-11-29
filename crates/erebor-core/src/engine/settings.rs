@@ -49,7 +49,16 @@ impl Engine {
         self.save_config()?;
         if relaunch {
             self.stop("config_changed");
-            self.start(false)?;
+            // The new coin's miner isn't installed yet: not an error. The caller installs
+            // the verified build and mining starts again when it is in place.
+            let missing = crate::coins::find(&self.config.coin).is_some_and(|c| {
+                !self.config.demo_mode && self.config.miner_for(c.miner).path.is_none()
+            });
+            if missing {
+                self.start_after_install = true;
+            } else {
+                self.start(false)?;
+            }
         }
         Ok(())
     }

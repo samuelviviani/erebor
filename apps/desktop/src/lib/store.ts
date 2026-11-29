@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
-import { api, errorText, fleet, type AppConfig, type AppInfo, type FleetEvent, type FleetList, type Status } from "./api";
+import { api, errorText, fleet, own, setTarget, type AppConfig, type AppInfo, type FleetEvent, type FleetList, type Status } from "./api";
 
 export type Page =
   | "dashboard"
@@ -18,8 +18,11 @@ export type Page =
  * app is used only to manage other devices and mining here was never set up.
  */
 export function useLocalMining() {
-  return useApp((s) => s.config?.defaultView !== "devices" || !!s.config?.onboardingCompleted);
+  return useApp((s) => s.target != null || s.config?.defaultView !== "devices" || !!s.config?.onboardingCompleted);
 }
+
+/** The pages show another computer (picked in the sidebar). */
+export const useRemote = () => useApp((s) => s.target != null);
 
 /** One reading of the live sensors, for the Computer charts. */
 export interface Sample {
@@ -59,7 +62,19 @@ interface AppStore {
   /** Quick guide (beginner tour) visibility. */
   guide: boolean;
   setGuide: (open: boolean) => void;
-  setPage: (p: Page) => void;
+  /** Open a page; `anchor`: the id of the part to show first (it scrolls there). */
+  setPage: (p: Page, anchor?: string) => void;
+  /** Part of the page to scroll to once it opens (cleared by the page). */
+  anchor: string | null;
+  /** Computer the pages show: null = this one, else a device id. Remembered per viewer. */
+  target: string | null;
+  /** Show another computer's pages (or this one's with null); throws an error code. */
+  selectDevice: (id: string | null) => Promise<void>;
+  /** This computer's config and info while another one is shown. */
+  ownConfig: AppConfig | null;
+  ownInfo: AppInfo | null;
+  /** Save this computer's config (language, theme) whichever computer is shown. */
+  saveOwnConfig: (next: AppConfig) => Promise<void>;
   /** Device shown by the "device" page. */
   deviceId: string | null;
   openDevice: (id: string) => void;
@@ -86,6 +101,17 @@ interface AppStore {
   holdToasts: (hold: boolean) => void;
 }
 
+const TARGET_KEY = "erebor.target";
+function readTarget() {
+  try {
+    return localStorage.getItem(TARGET_KEY);
+  } catch {
+    return null;
+  }
+}
+/** The shown computer's own language and theme, kept while the UI uses this one's. */
+let remoteUi: Pick<AppConfig, "language" | "theme"> | null = null;
+
 function readSeen() {
   try {
     return Number(localStorage.getItem("erebor.notificationsSeen")) || 0;
@@ -102,6 +128,14 @@ function scheduleToast(id: number, ms: number) {
   toastTimers.set(id, setTimeout(() => useApp.getState().dismissToast(id), ms));
 }
 
+/** Another computer's config, shown in this computer's language and theme. */
+function view(c: AppConfig): AppConfig {
+  const { target, ownConfig: o } = useApp.getState();
+  if (target == null || !o) return c;
+  remoteUi = { language: c.language, theme: c.theme };
+  return { ...c, language: o.language, theme: o.theme };
+}
+
 export const useApp = create<AppStore>((set, get) => ({
   page: "dashboard",
   info: null,
@@ -115,8 +149,49 @@ export const useApp = create<AppStore>((set, get) => ({
   restartUntil: 0,
   guide: false,
   setGuide: (guide) => set({ guide }),
-  setPage: (page) => set({ page }),
+  setPage: (page, anchor) => set({ page, anchor: anchor ?? null }),
+  anchor: null,
   deviceId: null,
+  target: null,
+  ownConfig: null,
+  ownInfo: null,
+  selectDevice: async (id) => {
+    const s = get();
+    if (s.target === id) return;
+    // Leaving this computer: keep its config for language, theme and version.
+    if (s.target == null) set({ ownConfig: s.config, ownInfo: s.info });
+    setTarget(id);
+    set({ target: id, status: null, history: [], coinBusy: null, restartUntil: 0, page: "dashboard" });
+    try {
+      if (id == null) localStorage.removeItem(TARGET_KEY);
+      else localStorage.setItem(TARGET_KEY, id);
+    } catch {
+      /* per-viewer convenience only */
+    }
+    try {
+      const [info, config] = await Promise.all([api.appInfo(), api.getConfig()]);
+      if (get().target !== id) return;
+      set({ info, config: view(config) });
+      await get().refreshStatus();
+    } catch (e) {
+      // Unreachable or too old: back to this computer, the caller says why.
+      if (id != null && get().target === id) await get().selectDevice(null);
+      throw errorText(e);
+    }
+  },
+  saveOwnConfig: async (next) => {
+    if (get().target == null) {
+      await get().saveConfig(next);
+      return;
+    }
+    try {
+      const o = await own.updateConfig(next);
+      const c = get().config;
+      set({ ownConfig: o, config: c && { ...c, language: o.language, theme: o.theme } });
+    } catch (e) {
+      throw errorText(e);
+    }
+  },
   setupLocal: false,
   setSetupLocal: (setupLocal) => set({ setupLocal }),
   openDevice: (deviceId) => set({ deviceId, page: "device" }),
@@ -144,8 +219,12 @@ export const useApp = create<AppStore>((set, get) => ({
       const [info, config] = await Promise.all([api.appInfo(), api.getConfig()]);
       // Device management as the main screen: open on it.
       set({ info, config, loadError: null, ...(config.defaultView === "devices" && get().page === "dashboard" ? { page: "devices" as Page } : {}) });
-      get().refreshFleet();
-      await get().refreshStatus();
+      await Promise.all([get().refreshFleet(), get().refreshStatus()]);
+      // Back on the computer last shown, if it is still there and answering.
+      const saved = readTarget();
+      if (saved && get().fleet?.devices.some((d) => d.id === saved && d.conn === "online" && d.kind !== "asic")) {
+        await get().selectDevice(saved).catch(() => {});
+      }
     } catch (e) {
       set({ loadError: errorText(e) });
     }
@@ -153,7 +232,10 @@ export const useApp = create<AppStore>((set, get) => ({
   refreshStatus: async () => {
     try {
       const prev = get().status;
+      const target = get().target;
       const status = await api.getStatus();
+      // A reply for the computer shown before a switch.
+      if (get().target !== target) return;
       const h = status.hardware;
       const sample: Sample = {
         ts: Date.now(),
@@ -166,7 +248,7 @@ export const useApp = create<AppStore>((set, get) => ({
       };
       set({ status, history: [...get().history, sample].slice(-HISTORY) });
       // Jobs (install, benchmark) change protected config fields in the backend.
-      if (status.job?.done && prev?.job && !prev.job.done) set({ config: await api.getConfig() });
+      if (status.job?.done && prev?.job && !prev.job.done) set({ config: view(await api.getConfig()) });
     } catch {
       // Keep the last status; the UI shows connection state from it.
     }
@@ -178,7 +260,9 @@ export const useApp = create<AppStore>((set, get) => ({
       const active = get().status?.state === "running" || get().status?.state === "paused";
       const same = (k: keyof AppConfig) => JSON.stringify(prev?.[k]) === JSON.stringify(next[k]);
       if (active && prev?.demoMode === next.demoMode && !(["wallet", "coin", "pool", "performance"] as const).every(same)) set({ restartUntil: Date.now() + 30_000 });
-      const saved = await api.updateConfig(next);
+      // Another computer keeps its own language and theme.
+      const send = get().target != null && remoteUi ? { ...next, ...remoteUi } : next;
+      const saved = view(await api.updateConfig(send));
       set({ config: saved });
       // Demo mode has its own (simulated) device list.
       if (prev?.demoMode !== saved.demoMode) get().refreshFleet();
@@ -198,7 +282,7 @@ export const useApp = create<AppStore>((set, get) => ({
       get().toast("error", String(e));
     }
   },
-  setConfig: (config) => set({ config }),
+  setConfig: (config) => set({ config: view(config) }),
   toast: (level, text) => {
     const list = get().toasts;
     const same = list.find((t) => t.level === level && t.text === text);

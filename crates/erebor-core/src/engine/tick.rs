@@ -125,8 +125,11 @@ impl Engine {
         };
         self.alert(Level::Info, code, None);
         if let Err(e) = res {
-            // Hot switch failed: restart the miner on the right target.
-            self.alert(Level::Warning, "switch_failed_restarting", Some(e));
+            // Restart the miner on the right target. Only XMRig switches pool live: for
+            // the others this restart is the normal way, not something to report.
+            if e != "hot_switch_unsupported" {
+                self.alert(Level::Warning, "switch_failed_restarting", Some(e));
+            }
             let by_schedule = self.started_by_schedule;
             self.end_session("devfee_switch");
             self.state = RunState::Stopped;

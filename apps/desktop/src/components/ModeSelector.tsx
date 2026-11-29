@@ -5,7 +5,7 @@ import { useT } from "../lib/i18n";
 import { cx } from "./ui";
 
 /** Each mode has its own colour: Eco green, Balanced blue, Performance orange. */
-const MODES: Record<Preset, { icon: LucideIcon; color: string; text: string }> = {
+export const MODES: Record<Preset, { icon: LucideIcon; color: string; text: string }> = {
   eco: { icon: Leaf, color: "var(--go)", text: "text-go" },
   balanced: { icon: Scale, color: "var(--accent)", text: "text-accent" },
   performance: { icon: Zap, color: "var(--perf)", text: "text-perf" },

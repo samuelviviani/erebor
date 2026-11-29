@@ -1,5 +1,8 @@
 import {
   Banknote,
+  Bell,
+  CalendarDays,
+  Send,
   Boxes,
   Upload,
   ChevronRight,
@@ -18,26 +21,29 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { PageTitle } from "../components/Layout";
+import { DeviceThresholds } from "../components/Alerts";
+import { PageTitle, useShown } from "../components/Layout";
 import { MinerTools } from "../components/MinerTools";
 import {
   compact,
   Group,
   Item,
   NumberField,
+  TextField,
   type Props,
 } from "../components/rows";
 import {
   Button,
+  compactInput,
   ConfirmDialog,
   cx,
   Flag,
   Segmented,
   Switch as Sw,
 } from "../components/ui";
-import { api, errorText, fleet, inApp, local, type AppConfig, type FleetSettings } from "../lib/api";
+import { api, errorText, fleet, inApp, local, systemNotify, type AppConfig, type FleetSettings } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
-import { useApp, useLocalMining } from "../lib/store";
+import { useApp, useLocalMining, useRemote } from "../lib/store";
 
 /**
  * The app itself, as one page of grouped rows: general, this PC, data. Notifications
@@ -46,14 +52,32 @@ import { useApp, useLocalMining } from "../lib/store";
  */
 export default function Settings() {
   const t = useT();
-  const { config, saveConfig, toast, info } = useApp();
+  const { config, saveConfig, saveOwnConfig, ownConfig, toast, info } = useApp();
   const c = config!;
   // Only other devices managed from here: nothing about mining on this computer.
   const local = useLocalMining();
+  // Another computer shown: its mining settings here, the app's own stay this computer's.
+  const remote = useRemote();
+  const many = useApp((s) => s.config?.defaultView === "devices" || (s.fleet?.devices.length ?? 0) > 1);
+  // Opened on a part of the page (e.g. "notifications"): show it first.
+  const anchor = useApp((s) => s.anchor);
+  useEffect(() => {
+    if (!anchor) return;
+    document.getElementById(anchor)?.scrollIntoView({ block: "start" });
+    useApp.setState({ anchor: null });
+  }, [anchor]);
 
   const save = async (next: AppConfig) => {
     try {
       await saveConfig(next);
+    } catch (e) {
+      toast("error", translateError(c.language, errorText(e)));
+    }
+  };
+
+  const saveOwn = async (patch: Pick<AppConfig, "language"> | Pick<AppConfig, "theme">) => {
+    try {
+      await saveOwnConfig({ ...(remote ? ownConfig! : c), ...patch });
     } catch (e) {
       toast("error", translateError(c.language, errorText(e)));
     }
@@ -68,7 +92,7 @@ export default function Settings() {
             <Segmented
               label={t("settings.language")}
               value={c.language}
-              onChange={(language) => save({ ...c, language })}
+              onChange={(language) => saveOwn({ language })}
               options={[
                 { value: "en", label: "English", icon: <Flag lang="en" /> },
                 { value: "it", label: "Italiano", icon: <Flag lang="it" /> },
@@ -79,7 +103,7 @@ export default function Settings() {
             <Segmented
               label={t("settings.theme")}
               value={c.theme}
-              onChange={(theme) => save({ ...c, theme })}
+              onChange={(theme) => saveOwn({ theme })}
               options={[
                 { value: "dark", label: t("settings.theme.dark"), icon: <Moon /> },
                 { value: "light", label: t("settings.theme.light"), icon: <Sun /> },
@@ -104,11 +128,19 @@ export default function Settings() {
           )}
         </Group>
 
-        <DevicesGroup c={c} save={save} />
+        <ManageDevice />
+        {!remote && <DevicesGroup c={c} save={save} />}
+
+        {/* Notifications: where they go and, with devices, when one is raised. Opened
+            from the notifications page, Settings starts here (below the sticky bar). */}
+        <div id="notifications" className="scroll-mt-20 space-y-9">
+          <NotifyGroup c={c} save={save} />
+          {!remote && many && <DeviceThresholds />}
+        </div>
 
         {local && (
           <>
-        <Group title={t("settings.group.pc")}>
+        <Group title={t("nav.computer")}>
           <WorkerName c={c} save={save} />
           <StartupRows c={c} save={save} />
         </Group>
@@ -224,14 +256,16 @@ function WorkerName({ c, save }: Props) {
 function StartupRows({ c, save }: Props) {
   const t = useT();
   const toast = useApp((s) => s.toast);
+  const remote = useRemote();
   const [login, setLoginState] = useState<boolean | null>(null);
   useEffect(() => {
-    if (inApp())
+    // Opening this app at login is about this computer only.
+    if (inApp() && !remote)
       local
         .loginItem()
         .then(setLoginState)
         .catch(() => {});
-  }, []);
+  }, [remote]);
   const setLogin = async (on: boolean) => {
     try {
       await local.setLoginItem(on);
@@ -242,7 +276,7 @@ function StartupRows({ c, save }: Props) {
   };
   return (
     <>
-      {login != null && (
+      {login != null && !remote && (
         <Item
           icon={<LogIn />}
           tone="gray"
@@ -271,14 +305,17 @@ function StartupRows({ c, save }: Props) {
 function DataGroup({ c }: { c: AppConfig }) {
   const t = useT();
   const { setConfig, toast } = useApp();
+  // Files and deletion act on that computer's disk: only there.
+  const remote = useRemote();
   const [confirm, setConfirm] = useState(false);
   const [dataDir, setDataDir] = useState("");
   useEffect(() => {
+    if (remote) return;
     api
       .dataDir()
       .then(setDataDir)
       .catch(() => {});
-  }, []);
+  }, [remote]);
   const exportConfig = async () => {
     const json = await api.exportConfig();
     try {
@@ -315,24 +352,28 @@ function DataGroup({ c }: { c: AppConfig }) {
         >
           <Button onClick={exportConfig}>{t("settings.export.short")}</Button>
         </Item>
-        <Item
-          icon={<FileSpreadsheet />}
-          tone="green"
-          label={t("settings.csv")}
-          hint={t("settings.csv.hint")}
-        >
-          <Button onClick={saveCsv}>{t("settings.csv.short")}</Button>
-        </Item>
-        <Item
-          icon={<Trash2 />}
-          tone="red"
-          label={t("settings.delete")}
-          hint={dataDir || undefined}
-        >
-          <Button variant="danger" onClick={() => setConfirm(true)}>
-            {t("settings.delete.short")}
-          </Button>
-        </Item>
+        {!remote && (
+          <>
+            <Item
+              icon={<FileSpreadsheet />}
+              tone="green"
+              label={t("settings.csv")}
+              hint={t("settings.csv.hint")}
+            >
+              <Button onClick={saveCsv}>{t("settings.csv.short")}</Button>
+            </Item>
+            <Item
+              icon={<Trash2 />}
+              tone="red"
+              label={t("settings.delete")}
+              hint={dataDir || undefined}
+            >
+              <Button variant="danger" onClick={() => setConfirm(true)}>
+                {t("settings.delete.short")}
+              </Button>
+            </Item>
+          </>
+        )}
       </Group>
       <ConfirmDialog
         open={confirm}
@@ -347,6 +388,24 @@ function DataGroup({ c }: { c: AppConfig }) {
   );
 }
 
+
+/** The shown computer's place in the fleet (name, group, price, history, remove), one click away. */
+function ManageDevice() {
+  const t = useT();
+  const { openDevice } = useApp();
+  const shown = useShown();
+  const many = useApp((s) => s.target != null || (s.fleet?.devices.length ?? 0) > 1);
+  if (!shown || !many) return null;
+  return (
+    <Group title={t("settings.group.devices")}>
+      <Item icon={<Boxes />} tone="teal" label={t("remote.manage")} hint={t("remote.manage.hint")}>
+        <Button size="sm" onClick={() => openDevice(shown.id)}>
+          {t("remote.manage.open")}
+        </Button>
+      </Item>
+    </Group>
+  );
+}
 
 /**
  * Device management: which screen opens first, prices and retention for the device
@@ -444,3 +503,98 @@ function DevicesGroup({ c, save }: Props) {
     </Group>
   );
 }
+
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const minutes = (v: string) => {
+  const [h, m] = v.split(":").map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+};
+
+/**
+ * Where problems are pushed: system notifications (sent by this app's notifier, also from
+ * the tray) and a Telegram bot for the phone. "Test" sends on every channel that is on.
+ * Another computer shown: only its own Telegram bot and quiet hours (its engine sends
+ * those); this app's notifications stay this computer's.
+ */
+function NotifyGroup({ c, save }: Props) {
+  const t = useT();
+  const toast = useApp((s) => s.toast);
+  const remote = useRemote();
+  const n = c.notify;
+  const set = (p: Partial<typeof n>) => save({ ...c, notify: { ...n, ...p } });
+  const telegram = !!(n.telegramToken && n.telegramChat);
+  const test = async () => {
+    try {
+      const desktop = n.desktop && !remote;
+      if (!desktop && !telegram) throw "notify_not_configured";
+      if (desktop) await systemNotify(t("notify.test.title"), t("notify.test.body"));
+      if (telegram) await api.testNotify();
+      toast("info", t("notify.sent"));
+    } catch (e) {
+      toast("error", translateError(c.language, errorText(e)));
+    }
+  };
+  const time = (label: string, value: number, key: "quietStart" | "quietEnd") => (
+    <input
+      type="time"
+      aria-label={label}
+      className={cx(compactInput, "num w-28")}
+      value={hhmm(value)}
+      onChange={(e) => {
+        const m = minutes(e.target.value);
+        if (m != null) set({ [key]: m });
+      }}
+    />
+  );
+  return (
+    <Group
+      title={t("notify.group")}
+      aside={
+        <Button size="sm" variant="ghost" onClick={test}>
+          {t("notify.test")}
+        </Button>
+      }
+    >
+      {!remote && (
+        <Item icon={<Bell />} tone="red" label={t("notify.desktop")} hint={t("notify.desktop.hint")}>
+          <Sw label={t("notify.desktop")} checked={n.desktop} onChange={(desktop) => set({ desktop })} />
+        </Item>
+      )}
+      <Item icon={<Moon />} tone="indigo" label={t("notify.quiet")} hint={t("notify.quiet.hint")}>
+        <div className="flex items-center gap-2">
+          {n.quiet && (
+            <>
+              {time(t("notify.quiet"), n.quietStart, "quietStart")}
+              <span className="text-faint">–</span>
+              {time(t("notify.quiet"), n.quietEnd, "quietEnd")}
+            </>
+          )}
+          <Sw label={t("notify.quiet")} checked={n.quiet} onChange={(quiet) => set({ quiet })} />
+        </div>
+      </Item>
+      {!remote && (
+        <Item icon={<CalendarDays />} tone="green" label={t("notify.monthly")} hint={t("notify.monthly.hint")}>
+          <Sw label={t("notify.monthly")} checked={n.monthlySummary} onChange={(monthlySummary) => set({ monthlySummary })} />
+        </Item>
+      )}
+      <Item icon={<Send />} tone="blue" label="Telegram" hint={t("notify.hint")}>
+        <div className="flex gap-2">
+          <TextField
+            secret
+            label={t("notify.telegramToken")}
+            value={n.telegramToken}
+            placeholder={t("notify.telegramToken")}
+            onCommit={(telegramToken) => set({ telegramToken })}
+          />
+          <TextField
+            label={t("notify.telegramChat")}
+            value={n.telegramChat}
+            placeholder={t("notify.telegramChat")}
+            onCommit={(telegramChat) => set({ telegramChat })}
+          />
+        </div>
+      </Item>
+    </Group>
+  );
+}
+

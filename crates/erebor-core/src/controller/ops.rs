@@ -246,6 +246,31 @@ impl Fleet {
         r
     }
 
+    /// Any desktop page command (`rpc::call`) on one computer, so every page works on the
+    /// device the user picked. Errors come back untouched (the UI translates them).
+    pub fn engine(&self, id: &str, cmd: &str, args: &Value) -> Result<Value, Value> {
+        let d = self.device(id)?;
+        if d.kind == DeviceKind::Asic {
+            return Err("unsupported_for_asic".into());
+        }
+        if d.id == LOCAL_ID {
+            let f = self.local.as_ref().ok_or("local_unavailable")?;
+            return f(cmd, args);
+        }
+        // ponytail: one TLS connection per call (status every 2 s); reuse the stream's
+        // link if the handshake ever shows up.
+        let fp = d.fingerprint.as_deref().ok_or("not_paired")?;
+        let mut l = Link::connect(&self.identity, &d.address, Some(fp))?;
+        if l.hello["paired"] == false {
+            return Err("unauthorized".into());
+        }
+        match l.call("engine", &json!({"cmd": cmd, "args": args})) {
+            // An agent from before `engine`.
+            Err(e) if e == "unknown_command" => Err("agent_update_required".into()),
+            r => r,
+        }
+    }
+
     /// Read-only commands for one device: logs, coins, stats, miners, telemetry.
     pub fn query(&self, id: &str, cmd: &str, args: &Value) -> Result<Value, String> {
         let d = self.device(id)?;

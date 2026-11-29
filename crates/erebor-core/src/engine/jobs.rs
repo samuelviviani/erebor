@@ -100,8 +100,20 @@ pub fn spawn_install(engine: Arc<Mutex<Engine>>, kind: MinerKind) -> Result<(), 
                     status.error = Some(err);
                 }
                 e.alert(Level::Info, "miner_installed", None);
+                if std::mem::take(&mut e.start_after_install) {
+                    if let Err(err) = e.start(false) {
+                        e.alert(Level::Error, "restart_failed", Some(err));
+                    }
+                }
             }
-            Err(err) => status.error = Some(err),
+            Err(err) => {
+                // Mining was stopped for this miner: say so, it won't start by itself
+                // (not when the person cancelled the download).
+                if std::mem::take(&mut e.start_after_install) && err != "cancelled" {
+                    e.alert(Level::Error, "miner_install_failed", Some(err.clone()));
+                }
+                status.error = Some(err);
+            }
         }
         set_job(&job, status);
     });

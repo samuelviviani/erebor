@@ -88,6 +88,7 @@ Unauthenticated: `hello`, `pair`. Any other command from an untrusted certificat
 | `coins` | | coin options with blockers and estimates | |
 | `logs` | | miner log lines | `GET /api/v1/logs` |
 | `stats` | `{rangeSecs}` | statistics report | |
+| `engine` | `{cmd, args}` | the result of that engine command (`rpc::call`), as on the computer itself; `not_allowed_remotely` outside `REMOTE_ENGINE` (`remote/server.rs`). Lets a controller show every desktop page for this computer | |
 | `device.rename` | `{name}` | device | |
 | `asics` | | `AsicStatus[]` of the ASICs this gateway watches | |
 | `asics.add` / `.remove` | `{asic:{host,port,name}}` / `{id}` | status / null; private IPs only | |
@@ -144,5 +145,6 @@ was considered; a single broadcast needs no extra dependency and covers the same
 ## Audit log
 
 `<data dir>/remote/audit.log`, JSON lines `{ts, controller, peer, cmd, ok}` for pairing,
-unauthorized attempts, revocations and every command that changes something; rotated at
+unauthorized attempts, revocations and every command that changes something (through
+`engine`, logged as `engine.<cmd>`); rotated at
 1 MiB (one old file kept).

@@ -19,7 +19,7 @@ test("first start: managing devices skips the mining setup and opens the device 
   expect(backend.config.defaultView).toBe("devices");
   expect(backend.config.onboardingCompleted).toBe(false);
   // Only managing devices: no section about mining on this computer, no status bar for it.
-  for (const name of ["Home", "Coins & wallets", "Energy", "This computer", "Earnings"])
+  for (const name of ["Home", "Coins & wallets", "Energy", "Computer", "Earnings"])
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   expect(screen.queryByText("Ready to start")).not.toBeInTheDocument();
   // Mining here can still be set up later, from Settings.
@@ -61,11 +61,12 @@ test("adding a computer needs the 12-symbol code; ASIC actions it can't do are d
 
   fireEvent.click(await screen.findByRole("button", { name: "sim-s19-hot" }));
   await screen.findByRole("heading", { name: "sim-s19-hot" });
-  // The device's own Start (the status bar has one for this computer).
-  const start = screen.getAllByRole("button", { name: /Start/ }).find((b) => b.hasAttribute("aria-description"))!;
-  expect(start).toBeDisabled();
-  expect(start.parentElement).toHaveAttribute("title", expect.stringMatching(/no reliable stop/));
-  await waitFor(() => expect(screen.getByRole("button", { name: /Restart/ })).toBeEnabled());
+  // It can't be stopped reliably: no power key on its page. The rest is under "more".
+  const header = screen.getByRole("heading", { name: "sim-s19-hot" }).closest("header")!;
+  expect(within(header).queryByRole("button", { name: /Start|Stop/ })).not.toBeInTheDocument();
+  fireEvent.click(within(header).getByRole("button", { name: "More actions" }));
+  await waitFor(() => expect(screen.getByRole("menuitem", { name: /Restart/ })).toBeEnabled());
+  expect(screen.getByRole("menuitem", { name: /Remove/ })).toBeEnabled();
 });
 
 test("desktop can show a pairing code without the terminal", async () => {
@@ -82,7 +83,7 @@ test("chart axis steps are round: 1, 2 or 5 times a power of ten", () => {
   expect([0.7, 1.5, 3, 7, 1234, 0.004].map(niceStep)).toEqual([1, 2, 5, 10, 2000, 0.005]);
 });
 
-test("groups and profiles are tabs of the device page; notifications have their own place in the sidebar", async () => {
+test("groups and profiles are tabs of the device page; notifications are a list, their settings are in Settings", async () => {
   installMockBackend({ onboardingCompleted: true, demoMode: true, defaultView: "devices" }, { devices: true });
   render(<App />);
   for (const name of ["Groups", "Mining profiles", "Alerts"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
@@ -90,5 +91,11 @@ test("groups and profiles are tabs of the device page; notifications have their 
   expect(await screen.findByRole("button", { name: /New group/ })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
   expect(await screen.findByRole("heading", { name: "Notifications", level: 1 })).toBeInTheDocument();
-  expect(screen.getByRole("switch", { name: "Desktop notifications" })).toBeChecked();
+  // The page is the list; where notifications go is in Settings.
+  expect(screen.queryByRole("switch", { name: "Desktop notifications" })).not.toBeInTheDocument();
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  fireEvent.click(screen.getByRole("button", { name: /Notification settings/ }));
+  expect(await screen.findByRole("switch", { name: "Desktop notifications" })).toBeChecked();
+  // Settings opens on its notifications part, not at the top.
+  expect(scroll.mock.contexts.some((el) => (el as Element).id === "notifications")).toBe(true);
 });

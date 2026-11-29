@@ -13,6 +13,7 @@ import { api, errorText } from "../lib/api";
 import { coinAmount, hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
+import { useShown } from "../components/Layout";
 
 const MONTH_DAYS = 30;
 
@@ -74,6 +75,9 @@ function PowerDial({
 
 export default function Dashboard() {
   const t = useT();
+  const shownName = useShown()?.name;
+  const hostname = useApp((s) => s.info?.hostname);
+  const device = shownName ?? hostname;
   const { status, config, toast, refreshStatus, saveConfig, setPage } =
     useApp();
   const [busy, setBusy] = useState(false);
@@ -132,6 +136,8 @@ export default function Dashboard() {
             <>
               <span aria-live="polite">{t(`home.title.${state}.pre`)}</span>
               <CoinPicker />
+              {/* Which computer: with several, Home is one of them. */}
+              {device && <span>{t("home.title.on", { d: device })}</span>}
             </>
           ) : (
             t(`home.title.${state}`, { c: coin?.name ?? "" })

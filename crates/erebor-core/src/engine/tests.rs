@@ -10,6 +10,8 @@ struct Shared {
     coins: Mutex<Vec<String>>,
     crash: AtomicBool,
     fail_switch: AtomicBool,
+    /// Like SRBMiner and lolMiner: no live pool switch at all.
+    no_hot_switch: AtomicBool,
 }
 
 struct MockMiner {
@@ -46,6 +48,9 @@ impl MinerAdapter for MockMiner {
     }
     fn switch_pool(&mut self, p: &PoolTarget) -> Result<(), String> {
         self.s.switches.lock().unwrap().push(p.user.clone());
+        if self.s.no_hot_switch.load(Ordering::SeqCst) {
+            return Err("hot_switch_unsupported".into());
+        }
         if self.s.fail_switch.load(Ordering::SeqCst) {
             return Err("api down".into());
         }
@@ -252,6 +257,60 @@ fn devfee_switches_and_falls_back_to_restart() {
     assert_eq!(e.status().target, Target::User);
     assert!(s.starts.load(Ordering::SeqCst) >= 2);
     assert_eq!(e.status().state, RunState::Running);
+    assert!(e
+        .status()
+        .alerts
+        .iter()
+        .any(|a| a.code == "switch_failed_restarting"));
+}
+
+#[test]
+fn miners_without_a_live_switch_restart_quietly_for_the_fee() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, s) = engine(d.path(), true);
+    s.no_hot_switch.store(true, Ordering::SeqCst);
+    e.devfee = DevFeeManager::new(
+        devfee::DEFAULT_FEE_PERCENT,
+        true,
+        Ledger {
+            user_secs: 5_995.0,
+            project_secs: 0.0,
+        },
+    );
+    e.start(false).unwrap();
+    e.last_tick = Some(Instant::now() - Duration::from_secs(9));
+    e.tick();
+    assert_eq!(e.status().target, Target::Project);
+    // Restarted on the project's target: the normal way for this miner, not a warning.
+    assert_eq!(s.starts.load(Ordering::SeqCst), 2);
+    assert_eq!(e.status().state, RunState::Running);
+    assert!(
+        e.status().alerts.iter().all(|a| a.level == Level::Info),
+        "{:?}",
+        e.status().alerts
+    );
+}
+
+#[test]
+fn a_coin_whose_miner_is_missing_installs_it_instead_of_failing() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, s) = engine(d.path(), false);
+    e.start(false).unwrap();
+    let gpu = crate::coins::COINS
+        .iter()
+        .find(|c| c.miner != MinerKind::Xmrig && c.host.is_some())
+        .unwrap();
+    let mut c = e.config().clone();
+    c.coin = gpu.id.into();
+    // Saved without an error: mining waits for the install (rpc::call starts it).
+    e.update_config(c).unwrap();
+    assert_eq!(e.config().coin, gpu.id);
+    assert_eq!(e.status().state, RunState::Stopped);
+    assert!(e.start_after_install);
+    assert_eq!(s.starts.load(Ordering::SeqCst), 1);
+    // Stopping by hand meanwhile cancels the start that would follow.
+    e.stop("user");
+    assert!(!e.start_after_install);
 }
 
 #[test]

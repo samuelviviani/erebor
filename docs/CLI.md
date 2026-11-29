@@ -147,6 +147,7 @@ Shared with the desktop app: `~/.local/share/org.erebor.desktop` (Linux),
 | `erebor power [eco\|balanced\|max]` | CPU share used by mining; a running miner restarts with the new level | ✓ |
 | `erebor service [on\|off]` | Always mine, also after a reboot | ✓ |
 | `erebor update` | Install the latest signed release | ✓ |
+| `erebor advanced` | Every command not in `erebor --help`, by topic | |
 | `erebor onboard` | Guided setup (see above) | ✓ |
 | `erebor config` | Every setting as `key = value` (`config.json`, camelCase names) | ✓ |
 | `erebor config get <KEY>` | One value, or all keys of a section (`config get energy`) | ✓ |
@@ -178,7 +179,11 @@ Shared with the desktop app: `~/.local/share/org.erebor.desktop` (Linux),
 | `erebor agent setup\|init\|pair\|controllers\|revoke\|disable` | Remote control of this computer's agent | ✓ |
 | `erebor sim [--pair]` | Simulated infrastructure for testing ([SIMULATION.md](SIMULATION.md)) | ✓ |
 
-Every command appears in `erebor --help`: none is hidden.
+`erebor --help` lists only the everyday commands (state, start/stop, coin, power, wallet,
+pairing with the app, service, doctor, update). `erebor advanced` lists the rest by topic:
+other devices (`devices`, `mining … --all`, `groups`, `profiles`, `sim`) and this computer's
+finer settings. None is hidden from `erebor help <command>`; the two lists live in
+`crates/erebor-cli/src/ui.rs` (`MAIN`, `ADVANCED`) and a test keeps every command in one.
 
 Useful settings: `performance.preset` (`eco`, `balanced`, `performance`, `custom`) and
 `performance.customThreadsPercent`, `performance.idleMinutes` (mine only after N minutes
@@ -226,7 +231,7 @@ Stable and versioned. On error, with `--json`, on stdout:
   "demo": false,
   "error": null,
   "startBlocker": null,          // why mining can't start (code), if so
-  "miner": {"id": "xmrig", "name": "XMRig", "version": "6.26.0", "supportsPause": true},
+  "miner": {"id": "xmrig", "name": "XMRig", "version": "6.27.0", "supportsPause": true},
   "coin": "XMR", "coinName": "Monero", "algo": "rx/0", "autoCoin": true,
   "poolId": "kryptex",
   "pool": "xmr.kryptex.network:7029",

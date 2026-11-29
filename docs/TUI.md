@@ -18,7 +18,7 @@ on open (any key skips it); then only the dashboard.
  Shares    148 ✓  2 ✗  1.3% rejected           Net       0.50 EUR/day  power 0.32 EUR/day
  Pool      ● xmr.kryptex.network:7029          Power     96 W
  Worker    rig01                               CPU use   balanced · 50% of threads
- Miner     XMRig 6.26.0                        Dev fee   2% of time · now for you
+ Miner     XMRig 6.27.0                        Dev fee   2% of time · now for you
 
 ── Devices · stop above 85 °C ──────────────────────────────────────────────────────────
                                TEMP     POWER    LOAD

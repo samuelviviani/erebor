@@ -92,6 +92,16 @@ fn manages_agents_asics_and_this_pc_together() {
             && wr.actions.restart.reason.as_deref() == Some("whatsminer_write_api_not_implemented")
     );
 
+    // Every desktop page command, on whichever computer is picked.
+    let eng = |id: &str, cmd: &str| call(&f, "fleet_engine", &json!({"id": id, "cmd": cmd}));
+    assert_eq!(eng(LOCAL_ID, "get_config").unwrap()["demoMode"], true);
+    assert!(eng(&d1.id, "get_status").unwrap()["state"].is_string());
+    assert_eq!(
+        eng(&d1.id, "delete_all_data"),
+        Err(json!("not_allowed_remotely"))
+    );
+    assert_eq!(eng(&a.id, "get_status"), Err(json!("unsupported_for_asic")));
+
     // Mining on a selection, verified per device; ASICs can't start/stop.
     let res = f.mining(
         &f.select(&[d1.id.clone(), d2.id.clone(), a.id.clone()], None, false)

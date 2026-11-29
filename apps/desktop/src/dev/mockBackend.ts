@@ -99,10 +99,10 @@ const info: AppInfo = {
   maxDonationPercent: 3,
   unmineableReferral: "v3ni-3jdo",
   kryptexSignupUrl: "https://pool.kryptex.com/?ref=e17d6146",
-  xmrigPinnedVersion: "6.26.0",
+  xmrigPinnedVersion: "6.27.0",
   xmrigPinnedAvailable: true,
   xmrigDonatePercent: 1,
-  srbminerPinnedVersion: "3.8.8",
+  srbminerPinnedVersion: "3.9.2",
   srbminerPinnedAvailable: true,
   lolminerPinnedVersion: "1.98a",
   lolminerPinnedAvailable: true,
@@ -404,6 +404,12 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
       cmd = String(args?.cmd);
       args = args?.args as Record<string, unknown> | undefined;
     }
+    // Another computer's pages. ponytail: one mock engine answers for every device.
+    if (cmd === "fleet_engine") {
+      st.calls.push(`fleet_engine:${args?.id}`);
+      cmd = String(args?.cmd);
+      args = args?.args as Record<string, unknown> | undefined;
+    }
     if (ipc === "login_item") return false;
     if (ipc === "set_login_item") return null;
     st.calls.push(cmd);
@@ -518,7 +524,7 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
           st.job = { ...st.job, progress: 1, done: true };
           const installed = {
             path: `/demo/${st.installing}`,
-            version: st.installing === "xmrig" ? "6.26.0" : "3.8.8",
+            version: st.installing === "xmrig" ? "6.27.0" : "3.9.2",
             sha256: "0".repeat(64),
             verified: true,
           };

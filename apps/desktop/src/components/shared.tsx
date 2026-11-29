@@ -20,7 +20,7 @@ import {
 } from "../lib/api";
 import { hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useApp, useRemote } from "../lib/store";
 import {
   Badge,
   Button,
@@ -308,7 +308,10 @@ export function DefenderConsent({ onSkip }: { onSkip?: () => void }) {
   const t = useT();
   const { info, config, setConfig, toast } = useApp();
   const [busy, setBusy] = useState(false);
+  // Windows asks for admin approval on that computer's own screen.
+  const remote = useRemote();
   if (
+    remote ||
     !info?.platform.startsWith("windows") ||
     !config ||
     config.defenderAllowed
@@ -356,6 +359,7 @@ export const MINER_LABEL: Record<MinerKind, string> = {
 /** One miner's state and the two ways to get it: install the verified build, or pick a file. */
 export function useMiner(kind: MinerKind) {
   const { info, config, setConfig, toast, status } = useApp();
+  const remote = useRemote();
   const lang = config?.language ?? "en";
   const busy = !!status?.job && !status.job.done;
   if (!info || !config) return null;
@@ -385,7 +389,8 @@ export function useMiner(kind: MinerKind) {
       toast("error", translateError(lang, errorText(e)));
     }
   };
-  return { m, label, pinned, pinnedVersion, outdated, busy, install, select };
+  // A file on another computer can't be picked from here.
+  return { m, label, pinned, pinnedVersion, outdated, busy, install, select: remote ? null : select };
 }
 
 export function MinerSetup({ kind = "xmrig" }: { kind?: MinerKind }) {
@@ -437,9 +442,11 @@ export function MinerSetup({ kind = "xmrig" }: { kind?: MinerKind }) {
             ? t("mining.update", { m: label, v: pinnedVersion })
             : t("mining.install", { m: label })}
         </Button>
-        <Button onClick={select} disabled={busy}>
-          <FolderOpen className="size-4" /> {t("mining.select", { m: label })}
-        </Button>
+        {select && (
+          <Button onClick={select} disabled={busy}>
+            <FolderOpen className="size-4" /> {t("mining.select", { m: label })}
+          </Button>
+        )}
       </div>
       {status?.job?.kind === "install" && <JobProgress />}
     </div>

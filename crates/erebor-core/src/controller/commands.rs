@@ -31,6 +31,14 @@ pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {
         let ids: Vec<String> = arg(args, "ids")?;
         f.select(&ids, None, false).map_err(Value::from)
     };
+    if cmd == "fleet_engine" {
+        let args_ = args.get("args").unwrap_or(&Value::Null);
+        return f.engine(
+            &arg::<String>(args, "id")?,
+            &arg::<String>(args, "cmd")?,
+            args_,
+        );
+    }
     let r: Result<Value, String> = match cmd {
         "fleet_list" => {
             let rows = f.rows();

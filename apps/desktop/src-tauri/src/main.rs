@@ -7,6 +7,8 @@
 //! pinned manifest or explicitly selected by the user (and, on request, the OS tools
 //! that register Erebor to start at login).
 
+mod panel;
+
 use erebor_core::autostart::{self, Kind, APP_LABEL};
 use erebor_core::controller::LocalCall;
 use erebor_core::engine::{self, Engine};
@@ -61,9 +63,14 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
-/// Tray menu: start/stop and "stop for a while" without opening the window.
+/// The three modes the tray offers (custom stays in the app).
+const MODES: [&str; 3] = ["eco", "balanced", "performance"];
+
+/// Tray: a pickaxe in the menu bar. On macOS a click opens the panel (`panel.rs`) and
+/// the right click this native menu; elsewhere the menu is all there is, so it also says
+/// the state, the other devices and the mode.
 fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
-    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+    use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
     use tauri::tray::TrayIconBuilder;
     let it = rpc_call(&st, "get_config", Value::Null)
         .ok()
@@ -73,25 +80,81 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
         })
         .unwrap_or(false);
     let l = |i: &str, e: &str| if it { i.to_string() } else { e.to_string() };
-    let item = |id: &str, text: String| MenuItem::with_id(app, id, text, true, None::<&str>);
+    let item =
+        |id: &str, text: String, on: bool| MenuItem::with_id(app, id, text, on, None::<&str>);
+    // Read-only lines and the items whose text follows the state.
+    let state_line = item("state", l("Mining inattivo", "Not mining"), false)?;
+    let fleet_line = item("fleet", String::new(), false)?;
+    let toggle = item("toggle", l("Avvia il mining", "Start mining"), true)?;
+    let names = [
+        ("Eco", "Eco"),
+        ("Bilanciata", "Balanced"),
+        ("Prestazioni", "Performance"),
+    ];
+    let modes = MODES
+        .iter()
+        .zip(names)
+        .map(|(id, (i, e))| {
+            CheckMenuItem::with_id(
+                app,
+                format!("mode_{id}"),
+                l(i, e),
+                true,
+                false,
+                None::<&str>,
+            )
+        })
+        .collect::<tauri::Result<Vec<_>>>()?;
+    let mode = Submenu::with_items(
+        app,
+        l("Modalità", "Mode"),
+        true,
+        &[&modes[0], &modes[1], &modes[2]],
+    )?;
     let menu = Menu::with_items(
         app,
         &[
-            &item(
-                "toggle",
-                l("Avvia / ferma il mining", "Start / stop mining"),
-            )?,
-            &item("stop60", l("Ferma per 1 ora", "Stop for 1 hour"))?,
-            &item("stop180", l("Ferma per 3 ore", "Stop for 3 hours"))?,
+            &state_line,
             &PredefinedMenuItem::separator(app)?,
-            &item("open", l("Apri Erebor", "Open Erebor"))?,
-            &item("quit", l("Esci", "Quit"))?,
+            &toggle,
+            &item("stop60", l("Ferma per 1 ora", "Stop for 1 hour"), true)?,
+            &item("stop180", l("Ferma per 3 ore", "Stop for 3 hours"), true)?,
+            &mode,
+            &PredefinedMenuItem::separator(app)?,
+            &item("open", l("Apri Erebor", "Open Erebor"), true)?,
+            &item("quit", l("Esci da Erebor", "Quit Erebor"), true)?,
         ],
     )?;
     let live = st.clone();
     let mut b = TrayIconBuilder::with_id("main")
         .menu(&menu)
         .tooltip("Erebor");
+    // A line-drawn pickaxe: black as a template image on macOS (the system tints it for
+    // light and dark menu bars), white on Linux top bars; the app icon on Windows.
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+        b = b
+            .icon(tauri::include_image!("icons/tray-template.png"))
+            .icon_as_template(true)
+            .show_menu_on_left_click(false)
+            .on_tray_icon_event(|tray, ev| {
+                if let TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    rect,
+                    ..
+                } = ev
+                {
+                    panel::toggle(tray.app_handle(), rect);
+                }
+            });
+    }
+    #[cfg(target_os = "linux")]
+    {
+        b = b.icon(tauri::include_image!("icons/tray-light.png"));
+    }
+    #[cfg(windows)]
     if let Some(icon) = app.default_window_icon() {
         b = b.icon(icon.clone());
     }
@@ -106,6 +169,7 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
                     let _ = match id.as_str() {
                         "stop60" => rpc_call(&st, "stop_for", serde_json::json!({"minutes": 60})),
                         "stop180" => rpc_call(&st, "stop_for", serde_json::json!({"minutes": 180})),
+                        m if m.starts_with("mode_") => set_mode(&st, &m[5..]),
                         _ => {
                             let s = rpc_call(&st, "get_status", Value::Null).unwrap_or_default();
                             let on = matches!(s["state"].as_str(), Some("running" | "paused"))
@@ -126,23 +190,115 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
         return Ok(());
     };
     // The speed beside the icon in the macOS menu bar (and in the tooltip elsewhere),
-    // so a glance is enough to know it is mining.
-    std::thread::spawn(move || loop {
-        let s = rpc_call(&live, "get_status", Value::Null).unwrap_or_default();
-        let h = s["stats"]["hashrate10s"]
-            .as_f64()
-            .or_else(|| s["stats"]["hashrate60s"].as_f64())
-            .filter(|h| *h > 0.0 && s["state"] == "running");
-        let label = h.map(hashrate);
-        #[cfg(target_os = "macos")]
-        let _ = tray.set_title(label.as_deref());
-        let _ = tray.set_tooltip(Some(match &label {
-            Some(l) => format!("Erebor · {l}"),
-            None => "Erebor".to_string(),
-        }));
-        std::thread::sleep(std::time::Duration::from_secs(5));
+    // so a glance is enough to know it is mining; the menu lines follow the state.
+    std::thread::spawn(move || {
+        let mut fleet_shown = false;
+        loop {
+            let s = rpc_call(&live, "get_status", Value::Null).unwrap_or_default();
+            let c = rpc_call(&live, "get_config", Value::Null).unwrap_or_default();
+            let it = c["language"] == "it";
+            let l = |i: &str, e: &str| if it { i.to_string() } else { e.to_string() };
+            let h = s["stats"]["hashrate10s"]
+                .as_f64()
+                .or_else(|| s["stats"]["hashrate60s"].as_f64())
+                .filter(|h| *h > 0.0 && s["state"] == "running");
+            let label = h.map(hashrate);
+            #[cfg(target_os = "macos")]
+            let _ = tray.set_title(label.as_deref());
+            let _ = tray.set_tooltip(Some(match &label {
+                Some(l) => format!("Erebor · {l}"),
+                None => "Erebor".to_string(),
+            }));
+
+            let on =
+                matches!(s["state"].as_str(), Some("running" | "paused")) || !s["held"].is_null();
+            let state = if !s["held"].is_null() {
+                l("In attesa", "Waiting")
+            } else if let Some(secs) = s["resumeInSecs"].as_u64() {
+                let m = secs.div_ceil(60);
+                l(
+                    &format!("Riparte tra {m} min"),
+                    &format!("Resumes in {m} min"),
+                )
+            } else {
+                match s["state"].as_str() {
+                    Some("running") => match &label {
+                        Some(h) => format!("{} · {h}", l("Mining attivo", "Mining")),
+                        None => l("Mining attivo", "Mining"),
+                    },
+                    Some("paused") => l("Mining in pausa", "Mining paused"),
+                    Some("error") => l("Mining interrotto", "Mining stopped by an error"),
+                    _ => l("Mining inattivo", "Not mining"),
+                }
+            };
+            let _ = state_line.set_text(state);
+            let _ = toggle.set_text(if on {
+                l("Ferma il mining", "Stop mining")
+            } else {
+                l("Avvia il mining", "Start mining")
+            });
+            let preset = c["performance"][mode_field(&s)]
+                .as_str()
+                .unwrap_or_default();
+            for (m, id) in modes.iter().zip(MODES) {
+                let _ = m.set_checked(preset == id);
+            }
+
+            // The other devices, when there are any.
+            let f = live
+                .fleet
+                .call("fleet_list", &Value::Null)
+                .unwrap_or_default();
+            let o = &f["overview"];
+            let others = f["devices"]
+                .as_array()
+                .is_some_and(|d| d.iter().any(|d| d["kind"] != "local_pc"));
+            if others {
+                let (on, all, mining) = (
+                    o["online"].as_u64(),
+                    o["total"].as_u64(),
+                    o["mining"].as_u64(),
+                );
+                let (on, all, mining) = (on.unwrap_or(0), all.unwrap_or(0), mining.unwrap_or(0));
+                let _ = fleet_line.set_text(l(
+                    &format!("Dispositivi: {on}/{all} online · {mining} in mining"),
+                    &format!("Devices: {on}/{all} online · {mining} mining"),
+                ));
+            }
+            if others != fleet_shown {
+                fleet_shown = others;
+                let _ = if others {
+                    menu.insert(&fleet_line, 1)
+                } else {
+                    menu.remove(&fleet_line)
+                };
+            }
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        }
     });
     Ok(())
+}
+
+/// The mode the tray shows and sets: the graphics card's while a GPU coin is mined
+/// (the miner runs with the processor off), else the processor's.
+fn mode_field(status: &Value) -> &'static str {
+    if status["coin"]["device"] == "gpu" {
+        "gpuPreset"
+    } else {
+        "preset"
+    }
+}
+
+/// Mode picked in the tray: saved like the app's mode selector does (a running miner
+/// restarts with it).
+fn set_mode(st: &AppState, mode: &str) -> R<Value> {
+    if !MODES.contains(&mode) {
+        return Err(Value::from("invalid_mode"));
+    }
+    let status = rpc_call(st, "get_status", Value::Null)?;
+    let mut config = rpc_call(st, "get_config", Value::Null)?;
+    config["performance"][mode_field(&status)] = Value::from(mode);
+    rpc_call(st, "update_config", serde_json::json!({ "config": config }))
 }
 
 /// System notifications for problems (warnings and errors) on this PC and on the other
@@ -157,6 +313,8 @@ fn notifier(app: tauri::AppHandle, st: Arc<AppState>, data_dir: PathBuf) {
     std::thread::spawn(move || {
         // The first read sets the baseline: nothing from before the launch is repeated.
         let (mut last_alert, mut last_event) = (None::<u64>, None::<i64>);
+        // The same problem of the same device at most once every 30 minutes.
+        let mut sent: std::collections::HashMap<String, std::time::Instant> = Default::default();
         let problem = |v: &Value| matches!(v["level"].as_str(), Some("warning" | "error"));
         loop {
             std::thread::sleep(std::time::Duration::from_secs(5));
@@ -177,6 +335,15 @@ fn notifier(app: tauri::AppHandle, st: Arc<AppState>, data_dir: PathBuf) {
                     let _ = app.notification().builder().title(title).body(body).show();
                 }
             };
+            // Not sent for this device and problem in the last 30 minutes (then marked).
+            let mut due = |key: String| {
+                let thirty = std::time::Duration::from_secs(1800);
+                if sent.get(&key).is_some_and(|t| t.elapsed() < thirty) {
+                    return false;
+                }
+                sent.insert(key, std::time::Instant::now());
+                true
+            };
 
             let alerts = status["alerts"].as_array().cloned().unwrap_or_default();
             let max = alerts.iter().filter_map(|a| a["id"].as_u64()).max();
@@ -186,10 +353,12 @@ fn notifier(app: tauri::AppHandle, st: Arc<AppState>, data_dir: PathBuf) {
                     .filter(|a| a["id"].as_u64() > Some(last) && problem(a))
                 {
                     let code = a["code"].as_str().unwrap_or_default();
-                    show(
-                        "Erebor".into(),
-                        notify::text(lang, code, a["detail"].as_str()),
-                    );
+                    // What Erebor fixes by itself stays in the app's list.
+                    if let Some((title, body)) = notify::message(lang, code, a["detail"].as_str()) {
+                        if due(format!("{LOCAL_ID}:{code}")) {
+                            show(title, body);
+                        }
+                    }
                 }
             }
             last_alert = max.max(last_alert).or(Some(0));
@@ -219,10 +388,16 @@ fn notifier(app: tauri::AppHandle, st: Arc<AppState>, data_dir: PathBuf) {
                 {
                     let name = e["deviceName"].as_str().unwrap_or_default();
                     let code = e["code"].as_str().unwrap_or_default();
-                    let (title, body) = (
-                        format!("Erebor · {name}"),
-                        notify::device_text(lang, code, e["detail"].as_str()),
-                    );
+                    let Some((headline, body)) =
+                        notify::device_message(lang, code, e["detail"].as_str())
+                    else {
+                        continue;
+                    };
+                    let title = format!("{name} · {headline}");
+                    let key = format!("{}:{code}", e["deviceId"].as_str().unwrap_or_default());
+                    if !due(key) {
+                        continue;
+                    }
                     if notify::has_telegram(&n) && !silent {
                         let (n, title, body) = (n.clone(), title.clone(), body.clone());
                         std::thread::spawn(move || notify::send(&n, &title, &body));
@@ -346,8 +521,13 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        // Size and position are remembered between launches.
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Size and position are remembered between launches (the menu bar panel hangs
+        // under its icon instead).
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&["tray"])
+                .build(),
+        )
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             let backend = match Engine::new(dir.clone(), engine::default_factory()) {
@@ -430,7 +610,12 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, login_item, set_login_item])
+        .invoke_handler(tauri::generate_handler![
+            call,
+            login_item,
+            set_login_item,
+            panel::panel
+        ])
         .build(tauri::generate_context!())
         .expect("failed to build Erebor");
 

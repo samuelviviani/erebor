@@ -2,7 +2,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { Download, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { api, inApp, systemNotify } from "../lib/api";
+import { inApp, own, systemNotify } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { Button } from "./ui";
@@ -30,6 +30,8 @@ export function Updater() {
   const t = useT();
   const mining = useApp(
     (s) =>
+      // Another computer shown: this one's state is unknown, assume mining.
+      s.target != null ||
       s.status?.state === "running" ||
       s.status?.state === "paused" ||
       !!s.status?.held,
@@ -56,7 +58,7 @@ export function Updater() {
   const install = async (u: Update) => {
     setPhase("installing");
     try {
-      await api.prepareUpdate().catch(() => {});
+      await own.prepareUpdate().catch(() => {});
       await u.install();
       await relaunch();
     } catch {

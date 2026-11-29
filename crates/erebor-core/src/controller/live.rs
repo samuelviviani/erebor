@@ -219,6 +219,13 @@ impl Fleet {
                         }
                         Some("alert") => {
                             let a = &ev["data"];
+                            // Older agents report the fee's planned restart of
+                            // miners without a live pool switch as a problem: it isn't.
+                            if a["code"] == "switch_failed_restarting"
+                                && a["detail"] == "hot_switch_unsupported"
+                            {
+                                continue;
+                            }
                             self.event(
                                 Some(&id),
                                 a["level"].as_str().unwrap_or("warning"),

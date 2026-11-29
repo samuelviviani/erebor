@@ -1,10 +1,11 @@
+import { listen } from "@tauri-apps/api/event";
 import { Component, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Layout, Logo } from "./components/Layout";
 import { Button } from "./components/ui";
-import { alertText } from "./lib/alerts";
+import { alertText, toastWorthy } from "./lib/alerts";
 import { translateError, useT } from "./lib/i18n";
-import { fleet } from "./lib/api";
-import { useApp, useLocalMining, useResolvedTheme } from "./lib/store";
+import { fleet, inApp } from "./lib/api";
+import { useApp, useLocalMining, useResolvedTheme, type Page } from "./lib/store";
 import { eventText } from "./components/Alerts";
 import Coins from "./pages/Coins";
 import Computer from "./pages/Computer";
@@ -36,6 +37,7 @@ export default function App() {
     useApp();
   const lastAlert = useRef<number | null>(null);
   const theme = useResolvedTheme();
+  const target = useApp((s) => s.target);
 
   useEffect(() => {
     init();
@@ -54,19 +56,35 @@ export default function App() {
     document.documentElement.dataset.mining = mining ? "on" : "off";
   }, [mining]);
 
+  // Another computer's alerts arrive as device events (useFleetAlerts): new baseline.
+  useEffect(() => {
+    lastAlert.current = null;
+  }, [target]);
+
   // Backend alerts → toasts (only new ones; the first status sets the baseline).
   useEffect(() => {
-    if (!status) return;
+    if (!status || target != null) return;
     const maxId = Math.max(0, ...status.alerts.map((a) => a.id));
     if (lastAlert.current != null) {
       const lang = config?.language ?? "en";
       for (const a of status.alerts.filter((a) => a.id > lastAlert.current!)) {
         const text = alertText(lang, a);
-        if (text) toast(a.level, text);
+        if (text && toastWorthy(a.code)) toast(a.level, text);
       }
     }
     lastAlert.current = maxId;
-  }, [status, config?.language, toast]);
+  }, [status, config?.language, toast, target]);
+
+  // The menu bar panel opens a page here (src-tauri/src/panel.rs, "open").
+  useEffect(() => {
+    if (!inApp()) return;
+    const off = listen<{ page: Page; id: string | null }>("navigate", ({ payload: p }) => {
+      const s = useApp.getState();
+      if (p.page === "device" && p.id) s.openDevice(p.id);
+      else s.setPage(p.page);
+    }).catch(() => null);
+    return () => void off.then((f) => f?.());
+  }, []);
 
   const localOn = useLocalMining();
   const setPage = useApp((s) => s.setPage);
@@ -87,7 +105,8 @@ export default function App() {
   }
   // Managing devices needs no mining setup here; this computer's pages ask for it.
   const devicesFirst = config.defaultView === "devices";
-  if (!config.onboardingCompleted && (!devicesFirst || setupLocal)) return <Onboarding />;
+  // Another computer is set up from its pages (the Home shows what is missing).
+  if (!config.onboardingCompleted && target == null && (!devicesFirst || setupLocal)) return <Onboarding />;
   // Only other devices are managed: this computer's mining pages aren't there.
   const Page = !localOn && LOCAL_PAGES.includes(page) ? Devices : PAGES[page];
   return (
@@ -169,7 +188,8 @@ function useFleetAlerts(on: boolean) {
         }
         if (last.current != null) {
           for (const e of ev.filter((e) => e.level !== "info" && e.id > last.current!).reverse()) {
-            toast(e.level, `${e.deviceName ?? ""}: ${eventText(t, lang, e)}`);
+            const text = eventText(t, lang, e);
+            if (text) toast(e.level, `${e.deviceName ?? ""}: ${text}`);
           }
         }
         last.current = max;

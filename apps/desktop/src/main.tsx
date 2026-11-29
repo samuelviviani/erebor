@@ -1,9 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import App from "./App";
+import { inApp } from "./lib/api";
 import "./index.css";
 
 async function boot() {
+  // Before the dev mock below makes the browser look like the app.
+  const real = inApp();
   // Browser preview during development only (no Tauri backend): simulated IPC,
   // clearly flagged as demo. Never included in production builds.
   if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) {
@@ -26,9 +30,16 @@ async function boot() {
       useApp.setState({ page: page as never });
     }
   }
+  // The macOS menu bar panel is the same bundle in another window (src-tauri/src/panel.rs).
+  // `?tray` shows it in the browser preview (with ?demo for simulated data).
+  const tray = real
+    ? getCurrentWindow().label === "tray"
+    : import.meta.env.DEV && new URLSearchParams(location.search).has("tray");
+  if (tray) document.documentElement.dataset.view = "tray";
+  const Root = tray ? (await import("./TrayPanel")).default : App;
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <App />
+      <Root />
     </StrictMode>,
   );
 }

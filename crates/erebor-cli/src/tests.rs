@@ -125,3 +125,25 @@ fn error_codes_have_hints() {
     }
     assert_eq!(explain("weird").0, "weird");
 }
+
+#[test]
+fn every_command_is_in_the_main_help_or_the_advanced_one() {
+    let listed: Vec<&str> = ui::MAIN
+        .iter()
+        .chain(ui::ADVANCED.iter().flat_map(|(_, l)| l.iter()))
+        .map(|(c, _)| c.split(' ').next().unwrap())
+        .collect();
+    for c in Cli::command().get_subcommands() {
+        let n = c.get_name();
+        assert!(
+            listed.contains(&n),
+            "`{n}` is in neither ui::MAIN nor ui::ADVANCED"
+        );
+    }
+    // `agent` is in both: its setup in the main list, the rest in the advanced one.
+    let mut once = listed.clone();
+    once.retain(|c| *c != "agent");
+    once.sort();
+    once.dedup();
+    assert_eq!(once.len(), listed.len() - 2, "a command is listed twice");
+}

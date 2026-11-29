@@ -1,86 +1,182 @@
-//! Notifications for problems (warnings and errors only): the texts, shared by the
-//! desktop app's system notifications, and the Telegram bot the user may set up.
+//! Notifications for problems that need the person (warnings and errors Erebor can't
+//! fix by itself): the texts, shared by the desktop app's system notifications and the
+//! Telegram bot the user may set up.
 //! Outgoing only: nothing listens.
 
 use crate::config::Notify;
 use std::time::Duration;
 
-/// Message in the user's language. Codes without a sentence fall back to `code: detail`.
-pub fn text(lang: &str, code: &str, detail: Option<&str>) -> String {
-    let it = lang == "it";
-    let d = detail.unwrap_or("");
-    let s = match code {
-        "miner_crashed" if it => format!("Il miner si è chiuso: {d}"),
-        "miner_crashed" => format!("The miner exited: {d}"),
-        "temperature_high" if it => format!("Temperatura alta: {d}"),
-        "temperature_high" => format!("High temperature: {d}"),
-        "stopped_overheat" if it => format!("Mining fermato per surriscaldamento ({d})"),
-        "stopped_overheat" => format!("Mining stopped: overheating ({d})"),
-        "hashrate_dropped" if it => format!("Hashrate crollato ({d}): riavvio il miner"),
-        "hashrate_dropped" => format!("Hashrate dropped ({d}): restarting the miner"),
-        "hashrate_low" if it => format!("Hashrate ancora basso dopo il riavvio ({d})"),
-        "hashrate_low" => format!("Hashrate still low after a restart ({d})"),
-        "restart_failed" if it => format!("Riavvio del miner non riuscito: {d}"),
-        "restart_failed" => format!("Miner restart failed: {d}"),
-        "miner_api_unreachable" if it => "Il miner non risponde".into(),
-        "miner_api_unreachable" => "The miner is not responding".into(),
-        "pool_failover" if it => {
-            format!("Il pool non risponde: continuo sul pool di riserva ({d})")
-        }
-        "pool_failover" => {
-            format!("The pool isn't answering: carrying on with the backup pool ({d})")
-        }
-        "switch_failed_restarting" if it => "Cambio non riuscito: riavvio il miner".into(),
-        "switch_failed_restarting" => "Switch failed: restarting the miner".into(),
-        "storage_error" if it => "Non riesco a salvare i dati su questo computer".into(),
-        "storage_error" => "Data can't be saved on this computer".into(),
-        "schedule_start_failed" if it => "Il mining non è partito all'orario programmato".into(),
-        "schedule_start_failed" => "Mining couldn't start at the scheduled time".into(),
-        "miner_update_failed" if it => {
-            "Aggiornamento del miner non riuscito: riprovo più tardi".into()
-        }
-        "miner_update_failed" => "Miner update failed: it will be retried later".into(),
-        "test" if it => "Notifiche attive ✓".into(),
-        "test" => "Notifications are on ✓".into(),
-        _ if d.is_empty() => code.into(),
-        _ => format!("{code}: {d}"),
-    };
-    s
+/// "40% of normal" → "40".
+fn percent(d: &str) -> Option<&str> {
+    let end = d.find('%')?;
+    let start = d[..end]
+        .rfind(|c: char| !c.is_ascii_digit())
+        .map_or(0, |i| i + 1);
+    (start < end).then(|| &d[start..end])
 }
 
-/// A device's alert (`controller` events) in the user's language. Raw errors in the
-/// detail stay out: the Alerts page shows them.
-pub fn device_text(lang: &str, code: &str, detail: Option<&str>) -> String {
+/// A problem of this computer as a person reads it in a notification: a short title and
+/// one or two plain sentences (what happened, what Erebor does or what to do). `None` when
+/// Erebor handles it by itself (the miner restarted, a backup pool, a retry later): the
+/// app's list still shows it, nothing is pushed. Raw errors never go in, the app has them.
+pub fn message(lang: &str, code: &str, detail: Option<&str>) -> Option<(String, String)> {
     let it = lang == "it";
-    let base = match code {
-        "device_offline" if it => "È andato offline",
-        "device_offline" => "Went offline",
-        "auth_failed" if it => "Non autorizzato: abbinalo di nuovo",
-        "auth_failed" => "Not authorized: pair it again",
-        "miner_crashed" if it => "Il miner si è chiuso",
-        "miner_crashed" => "The miner crashed",
-        "miner_stopped" if it => "Il mining si è fermato",
-        "miner_stopped" => "Mining stopped",
-        "temperature_high" if it => "Temperatura alta",
-        "temperature_high" => "High temperature",
-        "hashrate_low" if it => "Hashrate sotto il normale",
-        "hashrate_low" => "Hashrate below normal",
-        "power_high" if it => "Consumo sopra il normale",
-        "power_high" => "Power above normal",
-        "rejected_high" if it => "Molte share rifiutate",
-        "rejected_high" => "Many rejected shares",
-        "pool_unreachable" if it => "Pool non raggiungibile",
-        "pool_unreachable" => "Pool not reachable",
-        _ => return text(lang, code, detail),
+    let d = detail.unwrap_or("");
+    let (title, body): (&str, String) = match (code, it) {
+        // Erebor deals with these by itself.
+        (
+            "miner_crashed" | "hashrate_dropped" | "pool_failover" | "pool_primary_retry"
+            | "switch_failed_restarting" | "miner_update_failed",
+            _,
+        ) => return None,
+        ("restart_failed", true) => (
+            "Il mining si è fermato",
+            "Il miner non riesce a ripartire da solo. Apri Erebor per vedere il motivo.".into(),
+        ),
+        ("restart_failed", false) => (
+            "Mining has stopped",
+            "The miner can't start again by itself. Open Erebor to see why.".into(),
+        ),
+        ("stopped_overheat", true) => (
+            "Mining fermato: troppo caldo",
+            format!("Il computer è arrivato a {d}. Lascialo raffreddare, poi riavvia il mining da Erebor."),
+        ),
+        ("stopped_overheat", false) => (
+            "Mining stopped: too hot",
+            format!("The computer reached {d}. Let it cool down, then start mining again from Erebor."),
+        ),
+        ("temperature_high", true) => (
+            "Il computer è molto caldo",
+            format!("È a {d}. Controlla che ventole e prese d'aria siano libere."),
+        ),
+        ("temperature_high", false) => (
+            "The computer is very hot",
+            format!("It is at {d}. Check that the fans and air vents are clear."),
+        ),
+        ("hashrate_low", true) => (
+            "Mina più lentamente del solito",
+            match percent(d) {
+                Some(p) => format!("Anche dopo un riavvio va al {p}% della velocità di prima. Può dipendere dal calore o da altri programmi aperti."),
+                None => "Anche dopo un riavvio va più piano di prima. Può dipendere dal calore o da altri programmi aperti.".into(),
+            },
+        ),
+        ("hashrate_low", false) => (
+            "Mining slower than usual",
+            match percent(d) {
+                Some(p) => format!("Even after a restart it runs at {p}% of its earlier speed. Heat or other open programs can cause it."),
+                None => "Even after a restart it runs slower than before. Heat or other open programs can cause it.".into(),
+            },
+        ),
+        ("miner_api_unreachable", true) => (
+            "Il miner non risponde",
+            "Erebor non riesce più a leggerne i dati. Se continua, ferma e riavvia il mining.".into(),
+        ),
+        ("miner_api_unreachable", false) => (
+            "The miner isn't responding",
+            "Erebor can't read its figures any more. If it goes on, stop and start mining again.".into(),
+        ),
+        ("miner_install_failed", true) => (
+            "Il miner non si è installato",
+            "Serviva per la moneta scelta e il mining resta fermo. Controlla la connessione e riprova da Erebor.".into(),
+        ),
+        ("miner_install_failed", false) => (
+            "The miner didn't install",
+            "The chosen coin needs it, so mining stays stopped. Check the connection and try again from Erebor.".into(),
+        ),
+        ("storage_error", true) => (
+            "Erebor non riesce a salvare",
+            "I dati di mining non vengono salvati su questo computer. Controlla che il disco non sia pieno.".into(),
+        ),
+        ("storage_error", false) => (
+            "Erebor can't save",
+            "Mining data isn't being saved on this computer. Check that the disk isn't full.".into(),
+        ),
+        ("schedule_start_failed", true) => (
+            "Il mining programmato non è partito",
+            "All'orario impostato il mining non si è avviato. Apri Erebor per vedere il motivo.".into(),
+        ),
+        ("schedule_start_failed", false) => (
+            "Scheduled mining didn't start",
+            "Mining didn't start at the time you set. Open Erebor to see why.".into(),
+        ),
+        ("test", true) => (
+            "Notifiche attive",
+            "Riceverai qui gli avvisi che richiedono la tua attenzione.".into(),
+        ),
+        ("test", false) => (
+            "Notifications are on",
+            "Problems that need your attention will show up here.".into(),
+        ),
+        // A code this version doesn't know: still something a person understands.
+        (_, true) => (
+            "Erebor ha bisogno di un controllo",
+            "Qualcosa non va con il mining. Apri Erebor per i dettagli.".into(),
+        ),
+        (_, false) => (
+            "Erebor needs a look",
+            "Something isn't right with mining. Open Erebor for the details.".into(),
+        ),
     };
-    let measured = matches!(
-        code,
-        "temperature_high" | "hashrate_low" | "power_high" | "rejected_high"
-    );
-    match detail {
-        Some(d) if measured && !d.is_empty() => format!("{base} ({d})"),
-        _ => base.into(),
-    }
+    Some((title.into(), body))
+}
+
+/// Another device's alert (`controller` events), like `message`: the caller puts the
+/// device's name in the title.
+pub fn device_message(lang: &str, code: &str, detail: Option<&str>) -> Option<(String, String)> {
+    let it = lang == "it";
+    let d = detail.unwrap_or("");
+    let (title, body): (&str, String) = match (code, it) {
+        ("device_offline", true) => (
+            "Non risponde più",
+            "Potrebbe essere spento o senza rete. Il mining su di esso non dipende da questo computer.".into(),
+        ),
+        ("device_offline", false) => (
+            "Not answering any more",
+            "It may be off or offline. Mining on it doesn't depend on this computer.".into(),
+        ),
+        ("auth_failed", true) => (
+            "Non accetta più questo computer",
+            "L'abbinamento è stato revocato o la chiave è cambiata: abbinalo di nuovo da Dispositivi.".into(),
+        ),
+        ("auth_failed", false) => (
+            "No longer accepts this computer",
+            "The pairing was revoked or its key changed: pair it again from Devices.".into(),
+        ),
+        ("miner_stopped", true) => (
+            "Il mining si è fermato",
+            "Non è stato fermato da qui. Aprilo in Erebor per vedere il motivo.".into(),
+        ),
+        ("miner_stopped", false) => (
+            "Mining has stopped",
+            "It wasn't stopped from here. Open it in Erebor to see why.".into(),
+        ),
+        ("power_high", true) => (
+            "Consuma più del solito",
+            format!("Assorbe {d}. Controlla le impostazioni di potenza."),
+        ),
+        ("power_high", false) => (
+            "Drawing more power than usual",
+            format!("It draws {d}. Check its power settings."),
+        ),
+        ("rejected_high", true) => (
+            "Molte share rifiutate",
+            "Il pool scarta una parte del lavoro: controlla pool e connessione.".into(),
+        ),
+        ("rejected_high", false) => (
+            "Many rejected shares",
+            "The pool is discarding part of the work: check the pool and the connection.".into(),
+        ),
+        ("pool_unreachable", true) => (
+            "Il pool non risponde",
+            "Senza pool il lavoro non viene pagato: controlla la connessione o il pool scelto.".into(),
+        ),
+        ("pool_unreachable", false) => (
+            "The pool isn't answering",
+            "Work isn't paid without a pool: check the connection or the chosen pool.".into(),
+        ),
+        _ => return message(lang, code, detail),
+    };
+    Some((title.into(), body))
 }
 
 /// Now inside the user's quiet hours (local time)?
@@ -227,19 +323,19 @@ mod tests {
 
     #[test]
     fn messages_follow_the_language() {
-        assert_eq!(
-            text("it", "hashrate_dropped", Some("40% of normal")),
-            "Hashrate crollato (40% of normal): riavvio il miner"
-        );
-        assert_eq!(
-            text("en", "miner_api_unreachable", None),
-            "The miner is not responding"
-        );
-        assert_eq!(
-            text("en", "storage_error", Some("disk full")),
-            "Data can't be saved on this computer"
-        );
-        assert_eq!(text("en", "new_code", Some("x")), "new_code: x");
+        let (t, b) = message("it", "hashrate_low", Some("40% of normal")).unwrap();
+        assert_eq!(t, "Mina più lentamente del solito");
+        assert!(b.contains("al 40%") && !b.contains("normal"), "{b}");
+        // Raw errors stay out of the notification.
+        let (_, b) = message("en", "restart_failed", Some("spawn failed: os error 2")).unwrap();
+        assert!(!b.contains("os error"));
+        // What Erebor fixes by itself is not pushed.
+        assert_eq!(message("it", "miner_crashed", Some("exit 1")), None);
+        assert_eq!(message("en", "switch_failed_restarting", None), None);
+        assert!(message("en", "new_code", Some("x"))
+            .unwrap()
+            .1
+            .contains("Open Erebor"));
         let e = serde_json::json!({"miningSecs": 3600.0, "netBtc": 0.00012345, "netValue": 7.5,
             "energyCost": 2.25, "netProfit": 5.25});
         assert_eq!(
@@ -263,12 +359,12 @@ mod tests {
                 && !q.is_quiet(12 * 60)
         );
         assert_eq!(
-            device_text("it", "temperature_high", Some("92 °C")),
-            "Temperatura alta (92 °C)"
+            device_message("it", "temperature_high", Some("92 °C"))
+                .unwrap()
+                .1,
+            "È a 92 °C. Controlla che ventole e prese d'aria siano libere."
         );
-        assert_eq!(
-            device_text("en", "device_offline", Some("connection refused")),
-            "Went offline"
-        );
+        let (_, b) = device_message("en", "device_offline", Some("connection refused")).unwrap();
+        assert!(!b.contains("refused"));
     }
 }

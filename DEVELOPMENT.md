@@ -34,10 +34,17 @@ The CLI, agent and TUI alone need only Rust ([docs/CLI.md](docs/CLI.md#build-fro
 | `EREBOR_REPO_URL` | repository URL shown in the app's About section |
 | `NEXT_PUBLIC_SITE_URL` | website base URL (see `apps/website/.env.example`) |
 
+## Installer artwork
+
+`python3 brand/installer-art.py` redraws the Windows installer sidebar and header and the
+macOS DMG background (`apps/desktop/src-tauri/installer/`) from the brand marks. They are
+wired in `tauri.conf.json` (`bundle.windows.nsis`, `bundle.macOS.dmg`).
+
 ## Pinning a miner version
 
 ```bash
-node scripts/update-xmrig-manifest.mjs 6.26.0          # downloads SHA256SUMS + archives, verifies, writes the manifest
+node scripts/check-miner-versions.mjs                # which pinned miners are behind their latest stable release
+node scripts/update-xmrig-manifest.mjs 6.27.0          # downloads SHA256SUMS + archives, verifies, writes the manifest
 node scripts/update-srbminer-manifest.mjs <version>
 node scripts/update-github-manifest.mjs lolminer 1.98a  # or: cpuminer v26.1
 cargo test -p erebor-core install                      # the tests validate every manifest

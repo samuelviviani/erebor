@@ -23,7 +23,12 @@ const ERROR_DETAIL = new Set([
   "miner_api_unreachable",
   "switch_failed_restarting",
   "storage_error",
+  "miner_install_failed",
 ]);
+
+/** In the list, not as a toast: they come round every ~100 minutes and need nothing. */
+const NO_TOAST = new Set(["devfee_started", "devfee_ended"]);
+export const toastWorthy = (code: string) => !NO_TOAST.has(code);
 
 /**
  * What an engine alert says to a person, in one plain sentence, or `null` when the
@@ -33,14 +38,16 @@ const ERROR_DETAIL = new Set([
 export function alertText(lang: Lang, a: Pick<Alert, "code" | "detail">): string | null {
   const d = a.detail ?? "";
   if (a.code === "mining_started") return null;
+  // Older Erebor versions call the fee's planned restart of SRBMiner/lolMiner a problem.
+  if (a.code === "switch_failed_restarting" && d === "hot_switch_unsupported") return null;
   if (a.code === "mining_stopped") {
     if (QUIET_STOPS.has(d)) return null;
     return translate(lang, d === "schedule" ? "alert.mining_stopped.schedule" : "alert.mining_stopped");
   }
   const key = `alert.${a.code}`;
   const base = translate(lang, key);
-  // Unknown to this version of the app: still say something readable.
-  if (base === key) return a.code.replaceAll("_", " ");
+  // Unknown to this version of the app (a newer device): a sentence, not the code.
+  if (base === key) return translate(lang, "alert.unknown");
   if (ERROR_DETAIL.has(a.code)) {
     const e = translateError(lang, d);
     return d && e !== d ? `${base}: ${e}` : base;

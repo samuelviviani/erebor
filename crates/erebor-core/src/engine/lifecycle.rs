@@ -312,6 +312,8 @@ impl Engine {
         self.held = None;
         self.resume_at = None;
         self.on_backup = false;
+        // Stopped (by hand or anything else): no start once an install ends.
+        self.start_after_install = false;
         self.end_session(reason);
         self.restart_at = None;
         if reason == "user" && self.config.schedule.enabled {

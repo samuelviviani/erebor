@@ -28,6 +28,8 @@ grep -q "^## \[$V\]" "$ROOT/CHANGELOG.md" || { echo "CHANGELOG.md has no [$V] se
 [ -n "${EREBOR_DEV_FEE_BTC:-}${EREBOR_DEV_FEE_WALLET:-}" ] \
   || { echo "set EREBOR_DEV_FEE_BTC (bc1…) and/or EREBOR_DEV_FEE_WALLET (krx…)"; exit 1; }
 git -C "$ROOT" diff --quiet HEAD || { echo "commit and push first: the tag points at HEAD"; exit 1; }
+# Rigs get a newer miner only with a new Erebor: say which pinned miners are behind.
+node "$ROOT/scripts/check-miner-versions.mjs" || true
 
 export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:$PATH"
 export EREBOR_REPO_URL="https://github.com/$REPO"

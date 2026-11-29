@@ -6,7 +6,7 @@ import { Button, cx, Segmented } from "../components/ui";
 import { api, errorText, type StatsReport } from "../lib/api";
 import { btc, dateTime, duration, hashrate, money } from "../lib/format";
 import { translateError, useLocale, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useApp, useRemote } from "../lib/store";
 
 const RANGES = [
   { key: "24h", secs: 86_400 },
@@ -62,6 +62,9 @@ export default function Earnings() {
       .catch(() => {});
   }, []);
 
+  // ponytail: the CSV is written to the shown computer's disk, so only for this one;
+  // export_csv + a save dialog when someone wants another computer's.
+  const remote = useRemote();
   const saveCsv = async () => {
     try {
       const path = await api.saveCsv(366 * 86_400);
@@ -105,9 +108,11 @@ export default function Earnings() {
       <PageTitle
         sub={t("earn.sub")}
         action={
-          <Button onClick={saveCsv}>
-            <Download className="size-4" aria-hidden /> {t("settings.csv.short")}
-          </Button>
+          !remote && (
+            <Button onClick={saveCsv}>
+              <Download className="size-4" aria-hidden /> {t("settings.csv.short")}
+            </Button>
+          )
         }
       >
         {t("nav.stats")}

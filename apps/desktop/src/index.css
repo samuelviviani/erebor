@@ -196,6 +196,13 @@ body::before {
   position: relative;
   z-index: 1;
 }
+/* The menu bar panel: the window's own translucent material shows through. */
+:root[data-view="tray"] body {
+  background: transparent;
+}
+:root[data-view="tray"] body::before {
+  display: none;
+}
 
 .canvas {
   background:

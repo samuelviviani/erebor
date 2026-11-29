@@ -2,14 +2,15 @@ import {
   Bell,
   Boxes,
   ChartColumn,
+  Check,
+  ChevronsUpDown,
   CircleCheck,
   CircleX,
   Coins,
   Cpu,
   FlaskConical,
   Home,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Plus,
   Settings as SettingsIcon,
   TriangleAlert,
   X,
@@ -17,33 +18,186 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { inApp } from "../lib/api";
-import { useT } from "../lib/i18n";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { inApp, type DeviceRow } from "../lib/api";
+import { money } from "../lib/format";
+import { translateError, useT } from "../lib/i18n";
 import { useApp, useLocalMining, useResolvedTheme, type Page } from "../lib/store";
+import { DeviceIcon, useLang } from "./fleet";
 import { useUnread } from "./Alerts";
 import { Guide } from "./Guide";
 import { Updater } from "./Updater";
 import { StatusBar } from "./MinerStatus";
 import { cx } from "./ui";
 
-/** The sections, in this order; this computer's are left out when only other devices are managed. */
-const NAV: { page: Page; icon: LucideIcon; local?: boolean; fleet?: boolean }[] = [
-  { page: "dashboard", icon: Home, local: true },
-  { page: "coins", icon: Coins, local: true },
-  { page: "computer", icon: Cpu, local: true },
-  { page: "energy", icon: Zap, local: true },
-  { page: "devices", icon: Boxes, fleet: true },
-  { page: "stats", icon: ChartColumn, local: true },
+/**
+ * The sections of the computer picked in the switcher, in this order; left out when only
+ * other devices are managed. The device list itself opens from the switcher.
+ */
+const NAV: { page: Page; icon: LucideIcon }[] = [
+  { page: "dashboard", icon: Home },
+  { page: "coins", icon: Coins },
+  { page: "computer", icon: Cpu },
+  { page: "energy", icon: Zap },
+  { page: "stats", icon: ChartColumn },
 ];
 /** Height + gap of one nav item, for the sliding highlight. */
 const STEP = 44;
 
-/** Device management shows once chosen or used. */
 function useNav() {
-  const local = useLocalMining();
-  const fleet = useApp((s) => s.config?.defaultView === "devices" || (s.fleet?.devices.length ?? 0) > 1);
-  return NAV.filter((n) => (n.local ? local : n.fleet ? fleet : true));
+  return useLocalMining() ? NAV : [];
+}
+
+/** The computer the pages show, as its fleet row (this one: id "local"). */
+export function useShown() {
+  return useApp((s) => s.fleet?.devices.find((d) => d.id === (s.target ?? "local")));
+}
+
+/**
+ * Which computer every section shows: this one or another managed computer (ASICs open
+ * their device page). One list for the whole app, the same one the phone app will use.
+ */
+function DeviceSwitcher() {
+  const t = useT();
+  const lang = useLang();
+  const { fleet: data, target, selectDevice, setPage, openDevice, refreshFleet, toast } = useApp();
+  const shown = useShown();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    refreshFleet();
+    box.current?.querySelector<HTMLButtonElement>("[aria-selected=true]")?.focus();
+    const away = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const items = [...(box.current?.querySelectorAll<HTMLButtonElement>("[role=option]:not(:disabled)") ?? [])];
+      const i = items.indexOf(document.activeElement as HTMLButtonElement);
+      items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open, refreshFleet]);
+
+  const devices = data?.devices ?? [];
+  const page = useApp((s) => s.page);
+  // Only this computer: nothing to list but it.
+  const localOn = useLocalMining();
+  const all = devices.length > 1 || !localOn;
+  const pick = async (d: DeviceRow) => {
+    setOpen(false);
+    if (d.kind === "asic") return openDevice(d.id);
+    try {
+      await selectDevice(d.id === "local" ? null : d.id);
+    } catch (e) {
+      toast("error", `${d.name}: ${translateError(lang, String(e))}`);
+    }
+  };
+  const go = (p: Page) => {
+    setOpen(false);
+    setPage(p);
+  };
+  const name = shown?.name ?? t("switcher.thisComputer");
+
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`${t("switcher.label")}: ${name}`}
+        className={cx(
+          "press flex h-11 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-sm transition-colors hover:bg-surface-3",
+        )}
+      >
+        <span className="relative shrink-0">
+          <DeviceIcon row={shown ?? { kind: "local_pc" }} className="size-[18px] text-muted" />
+          <Dot row={shown} className="absolute -right-1 -bottom-1 ring-2 ring-sidebar" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{name}</span>
+          <span className="block truncate text-2xs text-faint">{target == null ? t("switcher.thisComputer") : t("switcher.remote")}</span>
+        </span>
+        <ChevronsUpDown className="size-4 shrink-0 text-faint" aria-hidden />
+      </button>
+
+      {open && (
+        <div
+          className={cx(
+            "absolute top-full left-0 z-30 mt-1 w-64 rounded-2xl border border-line-strong bg-surface p-1.5 shadow-[var(--shadow-lg)]",
+          )}
+        >
+          {all && (
+            <>
+          <button type="button" onClick={() => go("devices")} aria-current={page === "devices" ? "page" : undefined} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:bg-surface-2">
+            <Boxes className="size-4 text-faint" aria-hidden />
+            <span className="flex-1 text-left">{t("switcher.all")}</span>
+            <span className="num text-xs text-faint">{devices.length}</span>
+          </button>
+          <div className="my-1 h-px bg-line" />
+            </>
+          )}
+          <div role="listbox" aria-label={t("switcher.label")} className="max-h-80 overflow-y-auto">
+            {devices.map((d) => {
+              const on = d.id === (target ?? "local");
+              const down = d.kind !== "asic" && d.id !== "local" && d.conn !== "online";
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  disabled={down}
+                  title={down ? t(`fleet.conn.${d.conn}`) : undefined}
+                  onClick={() => pick(d)}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-surface-2 focus-visible:bg-surface-2 disabled:opacity-50 disabled:hover:bg-transparent"
+                >
+                  <span className="relative shrink-0">
+                    <DeviceIcon row={d} className="size-4 text-muted" />
+                    <Dot row={d} className="absolute -right-1 -bottom-1 ring-2 ring-surface" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{d.name}</span>
+                    <span className="block truncate text-2xs text-faint">
+                      {d.id === "local" ? t("switcher.thisComputer") : down ? t(`fleet.conn.${d.conn}`) : (d.coin ?? t(`fleet.mining.${d.mining}`))}
+                    </span>
+                  </span>
+                  {d.netDay != null && <span className="num text-xs text-muted">{money(d.netDay, d.currency, lang)}</span>}
+                  {on && <Check className="size-4 shrink-0 text-accent" aria-hidden />}
+                </button>
+              );
+            })}
+          </div>
+          <div className="my-1 h-px bg-line" />
+          <button type="button" onClick={() => go("devices")} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:bg-surface-2">
+            <Plus className="size-4 text-faint" aria-hidden />
+            {t("switcher.add")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Mining (green), stopped (grey), trouble (red), connecting (amber). */
+function Dot({ row, className }: { row: DeviceRow | undefined; className?: string }) {
+  const c = !row
+    ? "bg-faint"
+    : row.conn === "connecting"
+      ? "bg-warn"
+      : row.conn !== "online" || row.mining === "error"
+        ? "bg-danger"
+        : row.mining === "mining"
+          ? "bg-go"
+          : "bg-faint";
+  return <span aria-hidden className={cx("block size-2 rounded-full", c, className)} />;
 }
 
 export function Logo({ className }: { className?: string }) {
@@ -52,17 +206,6 @@ export function Logo({ className }: { className?: string }) {
   return (
     <img src={`/logo-${theme}.svg`} alt="" aria-hidden className={className} />
   );
-}
-
-/** Fixed width; the only choice is labels or icons only (remembered per viewer). */
-function readCollapsed() {
-  try {
-    const saved = localStorage.getItem("erebor.sidebar");
-    // Phones: start compact so the page keeps most of the width.
-    return saved ? saved === "collapsed" : window.innerWidth < 640;
-  } catch {
-    return window.innerWidth < 640;
-  }
 }
 
 /** macOS: the window has no title bar, the traffic lights sit in the sidebar. */
@@ -74,7 +217,6 @@ function NavButton({
   p,
   icon: Icon,
   on,
-  collapsed,
   hint,
   badge = 0,
   onClick,
@@ -82,25 +224,25 @@ function NavButton({
   p: Page;
   icon: LucideIcon;
   on: boolean;
-  collapsed: boolean;
   hint: string;
-  /** Unread count: a red pill (a dot when collapsed). */
+  /** Unread count: a red pill. */
   badge?: number;
   onClick: () => void;
 }) {
   const t = useT();
+  const label = t(`nav.${p}`);
   return (
     <button
       type="button"
       onClick={onClick}
       aria-current={on ? "page" : undefined}
       aria-keyshortcuts={hint.replace("⌘", "Meta+")}
-      title={collapsed ? `${t(`nav.${p}`)}  ${hint}` : hint}
+      title={hint}
       aria-description={badge ? t("notifications.unread", { n: badge }) : undefined}
       className={cx(
         "press group relative flex h-10 items-center gap-3 rounded-xl px-3 text-sm transition-colors duration-200",
         // Collapsed: a square icon button, not a stretched bar.
-        collapsed ? "mx-auto w-10 justify-center px-0" : "w-full",
+        "w-full",
         on ? "font-medium text-fg" : "text-muted hover:bg-nav-active/50 hover:text-fg",
       )}
     >
@@ -111,31 +253,20 @@ function NavButton({
         )}
         aria-hidden
       />
-      {!collapsed && <span className="truncate">{t(`nav.${p}`)}</span>}
-      {badge > 0 &&
-        (collapsed ? (
-          <span aria-hidden className="absolute top-2 right-2 size-2 rounded-full bg-danger ring-2 ring-sidebar" />
-        ) : (
-          <span aria-hidden className="num ml-auto rounded-full bg-danger px-1.5 text-2xs leading-[18px] font-semibold text-white">
-            {badge > 99 ? "99+" : badge}
-          </span>
-        ))}
+      <span className="truncate">{label}</span>
+      {badge > 0 && (
+        <span aria-hidden className="num ml-auto rounded-full bg-danger px-1.5 text-2xs leading-[18px] font-semibold text-white">
+          {badge > 99 ? "99+" : badge}
+        </span>
+      )}
     </button>
   );
 }
 
 function Sidebar() {
-  const t = useT();
-  const { page, setPage, info } = useApp();
-  const [collapsed, setCollapsed] = useState(readCollapsed);
-  const toggle = () => {
-    setCollapsed(!collapsed);
-    try {
-      localStorage.setItem("erebor.sidebar", collapsed ? "open" : "collapsed");
-    } catch {
-      /* per-viewer convenience only */
-    }
-  };
+  const { page, setPage } = useApp();
+  // The app's own version, whichever computer is shown.
+  const info = useApp((s) => (s.target == null ? s.info : s.ownInfo));
   const nav = useNav();
   const current = page === "device" ? "devices" : page;
   const idx = nav.findIndex((n) => n.page === current);
@@ -144,113 +275,114 @@ function Sidebar() {
   return (
     <nav
       aria-label="Erebor"
-      className={cx(
-        "relative z-10 flex shrink-0 flex-col border-r border-line-strong bg-sidebar transition-[width] duration-300 ease-[var(--ease)]",
-        // macOS: the three window buttons (x 12 in tauri.macos.conf.json, ~61px wide)
-        // sit centred, ~12px each side.
-        collapsed ? (IS_MAC ? "w-[84px]" : "w-[72px]") : "w-56",
-      )}
+      className="relative z-10 flex w-56 shrink-0 flex-col border-r border-line-strong bg-sidebar"
     >
       {/* Drag strip: room for the traffic lights on macOS, a handle to move the window. */}
       {IS_MAC && <div data-tauri-drag-region className="h-9 shrink-0" />}
       <div
         data-tauri-drag-region
-        className={cx(
-          "flex h-[60px] items-center gap-2.5 px-4",
-          collapsed && "justify-center px-0",
-        )}
+        className="flex h-[60px] items-center gap-2.5 px-4"
       >
         <Logo className="pointer-events-none h-7 w-auto shrink-0" />
-        {!collapsed && (
-          <>
-            <span className="pointer-events-none min-w-0">
-              <span className="block text-base leading-tight font-semibold tracking-tight">
-                Erebor
-              </span>
-              <span className="num block text-2xs leading-tight text-faint">
-                v{info?.version ?? "—"}
-              </span>
-            </span>
-          </>
-        )}
+        <span className="pointer-events-none min-w-0">
+          <span className="block text-base leading-tight font-semibold tracking-tight">
+            Erebor
+          </span>
+          <span className="num block text-2xs leading-tight text-faint">
+            v{info?.version ?? "—"}
+          </span>
+        </span>
       </div>
 
-      <ul className="relative mt-2 space-y-1 px-3">
+      {/* One panel: the computer on top, its sections hanging from it (a tree line), so
+          it reads that every section shows that computer. */}
+      <div className="mx-3 mt-1 rounded-2xl border border-line bg-surface-2/40 p-1.5">
+      <DeviceSwitcher />
+
+      <ul
+        className={cx(
+          "relative space-y-1",
+          // The line runs from under the computer's icon to the middle of the last section.
+          "ml-[21px] pl-3 before:absolute before:top-0 before:bottom-5 before:left-0 before:border-l before:border-line-strong",
+          nav.length === 0 && "hidden",
+        )}
+      >
         {idx >= 0 && (
           <li
             aria-hidden
             className={cx(
               "pointer-events-none absolute top-0 h-10 rounded-xl border border-line bg-nav-active shadow-[0_1px_2px_rgb(0_0_0/0.08)] transition-transform duration-400 ease-[var(--ease)]",
-              collapsed ? "left-1/2 -ml-5 w-10" : "inset-x-3",
+              "right-0 left-3",
             )}
             style={{ transform: `translateY(${idx * STEP}px)` }}
           />
         )}
         {nav.map(({ page: p, icon }, i) => (
-          <li key={p} className="relative">
+          <li
+            key={p}
+            className={cx(
+              "relative",
+              // Only the open section is joined to the line.
+              current === p && "after:absolute after:top-1/2 after:-left-3 after:w-2 after:border-t after:border-accent",
+            )}
+          >
             <NavButton
               p={p}
               icon={icon}
               on={current === p}
-              collapsed={collapsed}
               hint={i < 9 ? `${MOD}${i + 1}` : ""}
               onClick={() => setPage(p)}
             />
           </li>
         ))}
       </ul>
+      </div>
 
-      {/* Bottom: notifications, settings, and beside it the toggle, so collapsing never moves the sections. */}
-      <div className="mt-auto px-3">
-        <FooterItem on={page === "notifications"} collapsed={collapsed}>
+      {/* Bottom: the app's own pages, apart from the computer's sections. */}
+      <div className="mt-auto space-y-1 px-3 pb-3">
+        <FooterItem on={page === "notifications"}>
           <NavButton
             p="notifications"
             icon={Bell}
             on={page === "notifications"}
-            collapsed={collapsed}
             hint={`${MOD}.`}
             badge={unread}
             onClick={() => setPage("notifications")}
           />
         </FooterItem>
-      </div>
-      <div
-        className={cx(
-          "mt-1 flex gap-1 px-3 pb-3",
-          collapsed && "flex-col-reverse",
-        )}
-      >
-        <FooterItem on={page === "settings"} collapsed={collapsed}>
+        <FooterItem on={page === "settings"}>
           <NavButton
             p="settings"
             icon={SettingsIcon}
             on={page === "settings"}
-            collapsed={collapsed}
             hint={`${MOD},`}
             onClick={() => setPage("settings")}
           />
         </FooterItem>
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label={t(collapsed ? "nav.expand" : "nav.collapse")}
-          title={t(collapsed ? "nav.expand" : "nav.collapse")}
-          className="press flex size-10 shrink-0 items-center justify-center self-center rounded-xl text-faint transition-colors hover:bg-nav-active/50 hover:text-fg"
-        >
-          {collapsed ? <PanelLeftOpen className="size-[18px]" /> : <PanelLeftClose className="size-[18px]" />}
-        </button>
       </div>
     </nav>
   );
 }
 
+/** The top bar's computer, on every page: which one the state and the power key are about. */
+function BarComputer() {
+  const shown = useShown();
+  const many = useApp((s) => s.target != null || (s.fleet?.devices.length ?? 0) > 1);
+  if (!shown || !many) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-2 border-r border-line pr-3 text-sm font-medium">
+      <DeviceIcon row={shown} className="size-4 text-muted" />
+      <span className="max-w-40 truncate">{shown.name}</span>
+    </span>
+  );
+}
+
 /** A bottom entry, highlighted in place (the sliding highlight is for the sections). */
-function FooterItem({ on, collapsed, children }: { on: boolean; collapsed: boolean; children: ReactNode }) {
+function FooterItem({ on, children }: { on: boolean; children: ReactNode }) {
   return (
     <div
       className={cx(
         "min-w-0 rounded-xl border",
-        collapsed ? "mx-auto w-10" : "flex-1",
         on ? "border-line bg-nav-active shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "border-transparent",
       )}
     >
@@ -388,20 +520,31 @@ export function Layout({ children }: { children: ReactNode }) {
   const demo = useApp((s) => s.status?.demo);
   const exitDemo = useApp((s) => s.exitDemo);
   const page = useApp((s) => s.page);
+  const deviceId = useApp((s) => s.deviceId);
+  const target = useApp((s) => s.target);
   const local = useLocalMining();
   useShortcuts();
+  // Every section opens at its top, not where the previous one was scrolled to. A layout
+  // effect: it runs before a page's own effects, so a page asked to open on one of its
+  // parts (`anchor`) still scrolls there.
+  const main = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    main.current?.scrollTo(0, 0);
+  }, [page, deviceId, target]);
   return (
     <div className="shell flex h-full overflow-hidden">
       <Sidebar />
-      <main className="canvas min-w-0 flex-1 overflow-y-auto">
+      <main ref={main} className="canvas min-w-0 flex-1 overflow-y-auto">
         <Updater />
         <div
           onMouseDown={moveWindow}
           className="sticky top-0 z-20 border-b border-line bg-bg"
         >
           <div className="mx-auto flex min-h-12 max-w-5xl items-center gap-3 px-6 md:px-10">
+            {/* With more than one computer: whose state this is. */}
+            <BarComputer />
             <div className="min-w-0 flex-1">
-              {/* This computer's mining state: only when it mines (or is set up to). */}
+              {/* The shown computer's mining state: only when it mines (or is set up to). */}
               {local && <StatusBar control={page !== "dashboard"} />}
             </div>
             {demo && (

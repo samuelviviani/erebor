@@ -298,8 +298,17 @@ fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream) {
             cmd => {
                 let who = trusted.map(|t| t.name).unwrap_or_default();
                 let r = dispatch(ctx, &fp, cmd, &req.args);
+                let inner = req.args["cmd"].as_str().unwrap_or("");
                 if MUTATING.contains(&cmd) {
                     audit(&ctx.data_dir, &who, &peer_s, cmd, r.is_ok());
+                } else if cmd == "engine" && ENGINE_MUTATING.contains(&inner) {
+                    audit(
+                        &ctx.data_dir,
+                        &who,
+                        &peer_s,
+                        &format!("engine.{inner}"),
+                        r.is_ok(),
+                    );
                 }
                 r
             }
@@ -322,6 +331,55 @@ const MUTATING: &[&str] = &[
     "asics.action",
     "asics.scan",
     "unpair",
+];
+
+/// Engine commands (`rpc::call`) a controller may run through `engine`: everything the
+/// desktop pages need to drive this computer as if it were local. Left out on purpose:
+/// commands that act on this computer's own disk or desktop (`select_miner`,
+/// `allow_in_defender`, `save_csv`, `data_dir`, `prepare_update`) and `delete_all_data`.
+const REMOTE_ENGINE: &[&str] = &[
+    "app_info",
+    "get_status",
+    "get_config",
+    "update_config",
+    "coin_options",
+    "coin_pools",
+    "pool_catalog",
+    "check_pool",
+    "pool_account",
+    "validate_wallet",
+    "validate_coin_wallet",
+    "detect_hardware",
+    "install_miner",
+    "run_benchmark",
+    "cancel_job",
+    "start_mining",
+    "stop_mining",
+    "pause_mining",
+    "resume_mining",
+    "stop_for",
+    "tune_power",
+    "get_logs",
+    "get_stats",
+    "export_csv",
+    "export_config",
+    "test_notify",
+    "market",
+];
+
+/// The `REMOTE_ENGINE` commands written to the audit log.
+const ENGINE_MUTATING: &[&str] = &[
+    "update_config",
+    "install_miner",
+    "run_benchmark",
+    "cancel_job",
+    "start_mining",
+    "stop_mining",
+    "pause_mining",
+    "resume_mining",
+    "stop_for",
+    "tune_power",
+    "test_notify",
 ];
 
 fn pair(ctx: &Ctx, controller_fp: &str, args: &Value) -> Result<Value, Value> {
@@ -436,6 +494,11 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
             ctx.rpc("install_miner", &json!({"kind": kind}))?;
             Ok(json!({"state": "accepted"}))
         }
+        // The desktop pages on another computer: same commands, same engine rules.
+        "engine" => match args["cmd"].as_str() {
+            Some(c) if REMOTE_ENGINE.contains(&c) => ctx.rpc(c, &args["args"]),
+            _ => Err("not_allowed_remotely".into()),
+        },
         "coins" => ctx.rpc("coin_options", &Value::Null),
         "logs" => ctx.rpc("get_logs", &Value::Null),
         "stats" => ctx.rpc(
@@ -661,6 +724,22 @@ mod tests {
             "remote can't choose an executable"
         );
 
+        // The desktop pages' commands: allowed ones reach the engine, the rest don't.
+        let engine = |l: &mut Link, cmd: &str, args: Value| {
+            l.call("engine", &json!({"cmd": cmd, "args": args}))
+        };
+        assert!(engine(&mut l, "get_status", Value::Null).unwrap()["state"].is_string());
+        for cmd in ["select_miner", "delete_all_data", "save_csv", "nope"] {
+            assert_eq!(
+                engine(&mut l, cmd, json!({})),
+                Err("not_allowed_remotely".into())
+            );
+        }
+        let mut cfg = engine(&mut l, "get_config", Value::Null).unwrap();
+        cfg["pool"]["worker"] = json!("rig02");
+        let saved = engine(&mut l, "update_config", json!({"config": cfg})).unwrap();
+        assert_eq!(saved["pool"]["worker"], "rig02");
+
         // A stale request (recorded and replayed later) is refused.
         let old = json!({"v": 1, "id": "x", "ts": 1, "cmd": "mining.start", "args": {}});
         write_line(l.r_mut(), &old).unwrap();
@@ -689,6 +768,9 @@ mod tests {
         assert!(audit
             .iter()
             .any(|e| e["cmd"] == "mining.start" && e["ok"] == true));
+        assert!(audit
+            .iter()
+            .any(|e| e["cmd"] == "engine.update_config" && e["ok"] == true));
         assert!(audit.iter().any(|e| e["cmd"] == "pair" && e["ok"] == false));
     }
 
