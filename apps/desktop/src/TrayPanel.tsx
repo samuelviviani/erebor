@@ -33,7 +33,7 @@ import {
 } from "./lib/api";
 import { btc, DASH, hashrate, money } from "./lib/format";
 import { translateError, useLocale, useT } from "./lib/i18n";
-import { useApp } from "./lib/store";
+import { minesHere, useApp } from "./lib/store";
 
 /** Rows shown before "All devices". */
 const MAX_DEVICES = 4;
@@ -118,7 +118,8 @@ export default function TrayPanel() {
   }, []);
 
   const lang = config?.language ?? "en";
-  const local = !!config?.onboardingCompleted;
+  // Mining here is set up and not turned off (a laptop that only manages the others).
+  const local = !!config?.onboardingCompleted && minesHere(config);
   const devices = list?.devices ?? [];
   const others = devices.some((d) => d.kind !== "local_pc");
   const o = list?.overview;
@@ -438,6 +439,7 @@ const KIND_ICON: Partial<Record<DeviceRow["kind"], LucideIcon>> = {
 
 function DeviceLine({ d, onOpen }: { d: DeviceRow; onOpen: () => void }) {
   const t = useT();
+  const manageOnly = useApp((s) => d.kind === "local_pc" && !minesHere(s.config));
   const locale = useLocale();
   const Icon = KIND_ICON[d.kind] ?? Monitor;
   const online = d.conn === "online";
@@ -453,9 +455,11 @@ function DeviceLine({ d, onOpen }: { d: DeviceRow; onOpen: () => void }) {
           : null,
       ]
     : [
-        d.mining === "mining"
-          ? hashrate(d.hashrate)
-          : t(`fleet.mining.${d.mining}`),
+        manageOnly
+          ? t("switcher.manageOnly")
+          : d.mining === "mining"
+            ? hashrate(d.hashrate)
+            : t(`fleet.mining.${d.mining}`),
         d.tempC != null ? `${Math.round(d.tempC)}°C` : null,
       ];
   const dot = !online

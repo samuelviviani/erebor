@@ -57,10 +57,10 @@ without the badge.
 
 ```bash
 pnpm --filter @erebor/desktop dev
-# http://localhost:1420/?demo&devices&cfg={"defaultView":"devices"}
+# http://localhost:1420/?demo&devices&cfg={"defaultView":"devices","mineHere":false}
 ```
 
-`?devices` adds simulated devices to the UI's mock backend (`src/dev/mockFleet.ts`).
+`?devices` adds simulated devices to the UI's mock backend (`src/dev/mockFleet.ts`). `?page=device&device=agent:rig1` opens one device's page (`asic:127.0.0.1:17524` for the ASIC).
 
 ## Automated tests
 

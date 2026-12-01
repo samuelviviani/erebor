@@ -12,7 +12,10 @@ export function Spark({ values, max, tone = "text-accent", label }: { values: (n
   if (pts.length < 2) return <div className="h-9 border-b border-dashed border-line" aria-hidden />;
   const n = Math.max(values.length - 1, 1);
   const top = max ?? (Math.max(...pts.map((p) => p[1])) * 1.15 || 1);
-  const xy = pts.map(([i, v]) => `${((i / n) * 100).toFixed(2)},${(32 - (Math.min(v, top) / top) * 30).toFixed(2)}`);
+  const at = (i: number, v: number) => `${((i / n) * 100).toFixed(2)},${(32 - (Math.min(v, top) / top) * 30).toFixed(2)}`;
+  // A missing reading breaks the line (a computer not shown for a while), never bridges it.
+  const runs: string[][] = [[]];
+  values.forEach((v, i) => (v == null ? runs[runs.length - 1].length && runs.push([]) : runs[runs.length - 1].push(at(i, v))));
   return (
     <svg viewBox="0 0 100 32" preserveAspectRatio="none" className={cx("h-9 w-full", tone)} role="img" aria-label={label}>
       <defs>
@@ -21,8 +24,14 @@ export function Spark({ values, max, tone = "text-accent", label }: { values: (n
           <stop offset="1" stopColor="currentColor" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <polygon points={`${xy[0].split(",")[0]},32 ${xy.join(" ")} ${xy[xy.length - 1].split(",")[0]},32`} fill={`url(#${id})`} />
-      <polyline points={xy.join(" ")} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      {runs
+        .filter((xy) => xy.length > 0)
+        .map((xy, k) => (
+          <g key={k}>
+            <polygon points={`${xy[0].split(",")[0]},32 ${xy.join(" ")} ${xy[xy.length - 1].split(",")[0]},32`} fill={`url(#${id})`} />
+            <polyline points={xy.join(" ")} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          </g>
+        ))}
     </svg>
   );
 }
@@ -75,6 +84,6 @@ export function useSeries() {
   const span = Math.min(HISTORY, Math.max(30, history.length));
   return <T,>(f: (s: Sample) => T | null): (T | null)[] => [
     ...Array<null>(Math.max(0, span - history.length)).fill(null),
-    ...history.map(f),
+    ...history.map((s) => (s.gap ? null : f(s))),
   ];
 }

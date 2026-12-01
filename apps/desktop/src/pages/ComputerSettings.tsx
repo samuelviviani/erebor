@@ -1,0 +1,291 @@
+import {
+  Banknote,
+  Boxes,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  FlaskConical,
+  HeartHandshake,
+  Monitor,
+  Play,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { PageTitle, useShown } from "../components/Layout";
+import { MinerTools } from "../components/MinerTools";
+import { compact, Group, Item, type Props } from "../components/rows";
+import { Button, ConfirmDialog, cx, Segmented, Switch as Sw } from "../components/ui";
+import { api, errorText, type AppConfig } from "../lib/api";
+import { translateError, useT } from "../lib/i18n";
+import { useApp, useRemote } from "../lib/store";
+import { NotifyGroup } from "./Settings";
+
+/**
+ * The picked computer's own settings: currency, name on the pool, start, notifications
+ * (another computer's), support, data and advanced tools. They change with the computer
+ * picked in the sidebar; the app's own settings are under App settings.
+ */
+export default function ComputerSettings() {
+  const t = useT();
+  const { config, saveConfig, toast, info } = useApp();
+  const c = config!;
+  const remote = useRemote();
+  const shown = useShown();
+  const save = async (next: AppConfig) => {
+    try {
+      await saveConfig(next);
+    } catch (e) {
+      toast("error", translateError(c.language, errorText(e)));
+    }
+  };
+  return (
+    <div className="max-w-2xl">
+      <PageTitle
+        sub={t(remote ? "settings.section.remote.hint" : "settings.section.computer.hint")}
+        action={<ManageDevice />}
+      >
+        {t("settings.computer.title", { d: shown?.name ?? t("switcher.thisComputer") })}
+      </PageTitle>
+      <div className="space-y-9">
+            <Group title={t("nav.computer")}>
+          <Item icon={<Banknote />} tone="green" label={t("settings.currency")}>
+            <Segmented
+              label={t("settings.currency")}
+              value={c.energy.currency}
+              onChange={(currency) =>
+                save({ ...c, energy: { ...c.energy, currency } })
+              }
+              options={[
+                { value: "EUR", label: "€ EUR" },
+                { value: "USD", label: "$ USD" },
+              ]}
+            />
+          </Item>
+              <WorkerName c={c} save={save} />
+              <StartupRows c={c} save={save} />
+            </Group>
+
+            {/* Another computer's own notifications (Telegram, quiet hours). */}
+            {remote && <NotifyGroup c={c} save={save} own={false} />}
+
+        {/* Opt-in only: off until the user picks a share. Builds without a project
+            wallet take no fee, so there is nothing to give to either. */}
+        {info?.devFeeWalletConfigured && (
+          <Group title={t("settings.group.support")}>
+            <Item
+              icon={<HeartHandshake />}
+              tone="pink"
+              label={t("settings.donation")}
+              hint={t("settings.donation.hint")}
+            >
+              <Segmented
+                label={t("settings.donation")}
+                value={String(c.donationPercent ?? 0)}
+                onChange={(v) => save({ ...c, donationPercent: Number(v) })}
+                options={Array.from(
+                  { length: info.maxDonationPercent + 1 },
+                  (_, i) => ({
+                    value: String(i),
+                    label: i === 0 ? t("settings.donation.off") : `+${i}%`,
+                  }),
+                )}
+              />
+            </Item>
+          </Group>
+        )}
+
+            <DataGroup c={c} />
+
+        {/* Closed by default: someone new never has to look at miners and pools.
+            One tinted panel: while scrolling, everything inside it is advanced. */}
+        <details className="group/adv rounded-3xl border border-line bg-surface-2/60 open:pb-5">
+          <summary className="flex cursor-default list-none items-center gap-2 rounded-3xl px-5 py-4 transition-colors hover:bg-surface-2 group-open/adv:mb-2 group-open/adv:rounded-b-none group-open/adv:border-b group-open/adv:border-line [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-4 text-faint transition-transform duration-200 group-open/adv:rotate-90" aria-hidden />
+            <span className="text-sm font-semibold">{t("settings.advanced")}</span>
+            <span className="text-xs text-faint">{t("settings.advanced.hint")}</span>
+          </summary>
+          <div className="space-y-9 px-4 pt-3">
+            <Group>
+              <Item
+                icon={<RefreshCw />}
+                tone="blue"
+                label={t("settings.autoUpdateMiners")}
+                hint={t("settings.autoUpdateMiners.desc")}
+              >
+                <Sw
+                  label={t("settings.autoUpdateMiners")}
+                  checked={c.autoUpdateMiners}
+                  onChange={(autoUpdateMiners) => save({ ...c, autoUpdateMiners })}
+                />
+              </Item>
+              <Item icon={<FlaskConical />} tone="violet" label={t("settings.demo")} hint={t("settings.demo.desc")}>
+                <Sw
+                  label={t("settings.demo")}
+                  checked={c.demoMode}
+                  onChange={(demoMode) => save({ ...c, demoMode })}
+                />
+              </Item>
+            </Group>
+
+            <MinerTools />
+          </div>
+        </details>
+      </div>
+    </div>
+  );
+}
+
+/** Name of this PC on the pool (Kryptex shows it per worker): tells the account owner which
+ *  PCs mine, apart from Erebor's 2% ("EREBOR"). Empty = the computer's name. */
+function WorkerName({ c, save }: Props) {
+  const t = useT();
+  const { info } = useApp();
+  const fallback =
+    (info?.hostname ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 32) || "PC";
+  return (
+    <Item
+      icon={<Monitor />}
+      tone="gray"
+      label={t("settings.worker")}
+      hint={t("settings.worker.desc")}
+    >
+      <input
+        key={c.pool.worker}
+        aria-label={t("settings.worker")}
+        className={cx(compact, "w-40")}
+        maxLength={32}
+        spellCheck={false}
+        defaultValue={c.pool.worker}
+        placeholder={fallback}
+        onChange={(e) =>
+          (e.target.value = e.target.value.replace(/[^A-Za-z0-9]/g, ""))
+        }
+        onBlur={(e) => {
+          if (e.target.value !== c.pool.worker)
+            save({ ...c, pool: { ...c.pool, worker: e.target.value } });
+        }}
+      />
+    </Item>
+  );
+}
+
+function StartupRows({ c, save }: Props) {
+  const t = useT();
+  return (
+    <>
+      <Item
+        icon={<Play />}
+        tone="green"
+        label={t("startup.mine")}
+        hint={t("startup.mine.desc")}
+      >
+        <Sw
+          label={t("startup.mine")}
+          checked={c.startOnLaunch}
+          onChange={(startOnLaunch) => save({ ...c, startOnLaunch })}
+        />
+      </Item>
+    </>
+  );
+}
+
+function DataGroup({ c }: { c: AppConfig }) {
+  const t = useT();
+  const { setConfig, toast } = useApp();
+  // Files and deletion act on that computer's disk: only there.
+  const remote = useRemote();
+  const [confirm, setConfirm] = useState(false);
+  const [dataDir, setDataDir] = useState("");
+  useEffect(() => {
+    if (remote) return;
+    api
+      .dataDir()
+      .then(setDataDir)
+      .catch(() => {});
+  }, [remote]);
+  const exportConfig = async () => {
+    const json = await api.exportConfig();
+    try {
+      await navigator.clipboard.writeText(json);
+      toast("info", t("settings.exported"));
+    } catch {
+      toast("error", json);
+    }
+  };
+  const saveCsv = async () => {
+    try {
+      const path = await api.saveCsv(366 * 86_400);
+      toast("info", t("settings.csv.saved", { path }));
+    } catch (e) {
+      toast("error", translateError(c.language, errorText(e)));
+    }
+  };
+  const doDelete = async () => {
+    setConfirm(false);
+    try {
+      setConfig(await api.deleteAllData());
+    } catch (e) {
+      toast("error", translateError(c.language, errorText(e)));
+    }
+  };
+  return (
+    <>
+      <Group title={t("settings.group.data")}>
+        <Item
+          icon={<Download />}
+          tone="blue"
+          label={t("settings.export")}
+          hint={t("settings.export.hint")}
+        >
+          <Button onClick={exportConfig}>{t("settings.export.short")}</Button>
+        </Item>
+        {!remote && (
+          <>
+            <Item
+              icon={<FileSpreadsheet />}
+              tone="green"
+              label={t("settings.csv")}
+              hint={t("settings.csv.hint")}
+            >
+              <Button onClick={saveCsv}>{t("settings.csv.short")}</Button>
+            </Item>
+            <Item
+              icon={<Trash2 />}
+              tone="red"
+              label={t("settings.delete")}
+              hint={dataDir || undefined}
+            >
+              <Button variant="danger" onClick={() => setConfirm(true)}>
+                {t("settings.delete.short")}
+              </Button>
+            </Item>
+          </>
+        )}
+      </Group>
+      <ConfirmDialog
+        open={confirm}
+        danger
+        text={t("settings.delete.confirm")}
+        confirmLabel={t("confirm.ok")}
+        cancelLabel={t("confirm.cancel")}
+        onConfirm={doDelete}
+        onCancel={() => setConfirm(false)}
+      />
+    </>
+  );
+}
+
+/** The shown computer's place in the fleet (name, group, price, history, remove), one click away. */
+function ManageDevice() {
+  const t = useT();
+  const { openDevice } = useApp();
+  const shown = useShown();
+  const many = useApp((s) => s.target != null || (s.fleet?.devices.length ?? 0) > 1);
+  if (!shown || !many) return null;
+  return (
+    <Button size="sm" variant="ghost" title={t("remote.manage.hint")} onClick={() => openDevice(shown.id)}>
+      <Boxes /> {t("remote.manage.open")}
+    </Button>
+  );
+}

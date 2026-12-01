@@ -9,16 +9,28 @@ export type Page =
   | "energy"
   | "computer"
   | "settings"
+  | "computerSettings"
   | "devices"
   | "device"
   | "notifications";
 
+/** Whether a computer mines or only manages the others (mirror of `AppConfig::mines_here`). */
+export function minesHere(c: AppConfig | null | undefined) {
+  if (!c) return true;
+  return c.mineHere ?? !(c.defaultView === "devices" && !c.onboardingCompleted);
+}
+
+/** Whether this computer (the one running the app) mines, whichever computer is shown. */
+export function useOwnMines() {
+  return useApp((s) => minesHere(s.target == null ? s.config : s.ownConfig));
+}
+
 /**
- * This computer's mining sections (Home, coins, energy, computer) make sense unless the
- * app is used only to manage other devices and mining here was never set up.
+ * The mining sections (Home, coins, energy, computer) make sense unless they would show
+ * this computer and it only manages the others.
  */
 export function useLocalMining() {
-  return useApp((s) => s.target != null || s.config?.defaultView !== "devices" || !!s.config?.onboardingCompleted);
+  return useApp((s) => s.target != null || minesHere(s.config));
 }
 
 /** The pages show another computer (picked in the sidebar). */
@@ -34,9 +46,25 @@ export interface Sample {
   power: number | null;
   hash: number | null;
   gpus: { util: number | null; temp: number | null; power: number | null; hash: number | null }[];
+  /** Marks the time a computer was not shown: a break in the lines, not a joined slope. */
+  gap?: true;
 }
 /** 2 s polling → 5 minutes of history. */
 export const HISTORY = 150;
+
+/**
+ * Each computer's readings, kept while another one is shown: back on it, its charts go
+ * on from where they were (what is older than the charts' span is dropped), with a break
+ * for the time it wasn't read.
+ */
+const kept = new Map<string, Sample[]>();
+function resume(list: Sample[] | undefined): Sample[] {
+  const now = Date.now();
+  const recent = (list ?? []).filter((x) => x.ts >= now - HISTORY * 2000);
+  const last = recent[recent.length - 1];
+  if (!last || now - last.ts < 5000) return recent;
+  return [...recent, { ts: now, gap: true, cpu: 0, cpuTemp: null, cpuPower: null, power: null, hash: null, gpus: [] }];
+}
 
 export interface Toast {
   id: number;
@@ -161,7 +189,8 @@ export const useApp = create<AppStore>((set, get) => ({
     // Leaving this computer: keep its config for language, theme and version.
     if (s.target == null) set({ ownConfig: s.config, ownInfo: s.info });
     setTarget(id);
-    set({ target: id, status: null, history: [], coinBusy: null, restartUntil: 0, page: "dashboard" });
+    kept.set(s.target ?? "local", s.history);
+    set({ target: id, status: null, history: resume(kept.get(id ?? "local")), coinBusy: null, restartUntil: 0, page: "dashboard" });
     try {
       if (id == null) localStorage.removeItem(TARGET_KEY);
       else localStorage.setItem(TARGET_KEY, id);
@@ -224,6 +253,15 @@ export const useApp = create<AppStore>((set, get) => ({
       const saved = readTarget();
       if (saved && get().fleet?.devices.some((d) => d.id === saved && d.conn === "online" && d.kind !== "asic")) {
         await get().selectDevice(saved).catch(() => {});
+      }
+      // This computer only manages the others: show the first one that answers instead.
+      const first = get().fleet?.devices.find((d) => d.id !== "local" && d.conn === "online" && d.kind !== "asic");
+      if (get().target == null && !minesHere(config) && first) {
+        await get().selectDevice(first.id).catch(() => {});
+      }
+      // More than one computer: open on the overview of all of them.
+      if (get().page === "dashboard" && (get().fleet?.devices.length ?? 0) > 1) {
+        set({ page: "devices" });
       }
     } catch (e) {
       set({ loadError: errorText(e) });

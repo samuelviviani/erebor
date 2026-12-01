@@ -11,7 +11,7 @@ erebor               # live dashboard (first run: guided setup)
 erebor start         # start mining; Erebor keeps running in the background after the terminal closes
 erebor stop          # stop mining
 erebor status        # summary
-erebor power max     # use the whole CPU (eco 25% · balanced 50%, default · max 100%); `erebor power` shows the level
+erebor power max     # full CPU and GPU (eco 25% · balanced 50%, default · max 100%); `erebor power` shows the level
 erebor service on    # always mine: Erebor and mining start with the computer (`off` to undo)
 erebor update        # install the latest signed release (it also does this by itself, see below)
 ```
@@ -128,8 +128,8 @@ erebor pools test
 erebor start
 ```
 
-Fees are described on the website and in the README; `erebor status` and the dashboard show
-the dev fee live.
+Fees are described on the website, where Erebor is downloaded, and in the README; the CLI
+and the dashboard don't repeat them (`status --json` keeps its `devFee` field for scripts).
 
 ## Data folder
 
@@ -143,8 +143,8 @@ Shared with the desktop app: `~/.local/share/org.erebor.desktop` (Linux),
 |---|---|---|
 | `erebor` | Dashboard; the guided setup on first run | |
 | `erebor start` / `stop` | Start / stop mining | ✓ |
-| `erebor status` | State, miner, coin/algorithm, pool, hashrate, uptime, shares, temperature, power, estimated earnings, dev fee | ✓ |
-| `erebor power [eco\|balanced\|max]` | CPU share used by mining; a running miner restarts with the new level | ✓ |
+| `erebor status` | State, miner, coin/algorithm, pool, hashrate, uptime, shares, temperature, power, estimated earnings | ✓ |
+| `erebor power [eco\|balanced\|max]` | How hard mining works, on the CPU and the GPU alike (`max` also drops a GPU power limit); a running miner restarts with the new level | ✓ |
 | `erebor service [on\|off]` | Always mine, also after a reboot | ✓ |
 | `erebor update` | Install the latest signed release | ✓ |
 | `erebor advanced` | Every command not in `erebor --help`, by topic | |

@@ -141,6 +141,13 @@ body,
 #root {
   height: 100%;
 }
+/* A window, not a page: the document never scrolls or bounces (trackpad, wheel), only
+   the content area inside it does. */
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 
 body {
   margin: 0;
@@ -205,6 +212,7 @@ body::before {
 }
 
 .canvas {
+  overscroll-behavior: contain;
   background:
     radial-gradient(60rem 28rem at 70% -10%, var(--glow), transparent 70%),
     var(--bg);
@@ -266,6 +274,40 @@ body::before {
 }
 .pop-in {
   animation: pop-in 0.16s ease-out;
+}
+
+/* Another computer picked: its panel's border lights up and settles, its sections come
+   in one after the other. The one moment the sidebar moves. */
+@keyframes computer-ring {
+  from {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+    box-shadow: 0 6px 20px -10px color-mix(in srgb, var(--accent) 50%, transparent);
+  }
+  to {
+    border-color: var(--border);
+    box-shadow: 0 6px 20px -10px transparent;
+  }
+}
+@keyframes switch-item {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.computer-in {
+  animation: computer-ring 0.9s var(--ease) both;
+}
+/* `backwards`, not `both`: once done, nothing is left on the items. A kept transform or
+   filter would make each one its own layer and paint later items over the computer menu. */
+.computer-in .switch-item {
+  animation: switch-item 0.32s var(--ease) backwards;
+  animation-delay: calc(var(--i, 0) * 35ms);
 }
 
 /* Page change: a short fade. */

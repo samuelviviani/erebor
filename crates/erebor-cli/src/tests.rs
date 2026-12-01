@@ -119,6 +119,7 @@ fn error_codes_have_hints() {
         "agent_unreachable",
         "wallet_missing",
         "miner_not_configured",
+        "mining_off_here",
         "engine_busy: x",
     ] {
         assert!(explain(code).1.is_some(), "{code}");

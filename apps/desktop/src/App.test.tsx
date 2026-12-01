@@ -118,18 +118,24 @@ test("demo path: start and stop from the dashboard", async () => {
   expect(await screen.findByText("Mining inactive")).toBeInTheDocument();
 });
 
-test("settings hold the app and, folded away, the advanced miner tools; energy and computer are their own sections", async () => {
+test("app settings and the computer's own settings are apart; advanced miner tools folded away; energy and computer are their own sections", async () => {
   installMockBackend({ onboardingCompleted: true, demoMode: true });
   render(<App />);
   await screen.findByText("Per month (estimate)");
-  // ⌘, / Ctrl+, opens the settings like any desktop app.
+  // ⌘, / Ctrl+, opens the app's settings like any desktop app: no mining in there.
   fireEvent.keyDown(window, { key: ",", ctrlKey: true });
   expect(
-    await screen.findByRole("heading", { name: "Settings" }),
+    await screen.findByRole("heading", { name: "App settings" }),
   ).toBeInTheDocument();
+  expect(screen.getByText("Language")).toBeInTheDocument();
+  expect(screen.queryByText("Advanced options")).not.toBeInTheDocument();
+  // The computer's own settings are one of its sections, under Earnings.
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  expect(await screen.findByRole("heading", { name: /settings$/ })).toBeInTheDocument();
+  expect(screen.queryByText("Language")).not.toBeInTheDocument();
   expect(screen.queryByText("Erebor fee")).not.toBeInTheDocument();
   expect(screen.queryByText("Time bands")).not.toBeInTheDocument();
-  // Miners and pool are advanced: in Settings, inside a closed disclosure.
+  // Miners and pool are advanced: inside a closed disclosure.
   expect(screen.getByText("Advanced options").closest("details")).not.toHaveAttribute("open");
   expect(screen.getByText("XMRig")).not.toBeVisible();
   // No remote access or node: those features are gone.
@@ -505,4 +511,21 @@ test("home: the coin in the title is a menu — automatic first, mineable coins,
   expect(within(menu).getByRole("menuitemradio", { name: /Monero/ })).toBeInTheDocument();
   fireEvent.click(within(menu).getByRole("menuitem", { name: /All coins and wallets/ }));
   expect(await screen.findByRole("heading", { name: "Coins & wallets" })).toBeInTheDocument();
+});
+
+test("with more than one computer the app opens on Devices, reachable above the computer's panel", async () => {
+  installMockBackend({ onboardingCompleted: true, demoMode: true, defaultView: "mining" }, { devices: true });
+  render(<App />);
+  await waitFor(() => expect(useApp.getState().page).toBe("devices"));
+  expect(screen.getByRole("button", { name: "Devices" })).toHaveAttribute("aria-current", "page");
+});
+
+test("a computer set to manage only opens on another one and can't be picked", async () => {
+  installMockBackend({ onboardingCompleted: true, demoMode: true, mineHere: false }, { devices: true });
+  render(<App />);
+  await waitFor(() => expect(useApp.getState().target).not.toBeNull());
+  expect(useApp.getState().page).toBe("devices");
+  fireEvent.click(screen.getByRole("button", { name: /^Computer shown/ }));
+  const self = await screen.findByRole("option", { name: /Manages only · not mining/ });
+  expect(self).toBeDisabled();
 });

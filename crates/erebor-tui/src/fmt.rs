@@ -80,6 +80,10 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
             "the running agent needs to be updated before pairing",
             Some("restart the agent after updating (mining stops), then run: erebor agent setup"),
         ),
+        "mining_off_here" => (
+            "this computer only manages the others, it does not mine",
+            Some("to mine here too: erebor config set mineHere true"),
+        ),
         "wallet_missing" => (
             "no payout wallet configured",
             Some("erebor wallet set <KRYPTEX_ID>   (or try it first: erebor demo on)"),

@@ -510,6 +510,21 @@ fn set_login_item(enabled: bool) -> R<()> {
     r.map_err(Value::String)
 }
 
+/// The opening size (1168×704) shrunk to the screen's free area
+/// on small laptops, so the window never opens with its edges off screen.
+fn fit_to_screen(w: &tauri::WebviewWindow) {
+    let (Ok(Some(m)), Ok(size)) = (w.current_monitor(), w.outer_size()) else {
+        return;
+    };
+    let area = m.work_area().size;
+    if size.width > area.width || size.height > area.height {
+        let fit =
+            tauri::PhysicalSize::new(size.width.min(area.width), size.height.min(area.height));
+        let _ = w.set_size(fit);
+        let _ = w.center();
+    }
+}
+
 fn main() {
     let app = tauri::Builder::default()
         // A second launch (Start menu, desktop icon) shows the running app instead.
@@ -521,10 +536,15 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        // Size and position are remembered between launches (the menu bar panel hangs
-        // under its icon instead).
+        // Position is remembered between launches (the menu bar panel hangs under its
+        // icon instead). Size is not: macOS restores it past the minimum, so a window
+        // once shrunk opened squashed; it always opens at the size in tauri.conf.json.
         .plugin(
             tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::all()
+                        - tauri_plugin_window_state::StateFlags::SIZE,
+                )
                 .with_denylist(&["tray"])
                 .build(),
         )
@@ -590,6 +610,9 @@ fn main() {
                 remote,
             });
             app.manage(st.clone());
+            if let Some(w) = app.get_webview_window("main") {
+                fit_to_screen(&w);
+            }
             notifier(app.handle().clone(), st.clone(), dir.clone());
             // Like a chat app: closing the window keeps Erebor (and mining) running in
             // the tray; "Quit" there exits. Without a tray (Linux without an indicator

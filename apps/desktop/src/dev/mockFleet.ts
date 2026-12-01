@@ -146,9 +146,11 @@ export function mockFleet(withDevices: boolean) {
       case "fleet_save_group": {
         const g = a.group as DeviceGroup;
         if (groups.some((x) => x.name.toLowerCase() === g.name.toLowerCase() && x.id !== g.id)) throw "group_exists";
-        if (g.id) Object.assign(groups.find((x) => x.id === g.id)!, g);
-        else groups.push({ ...g, id: seq++ });
-        return g;
+        // Like the engine: the saved group comes back with its id.
+        if (g.id) return Object.assign(groups.find((x) => x.id === g.id)!, g);
+        const added = { ...g, id: seq++ };
+        groups.push(added);
+        return added;
       }
       case "fleet_delete_group":
         groups.splice(groups.findIndex((g) => g.id === a.id), 1);

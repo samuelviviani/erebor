@@ -213,8 +213,7 @@ impl MinerAdapter for ExternalMiner {
 
     fn stop(&mut self) {
         if let Some(mut c) = self.child.take() {
-            let _ = c.kill();
-            let _ = c.wait();
+            quit(&mut c);
         }
     }
 
@@ -261,6 +260,26 @@ impl MinerAdapter for ExternalMiner {
     }
 }
 
+/// Ask the miner to quit like Ctrl+C, so it restores the GPU's stock power limit
+/// (`--gpu-reset-oc`, lolMiner's `--pl` reset): a plain kill left the last limit in
+/// the driver until reboot. Killed anyway after 5 s.
+// ponytail: Windows has no SIGINT for a console-less child, it is still killed there.
+fn quit(c: &mut Child) {
+    #[cfg(unix)]
+    {
+        // SAFETY: plain syscall on our own child's pid, which is not reaped yet.
+        unsafe { libc::kill(c.id() as libc::pid_t, libc::SIGINT) };
+        for _ in 0..50 {
+            if c.try_wait().ok().flatten().is_some() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    let _ = c.kill();
+    let _ = c.wait();
+}
+
 impl Drop for ExternalMiner {
     fn drop(&mut self) {
         self.stop();
@@ -271,6 +290,20 @@ impl Drop for ExternalMiner {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[cfg(unix)]
+    #[test]
+    fn quit_asks_first_then_returns() {
+        // `sleep` dies on SIGINT: quit returns well before the 5 s kill fallback.
+        let mut c = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let t = std::time::Instant::now();
+        quit(&mut c);
+        assert!(t.elapsed() < Duration::from_secs(4));
+        assert!(c.try_wait().unwrap().is_some());
+    }
 
     #[test]
     fn args_are_fixed_and_gpu_only() {

@@ -122,6 +122,8 @@ export interface AppConfig {
   donationPercent: number;
   /** Main screen: this computer's mining or every managed device; "" until chosen. */
   defaultView: "" | "mining" | "devices";
+  /** This computer mines (null: older config, see `minesHere`). */
+  mineHere: boolean | null;
 }
 
 export interface CoinPoolChoice {
@@ -496,6 +498,7 @@ function engine<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 export const own = {
   getConfig: () => call<AppConfig>("get_config"),
   updateConfig: (config: AppConfig) => call<AppConfig>("update_config", { config }),
+  testNotify: () => call<void>("test_notify"),
   /** Before this app updates itself: its mining resumes in the new version. */
   prepareUpdate: () => call<void>("prepare_update"),
 };

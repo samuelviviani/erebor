@@ -80,39 +80,65 @@ pub(super) fn mining(dir: &Path, cmd: MiningCmd, json: bool) -> Result<(), Fail>
     Ok(())
 }
 
-/// `erebor power [eco|balanced|max]`: show or change how much CPU mining uses.
+/// `erebor power [eco|balanced|max]`: show or change how hard mining works. One level
+/// drives the processor and the graphics card, so `max` means max on whichever mines.
 pub(super) fn power(dir: &Path, level: Option<onboard::Perf>, json: bool) -> Result<(), Fail> {
+    use erebor_core::coins::Device;
     use erebor_core::config::Preset;
-    let describe = |p: &erebor_core::config::Performance| {
-        let (threads, _) = p.limits();
-        let name = match p.preset {
-            Preset::Eco => "eco",
-            Preset::Balanced => "balanced",
-            Preset::Performance => "max",
-            Preset::Custom => "custom",
-        };
-        (name, threads)
-    };
     let c = match level {
         None => load_config(dir)?,
         Some(l) => {
             let mut c = load_config_live(dir)?;
             c.performance.preset = l.into();
+            c.performance.gpu_preset = l.into();
+            // Max is full stock power: a limit left by the efficiency search would cap it.
+            if l == onboard::Perf::Performance {
+                c.performance.gpu_power_limit_w = None;
+            }
             save_config(dir, &c)?
         }
     };
-    let (name, threads) = describe(&c.performance);
+    let p = &c.performance;
+    let name = match p.preset {
+        Preset::Eco => "eco",
+        Preset::Balanced => "balanced",
+        Preset::Performance => "max",
+        Preset::Custom => "custom",
+    };
+    let (threads, _) = p.limits();
+    let gpu = p.gpu_percent();
+    let snap = ipc::snapshot(dir).ok();
+    // The device mining now; unknown when Erebor is not running.
+    let device = snap
+        .as_ref()
+        .and_then(|s| erebor_core::coins::find(&s.coin))
+        .map(|c| c.device);
     if json {
-        print_json(&json!({"power": name, "threadsPercent": threads}));
+        print_json(&json!({
+            "power": name,
+            "threadsPercent": threads,
+            "gpuPercent": gpu,
+            "gpuPowerLimitW": p.gpu_power_limit_w,
+        }));
         return Ok(());
     }
+    let cpu_text = format!("{threads}% of CPU threads");
+    let gpu_text = match p.gpu_power_limit_w {
+        Some(w) => format!("GPU at {gpu}%, power limit {w} W"),
+        None => format!("GPU at {gpu}%, stock power"),
+    };
+    let detail = match device {
+        Some(Device::Cpu) => cpu_text,
+        Some(Device::Gpu) => gpu_text,
+        None => format!("{cpu_text} · {gpu_text}"),
+    };
     match level {
         None => {
             println!(
                 "{} {} {}",
                 ui::label("Power", 7),
                 ui::paint(name, ui::BRAND),
-                ui::paint(format!("({threads}% of CPU threads)"), ui::DIM)
+                ui::paint(format!("({detail})"), ui::DIM)
             );
             println!(
                 "Change it: {}",
@@ -120,14 +146,11 @@ pub(super) fn power(dir: &Path, level: Option<onboard::Perf>, json: bool) -> Res
             );
         }
         Some(_) => {
-            println!(
-                "{}",
-                ui::ok(format!("Power set to {name}: {threads}% of CPU threads."))
-            );
-            if ipc::snapshot(dir).is_ok_and(|s| s.is_active()) {
+            println!("{}", ui::ok(format!("Power set to {name}: {detail}.")));
+            if snap.is_some_and(|s| s.is_active()) {
                 println!("{}", ui::paint("Mining restarted to apply it.", ui::DIM));
             }
-            if c.performance.preset == Preset::Performance {
+            if p.preset == Preset::Performance {
                 println!(
                     "{}",
                     ui::warn(format!(

@@ -4,6 +4,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+- Devices page redesigned: one line says what needs checking, live figures in one band with what they are made of, devices to check listed first with the reason in words, start/stop from the row.
+- Device page redesigned: the reason it needs checking next to its state, the same figures band, mining and hardware side by side, organisation and activity as compact rows.
+- With more than one device the app opens on Devices, reachable above the computer's panel.
+- A computer can be set to manage the others only (Settings → Devices): it never starts mining, from anywhere, and is listed greyed out.
+- Settings split in two: App settings (bottom of the sidebar) and each computer's own Settings (under Earnings).
+- Home: whether the graphics card earns what that model usually does, and a one-time offer of the efficiency search.
+- `erebor power` drives the CPU and the GPU alike; `max` also drops a GPU power limit.
+- GPU miners quit cleanly, so the card's stock power limit is restored (Linux and macOS).
+- Charts keep each computer's readings while another one is shown; the computer's panel animates on switch.
+- The window opens at 1168×704 and can't be shrunk below 1100×640.
+- Groups and mining profiles are no longer tabs: make a group from the selection bar or a device's page, act on it from the list filtered to it; "Change settings…" applies a setup to a device or a selection, optionally saved as a profile.
+- All devices shows the estimated monthly revenue of every device (in money, not coins); the row's start/stop key is the same as the top bar's.
+- The top bar shows the picked computer and its mining only on that computer's sections.
+- "Stop for…" offers 5, 15 and 30 minutes, 1 hour and 24 hours.
+- Home figures never get cut: side by side while they fit, one under the other in a narrower window.
+- The window's content no longer scrolls or bounces as a whole with the trackpad.
+
 ## [0.1.10] - 2026-11-29
 
 - Pick a computer at the top of the sidebar: Home, Coins, This computer, Energy, Earnings and Settings then show and control that computer through its agent.

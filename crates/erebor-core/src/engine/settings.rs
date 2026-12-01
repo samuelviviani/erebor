@@ -31,6 +31,9 @@ impl Engine {
             new.coin = AUTO_COIN.into();
         }
         new.validate()?;
+        if !new.mines_here() && (self.is_active() || self.held.is_some()) {
+            self.stop("mining_off_here");
+        }
         let relaunch = self.is_active()
             && new.demo_mode == self.config.demo_mode
             && (new.wallet != self.config.wallet

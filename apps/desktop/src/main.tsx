@@ -27,7 +27,8 @@ async function boot() {
     if (page) {
       localStorage.setItem("erebor.guideSeen", "1");
       const { useApp } = await import("./lib/store");
-      useApp.setState({ page: page as never });
+      // ?device=<id> with ?page=device: that device's page.
+      useApp.setState({ page: page as never, deviceId: q.get("device") });
     }
   }
   // The macOS menu bar panel is the same bundle in another window (src-tauri/src/panel.rs).

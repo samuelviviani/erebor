@@ -1,7 +1,8 @@
-import { Activity, ChevronRight, Clock, Gauge, Thermometer, Zap } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Activity, ChevronDown, ChevronRight, Clock, Gauge, Thermometer, Zap } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePresetChange } from "../components/CoinChange";
 import { CoinAdvice } from "../components/Advice";
+import { GpuHealth, TuneOffer } from "../components/GpuCheck";
 import { RealBalanceLink } from "../components/shared";
 import { CoinPicker } from "../components/CoinPicker";
 import { Meter, useSeries } from "../components/Spark";
@@ -14,8 +15,11 @@ import { coinAmount, hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { useShown } from "../components/Layout";
+import { More } from "../components/fleet";
 
 const MONTH_DAYS = 30;
+/** Breaks offered by "Stop for…", in minutes. */
+const STOP_FOR = [5, 15, 30, 60, 24 * 60];
 
 
 /**
@@ -152,7 +156,7 @@ export default function Dashboard() {
         </p>
 
         <div className="mt-7 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-        <div className="min-w-0">
+        <div className="@container min-w-0">
         {/* One control: the power key. No pause: stopping is just as quick (a run
             paused from the terminal shows "Resume", with stop beside it). */}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -181,16 +185,22 @@ export default function Dashboard() {
               {t("dash.stop")}
             </button>
           )}
+          {/* A break, then mining comes back by itself: how long is picked here. */}
           {state === "running" && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => act(() => api.stopFor(60))}
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-50"
-            >
-              <Clock className="size-3.5" />
-              {t("dash.stopFor")}
-            </button>
+            <More
+              align="left"
+              label={
+                <>
+                  <Clock className="size-3.5" aria-hidden />
+                  {t("dash.stopFor")}
+                  <ChevronDown className="size-3.5" aria-hidden />
+                </>
+              }
+              items={STOP_FOR.map((m) => ({
+                label: m < 60 ? t("dash.stopFor.min", { n: m }) : m === 60 ? t("dash.stopFor.hour") : t("dash.stopFor.hours", { n: m / 60 }),
+                onClick: () => !busy && act(() => api.stopFor(m)),
+              }))}
+            />
           )}
           {status?.resumeInSecs != null && (
             <p className="text-xs text-faint" role="status">
@@ -208,7 +218,9 @@ export default function Dashboard() {
 
         {/* Two figures, nothing else: what it will earn, and what it has earned. */}
         {/* Two fixed columns: the balance always sits on the right, whatever its digits. */}
-        <dl className="mt-9 grid grid-cols-2 gap-x-8">
+        {/* Side by side while both fit whole (a BTC balance is 14 characters); one under
+            the other in a narrower window, never cut. */}
+        <dl className="mt-9 grid grid-cols-1 gap-x-8 gap-y-7 @[25rem]:grid-cols-2">
           <Figure
             label={t("home.month.short")}
             help="estimate"
@@ -279,9 +291,12 @@ export default function Dashboard() {
             </Figure>
           )}
         </dl>
-        {/* Only when there is something to fix: a manual coin, a better payout. */}
-        <div className="mt-6 max-w-xl empty:hidden">
+        {/* Only when there is something to say: how the card performs, a manual coin,
+            a better payout, a cheaper power limit. */}
+        <div className="mt-6 max-w-xl space-y-4 empty:hidden">
+          <GpuHealth />
           <CoinAdvice card={false} warnOnly />
+          <TuneOffer />
         </div>
         </div>
 
@@ -350,6 +365,41 @@ export default function Dashboard() {
   );
 }
 
+/**
+ * Keeps a figure on one line and whole: if it is wider than its column, its size steps
+ * down just enough to fit (to 16 px at the least, then it may wrap). Measured on resize
+ * and whenever the figure changes.
+ */
+function Fit({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const box = el?.parentElement;
+    if (!el || !box) return;
+    const fit = () => {
+      el.style.fontSize = "";
+      el.style.whiteSpace = "nowrap";
+      const room = box.clientWidth;
+      const need = el.scrollWidth;
+      if (need <= room || room === 0) return;
+      const base = parseFloat(getComputedStyle(el).fontSize);
+      const size = Math.floor((base * room) / need);
+      el.style.fontSize = `${Math.max(16, size)}px`;
+      if (size < 16) el.style.whiteSpace = "normal";
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    return () => ro.disconnect();
+  });
+  return (
+    <span ref={ref} className="inline-block max-w-full whitespace-nowrap">
+      {children}
+    </span>
+  );
+}
+
 function Figure({
   label,
   help,
@@ -364,14 +414,20 @@ function Figure({
   children: ReactNode;
 }) {
   return (
-    <div className="@container min-w-0">
-      <dt className="flex items-center gap-1.5 text-sm text-muted">
+    // Rows shared with the figure beside it: a label on two lines doesn't push its
+    // number below the other one.
+    // (The size query lives on the number's row: containment there, not here, where it
+    // would switch the shared rows off.)
+    <div className="row-span-4 grid min-w-0 gap-y-0" style={{ gridTemplateRows: "subgrid" }}>
+      <dt className="flex items-end gap-1.5 text-sm text-muted">
         {label}
         <Explain term={help} align="left" />
       </dt>
-      {/* One line always: smaller digits in a narrow column instead of wrapping. */}
-      <dd className="num mt-1.5 text-xl leading-none font-bold tracking-tight whitespace-nowrap overflow-hidden text-ellipsis @[13rem]:text-2xl @[16rem]:text-3xl">
-        {children}
+      {/* One line, whole: smaller digits in a narrow column, never cut. */}
+      <dd className="@container mt-1.5">
+        <div className="num text-xl leading-none font-bold tracking-tight @[13rem]:text-2xl @[16rem]:text-3xl">
+          <Fit>{children}</Fit>
+        </div>
       </dd>
       {sub && <dd className="num mt-2.5 text-sm text-faint">{sub}</dd>}
       {extra && <dd className="mt-1.5">{extra}</dd>}

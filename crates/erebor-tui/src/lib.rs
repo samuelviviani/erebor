@@ -477,16 +477,6 @@ fn draw_body(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
         None if cfg.energy.price_per_kwh.is_none() => vec![dim("no kWh price set")],
         None => vec![dim(fmt::NA)],
     };
-    let fee = if s.dev_fee.enabled {
-        let now = if s.dev_fee.active == "project" {
-            "now for Erebor"
-        } else {
-            "now for you"
-        };
-        format!("{}% of time · {now}", s.dev_fee.percent)
-    } else {
-        "off".into()
-    };
     let right = vec![
         kv("Earnings", earnings),
         kv("Net", net),
@@ -498,7 +488,6 @@ fn draw_body(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
             "CPU use",
             vec![plain(fmt::performance(&cfg.performance), FG)],
         ),
-        kv("Dev fee", vec![dim(fee)]),
     ];
 
     // Devices: one row each.

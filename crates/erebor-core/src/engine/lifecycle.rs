@@ -5,6 +5,10 @@ use super::*;
 
 impl Engine {
     pub(super) fn can_start(&self) -> Result<(), String> {
+        // Set to manage the other devices only: nothing starts mining here, from anywhere.
+        if !self.config.mines_here() {
+            return Err("mining_off_here".into());
+        }
         let coin = self.wanted_coin();
         if !self.config.demo_mode {
             if self.config.wallet.is_empty() && self.config.coin_wallets.is_empty() {

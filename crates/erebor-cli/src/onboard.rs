@@ -149,7 +149,7 @@ fn check_wallet(w: &str) -> Result<String, String> {
 
 fn check_worker(w: &str) -> Result<(), &'static str> {
     if w.eq_ignore_ascii_case(config::PROJECT_WORKER) {
-        Err("EREBOR is reserved for Erebor's 2%")
+        Err("EREBOR is a reserved name: pick another one")
     } else if config::valid_worker(w) {
         Ok(())
     } else {

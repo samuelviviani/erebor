@@ -109,6 +109,28 @@ fn engine(dir: &Path, demo: bool) -> (Engine, Arc<Shared>) {
 }
 
 #[test]
+fn a_computer_set_to_manage_only_never_mines() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, s) = engine(d.path(), false);
+    e.start(false).unwrap();
+    // Turned off while mining: it stops, and nothing starts it again.
+    let mut c = e.config().clone();
+    c.mine_here = Some(false);
+    e.update_config(c).unwrap();
+    assert_eq!(e.status().state, RunState::Stopped);
+    assert_eq!(e.start(false), Err("mining_off_here".into()));
+    assert_eq!(s.starts.load(Ordering::SeqCst), 1);
+    // Older configs: set up only to manage devices means off, until mining is set up.
+    let mut c = e.config().clone();
+    c.mine_here = None;
+    c.default_view = "devices".into();
+    c.onboarding_completed = false;
+    assert!(!c.mines_here());
+    c.onboarding_completed = true;
+    assert!(c.mines_here());
+}
+
+#[test]
 fn starts_without_fee_prompt_but_needs_a_wallet() {
     let d = tempfile::tempdir().unwrap();
     let (mut e, s) = engine(d.path(), false);

@@ -12,17 +12,18 @@ import {
   Home,
   Plus,
   Settings as SettingsIcon,
+  SlidersHorizontal,
   TriangleAlert,
+  type LucideIcon,
   X,
   Zap,
-  type LucideIcon,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type CSSProperties } from "react";
 import { inApp, type DeviceRow } from "../lib/api";
 import { money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
-import { useApp, useLocalMining, useResolvedTheme, type Page } from "../lib/store";
+import { useApp, useLocalMining, useOwnMines, useResolvedTheme, type Page } from "../lib/store";
 import { DeviceIcon, useLang } from "./fleet";
 import { useUnread } from "./Alerts";
 import { Guide } from "./Guide";
@@ -40,7 +41,10 @@ const NAV: { page: Page; icon: LucideIcon }[] = [
   { page: "computer", icon: Cpu },
   { page: "energy", icon: Zap },
   { page: "stats", icon: ChartColumn },
+  { page: "computerSettings", icon: SlidersHorizontal },
 ];
+/** Pages about the app or every device, not the computer picked in the sidebar. */
+const APP_PAGES: Page[] = ["devices", "device", "settings", "notifications"];
 /** Height + gap of one nav item, for the sliding highlight. */
 const STEP = 44;
 
@@ -85,11 +89,11 @@ function DeviceSwitcher() {
     };
   }, [open, refreshFleet]);
 
-  const devices = data?.devices ?? [];
-  const page = useApp((s) => s.page);
-  // Only this computer: nothing to list but it.
-  const localOn = useLocalMining();
-  const all = devices.length > 1 || !localOn;
+  // A computer that only manages the others is listed last, greyed, and can't be picked.
+  const ownMines = useOwnMines();
+  const devices = [...(data?.devices ?? [])].sort(
+    (a, b) => Number(!ownMines && a.id === "local") - Number(!ownMines && b.id === "local"),
+  );
   const pick = async (d: DeviceRow) => {
     setOpen(false);
     if (d.kind === "asic") return openDevice(d.id);
@@ -123,7 +127,7 @@ function DeviceSwitcher() {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{name}</span>
-          <span className="block truncate text-2xs text-faint">{target == null ? t("switcher.thisComputer") : t("switcher.remote")}</span>
+          <span className="block truncate text-2xs text-faint">{target != null ? t("switcher.remote") : ownMines ? t("switcher.thisComputer") : t("switcher.manageOnly")}</span>
         </span>
         <ChevronsUpDown className="size-4 shrink-0 text-faint" aria-hidden />
       </button>
@@ -134,20 +138,11 @@ function DeviceSwitcher() {
             "absolute top-full left-0 z-30 mt-1 w-64 rounded-2xl border border-line-strong bg-surface p-1.5 shadow-[var(--shadow-lg)]",
           )}
         >
-          {all && (
-            <>
-          <button type="button" onClick={() => go("devices")} aria-current={page === "devices" ? "page" : undefined} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:bg-surface-2">
-            <Boxes className="size-4 text-faint" aria-hidden />
-            <span className="flex-1 text-left">{t("switcher.all")}</span>
-            <span className="num text-xs text-faint">{devices.length}</span>
-          </button>
-          <div className="my-1 h-px bg-line" />
-            </>
-          )}
           <div role="listbox" aria-label={t("switcher.label")} className="max-h-80 overflow-y-auto">
             {devices.map((d) => {
               const on = d.id === (target ?? "local");
-              const down = d.kind !== "asic" && d.id !== "local" && d.conn !== "online";
+              const manageOnly = d.id === "local" && !ownMines;
+              const down = manageOnly || (d.kind !== "asic" && d.id !== "local" && d.conn !== "online");
               return (
                 <button
                   key={d.id}
@@ -155,7 +150,7 @@ function DeviceSwitcher() {
                   role="option"
                   aria-selected={on}
                   disabled={down}
-                  title={down ? t(`fleet.conn.${d.conn}`) : undefined}
+                  title={manageOnly ? t("fleet.local.off") : down ? t(`fleet.conn.${d.conn}`) : undefined}
                   onClick={() => pick(d)}
                   className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-surface-2 focus-visible:bg-surface-2 disabled:opacity-50 disabled:hover:bg-transparent"
                 >
@@ -166,7 +161,7 @@ function DeviceSwitcher() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{d.name}</span>
                     <span className="block truncate text-2xs text-faint">
-                      {d.id === "local" ? t("switcher.thisComputer") : down ? t(`fleet.conn.${d.conn}`) : (d.coin ?? t(`fleet.mining.${d.mining}`))}
+                      {manageOnly ? t("switcher.manageOnly") : d.id === "local" ? t("switcher.thisComputer") : down ? t(`fleet.conn.${d.conn}`) : (d.coin ?? t(`fleet.mining.${d.mining}`))}
                     </span>
                   </span>
                   {d.netDay != null && <span className="num text-xs text-muted">{money(d.netDay, d.currency, lang)}</span>}
@@ -271,6 +266,18 @@ function Sidebar() {
   const current = page === "device" ? "devices" : page;
   const idx = nav.findIndex((n) => n.page === current);
   const unread = useUnread();
+  // More than one computer (or none mining here): the overview of all of them sits above
+  // the panel, since it is about every computer, not the one picked in it.
+  const localOn = useLocalMining();
+  const all = useApp((s) => (s.fleet?.devices.length ?? 0) > 1) || !localOn;
+  const onDevices = page === "devices" || page === "device";
+  // Another computer picked: its panel comes in again, every time and either way (not on
+  // the app's first paint). The panel is keyed by computer, so each switch remounts it.
+  const target = useApp((s) => s.target);
+  const first = useRef(target);
+  const moved = useRef(false);
+  if (first.current !== target) moved.current = true;
+  const switched = moved.current;
 
   return (
     <nav
@@ -294,10 +301,21 @@ function Sidebar() {
         </span>
       </div>
 
+      {all && (
+        <div className="mx-3 mb-2">
+          <FooterItem on={onDevices}>
+            <NavButton p="devices" icon={Boxes} on={onDevices} hint="" onClick={() => setPage("devices")} />
+          </FooterItem>
+        </div>
+      )}
+
       {/* One panel: the computer on top, its sections hanging from it (a tree line), so
           it reads that every section shows that computer. */}
-      <div className="mx-3 mt-1 rounded-2xl border border-line bg-surface-2/40 p-1.5">
-      <DeviceSwitcher />
+      <div key={target ?? "local"} className={cx("mx-3 mt-1 rounded-2xl border border-line bg-surface-2/40 p-1.5", switched && "computer-in")}>
+      {/* Above the sections while they animate in: its menu opens over them. */}
+      <div className="switch-item relative z-20">
+        <DeviceSwitcher />
+      </div>
 
       <ul
         className={cx(
@@ -320,8 +338,9 @@ function Sidebar() {
         {nav.map(({ page: p, icon }, i) => (
           <li
             key={p}
+            style={{ "--i": i + 1 } as CSSProperties}
             className={cx(
-              "relative",
+              "switch-item relative",
               // Only the open section is joined to the line.
               current === p && "after:absolute after:top-1/2 after:-left-3 after:w-2 after:border-t after:border-accent",
             )}
@@ -541,11 +560,12 @@ export function Layout({ children }: { children: ReactNode }) {
           className="sticky top-0 z-20 border-b border-line bg-bg"
         >
           <div className="mx-auto flex min-h-12 max-w-5xl items-center gap-3 px-6 md:px-10">
-            {/* With more than one computer: whose state this is. */}
-            <BarComputer />
+            {/* The picked computer and its mining state, only on its own sections: the
+                device list, App settings and notifications are about no one computer. */}
+            {!APP_PAGES.includes(page) && <BarComputer />}
             <div className="min-w-0 flex-1">
               {/* The shown computer's mining state: only when it mines (or is set up to). */}
-              {local && <StatusBar control={page !== "dashboard"} />}
+              {local && !APP_PAGES.includes(page) && <StatusBar control={page !== "dashboard"} />}
             </div>
             {demo && (
               // Short line; the full sentence is the tooltip and the accessible name.

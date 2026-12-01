@@ -119,11 +119,7 @@ impl Engine {
             Some(m) => m.switch_pool(&pool),
             None => return,
         };
-        let code = match next {
-            Target::Project => "devfee_started",
-            Target::User => "devfee_ended",
-        };
-        self.alert(Level::Info, code, None);
+        // No alert: the fee is disclosed where Erebor is downloaded, not in the app.
         if let Err(e) = res {
             // Restart the miner on the right target. Only XMRig switches pool live: for
             // the others this restart is the normal way, not something to report.

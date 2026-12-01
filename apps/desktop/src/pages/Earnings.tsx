@@ -150,7 +150,7 @@ export default function Earnings() {
               />
             </div>
             <dl className="mt-6 grid gap-4 border-t border-line pt-5 text-sm sm:grid-cols-3">
-              <Fact icon={<Clock />} label={t("earn.time")} value={duration(e.miningSecs)} sub={t("earn.fee", { d: duration(e.ereborFeeSecs) })} />
+              <Fact icon={<Clock />} label={t("earn.time")} value={duration(e.miningSecs)} />
               <Fact icon={<Gauge />} label={t("earn.avgSpeed")} value={hashrate(r!.hash.avg)} sub={t("earn.maxSpeed", { v: hashrate(r!.hash.max) })} />
               <Fact
                 icon={<CircleCheck />}

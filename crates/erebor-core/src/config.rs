@@ -403,6 +403,9 @@ pub struct AppConfig {
     /// The app's main screen: "mining" (this computer) or "devices" (every device managed
     /// from here). Empty until chosen at first start. Both stay usable either way.
     pub default_view: String,
+    /// Whether this computer mines, or only manages the others (e.g. a laptop). `None`
+    /// in configs from before this setting: see `mines_here`.
+    pub mine_here: Option<bool>,
 }
 
 /// Where a coin with an own wallet is mined.
@@ -494,6 +497,7 @@ impl Default for AppConfig {
             notify: Notify::default(),
             donation_percent: 0.0,
             default_view: String::new(),
+            mine_here: None,
         }
     }
 }
@@ -533,6 +537,13 @@ pub fn valid_worker(w: &str) -> bool {
 }
 
 impl AppConfig {
+    /// This computer mines unless the user said so, or (older configs) the app was set up
+    /// only to manage other devices and mining here never was.
+    pub fn mines_here(&self) -> bool {
+        self.mine_here
+            .unwrap_or(!(self.default_view == "devices" && !self.onboarding_completed))
+    }
+
     /// Validate everything that ends up in a process argument, a file or a network request.
     pub fn validate(&self) -> Result<(), String> {
         if !(0.0..=crate::devfee::MAX_DONATION_PERCENT).contains(&self.donation_percent) {

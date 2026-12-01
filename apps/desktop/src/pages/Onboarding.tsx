@@ -162,7 +162,7 @@ export default function Onboarding() {
   const openDevices = async () => {
     setSaving(true);
     try {
-      await saveConfig({ ...draft, defaultView: "devices" });
+      await saveConfig({ ...draft, defaultView: "devices", mineHere: false });
       setSetupLocal(false);
       setPage("devices");
     } catch (e) {
@@ -175,7 +175,7 @@ export default function Onboarding() {
   const finish = async (start: boolean) => {
     setSaving(true);
     try {
-      await saveConfig({ ...draft, onboardingCompleted: true, defaultView: draft.defaultView || "mining" });
+      await saveConfig({ ...draft, onboardingCompleted: true, mineHere: true, defaultView: draft.defaultView || "mining" });
       setSetupLocal(false);
       if (start) {
         await api.startMining();
@@ -479,9 +479,6 @@ export default function Onboarding() {
                     <Assurance icon={<Thermometer />}>{t("onb.ready.safe.heat", { c: Math.round(draft.safety.maxTempC) })}</Assurance>
                   )}
                   <Assurance icon={<Hand />}>{t("onb.ready.safe.stop")}</Assurance>
-                  {!!info?.devFeeWalletConfigured && !demo && (
-                    <Assurance icon={<Receipt />}>{t("onb.ready.safe.fee", { p: info.devFeePercent })}</Assurance>
-                  )}
                 </ul>
               </Section>
             )}

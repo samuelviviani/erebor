@@ -26,10 +26,6 @@ const ERROR_DETAIL = new Set([
   "miner_install_failed",
 ]);
 
-/** In the list, not as a toast: they come round every ~100 minutes and need nothing. */
-const NO_TOAST = new Set(["devfee_started", "devfee_ended"]);
-export const toastWorthy = (code: string) => !NO_TOAST.has(code);
-
 /**
  * What an engine alert says to a person, in one plain sentence, or `null` when the
  * screen already shows it (mining started, stopped by hand, restarted for a new setting).
@@ -38,7 +34,9 @@ export const toastWorthy = (code: string) => !NO_TOAST.has(code);
 export function alertText(lang: Lang, a: Pick<Alert, "code" | "detail">): string | null {
   const d = a.detail ?? "";
   if (a.code === "mining_started") return null;
-  // Older Erebor versions call the fee's planned restart of SRBMiner/lolMiner a problem.
+  // Older Erebor versions (and older agents) still report these; nothing to say.
+  if (a.code === "devfee_started" || a.code === "devfee_ended") return null;
+  // Older Erebor versions call the planned pool change restart of SRBMiner/lolMiner a problem.
   if (a.code === "switch_failed_restarting" && d === "hot_switch_unsupported") return null;
   if (a.code === "mining_stopped") {
     if (QUIET_STOPS.has(d)) return null;

@@ -38,7 +38,7 @@ pub(crate) enum Cmd {
     /// Live dashboard: hashrate, earnings, temperatures, controls.
     #[command(visible_alias = "dashboard")]
     Monitor,
-    /// How much of the CPU mining uses: eco (25%), balanced (50%, default) or max (100%).
+    /// How hard mining works, CPU and GPU: eco (25%), balanced (50%, default) or max (100%).
     Power { level: Option<onboard::Perf> },
     /// Payout wallet (public address only).
     Wallet {

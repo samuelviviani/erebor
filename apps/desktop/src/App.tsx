@@ -2,10 +2,10 @@ import { listen } from "@tauri-apps/api/event";
 import { Component, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Layout, Logo } from "./components/Layout";
 import { Button } from "./components/ui";
-import { alertText, toastWorthy } from "./lib/alerts";
+import { alertText } from "./lib/alerts";
 import { translateError, useT } from "./lib/i18n";
 import { fleet, inApp } from "./lib/api";
-import { useApp, useLocalMining, useResolvedTheme, type Page } from "./lib/store";
+import { useApp, minesHere, useLocalMining, useResolvedTheme, type Page } from "./lib/store";
 import { eventText } from "./components/Alerts";
 import Coins from "./pages/Coins";
 import Computer from "./pages/Computer";
@@ -17,6 +17,7 @@ import Energy from "./pages/Energy";
 import Onboarding from "./pages/Onboarding";
 import Notifications from "./pages/Notifications";
 import Settings from "./pages/Settings";
+import ComputerSettings from "./pages/ComputerSettings";
 
 const PAGES = {
   dashboard: Dashboard,
@@ -25,12 +26,13 @@ const PAGES = {
   energy: Energy,
   computer: Computer,
   settings: Settings,
+  computerSettings: ComputerSettings,
   devices: Devices,
   device: DeviceDetail,
   notifications: Notifications,
 };
 /** This computer's mining pages: they need its setup (onboarding) first. */
-const LOCAL_PAGES = ["dashboard", "stats", "coins", "energy", "computer"];
+const LOCAL_PAGES = ["dashboard", "stats", "coins", "energy", "computer", "computerSettings"];
 
 export default function App() {
   const { init, refreshStatus, config, page, status, loadError, toast, setupLocal } =
@@ -69,7 +71,7 @@ export default function App() {
       const lang = config?.language ?? "en";
       for (const a of status.alerts.filter((a) => a.id > lastAlert.current!)) {
         const text = alertText(lang, a);
-        if (text && toastWorthy(a.code)) toast(a.level, text);
+        if (text) toast(a.level, text);
       }
     }
     lastAlert.current = maxId;
@@ -92,7 +94,7 @@ export default function App() {
   useEffect(() => {
     if (!localOn && LOCAL_PAGES.includes(page)) setPage("devices");
   }, [localOn, page, setPage]);
-  const fleetOn = useApp((s) => s.config?.defaultView === "devices" || (s.fleet?.devices.length ?? 0) > 1);
+  const fleetOn = useApp((s) => !minesHere(s.config) || (s.fleet?.devices.length ?? 0) > 1);
   useFleetAlerts(fleetOn);
 
   if (loadError) return <Unreachable error={loadError} />;
@@ -103,10 +105,9 @@ export default function App() {
       </div>
     );
   }
-  // Managing devices needs no mining setup here; this computer's pages ask for it.
-  const devicesFirst = config.defaultView === "devices";
+  // Managing devices needs no mining setup here; turning mining on here asks for it.
   // Another computer is set up from its pages (the Home shows what is missing).
-  if (!config.onboardingCompleted && target == null && (!devicesFirst || setupLocal)) return <Onboarding />;
+  if (!config.onboardingCompleted && target == null && (minesHere(config) || setupLocal)) return <Onboarding />;
   // Only other devices are managed: this computer's mining pages aren't there.
   const Page = !localOn && LOCAL_PAGES.includes(page) ? Devices : PAGES[page];
   return (

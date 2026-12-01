@@ -88,6 +88,7 @@ export function defaultConfig(): AppConfig {
     notify: { telegramToken: "", telegramChat: "", desktop: true, quiet: false, quietStart: 1380, quietEnd: 420, monthlySummary: true },
     donationPercent: 0,
     defaultView: "",
+    mineHere: null,
   };
 }
 
