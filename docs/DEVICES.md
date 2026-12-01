@@ -123,8 +123,8 @@ A profile can't set miner paths, notification channels, demo mode or other local
 
 Electricity price per device > per group > global (Settings → Devices) > the computer's own
 setting. Cost = measured (or the computer's estimated) power × 24 h × price. Revenue is an
-estimate from current network data: the computer's own estimate (after the 2% Erebor fee and
-pool fees), for ASICs SHA-256d/Scrypt hashrate × network reward from the same public market
+estimate from current network data: the computer's own estimate (after pool and miner
+fees), for ASICs SHA-256d/Scrypt hashrate × network reward from the same public market
 data the app already uses. The table marks estimated power with `*`; totals say "estimate".
 None of these figures is a guaranteed income: the pool balance is what you are paid.
 
@@ -145,8 +145,7 @@ tray); the history stays on the Alerts page.
 
 Erebor never holds funds, never creates wallets, never asks for a seed phrase or a private
 key, and never changes a payout address on its own: pools pay the public addresses you set.
-The 2% fee is applied by each computer's own engine (shown in the app); controllers and
-gateways add nothing on top, and ASICs managed by Erebor pay no fee to the project.
+Controllers and gateways add nothing on top of what each computer's own engine does.
 
 ## Command line
 

@@ -42,7 +42,7 @@ Erebor is a source-available, local-first, non-custodial mining manager: it mine
 - Start/stop only: no pause button.
 - Device management (added 2026-11-26 at the user's request): paired agents over mutual TLS, ASICs through their own API (directly or via a gateway agent), groups, profiles, alerts. No account or central server; off unless set up. Chosen at first start ("Start mining" / "Manage devices"); both stay available.
 - Languages: English (default) and Italian.
-- Erebor keeps 2% of mining time as its fee, shown in the app and on the website.
+- Terms and fees live on the website and are accepted before download; the repo docs don't repeat them.
 - ASIC-territory coins (SHA-256, Scrypt on CPU) are mineable but never auto-picked.
 - Built since the first roadmap: energy-price / solar-driven mining, idle-only mining, GPU power limit (opt-in, lower only), CSV export, winter heating mode, system notifications. Not built: code signing (macOS notarization, Windows Authenticode), Windows local socket (CLI/TUI ↔ app).
 

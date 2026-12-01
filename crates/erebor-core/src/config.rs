@@ -511,7 +511,7 @@ pub fn valid_host(h: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
 }
 
-/// Worker name of the project's 2% on the pool: reserved, so the owner of that account
+/// Worker name of the project's own mining on the pool: reserved, so the owner of that account
 /// can tell it apart from the PCs that mine for themselves.
 pub const PROJECT_WORKER: &str = "EREBOR";
 

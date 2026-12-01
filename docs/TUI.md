@@ -18,7 +18,7 @@ on open (any key skips it); then only the dashboard.
  Shares    148 ✓  2 ✗  1.3% rejected           Net       0.50 EUR/day  power 0.32 EUR/day
  Pool      ● xmr.kryptex.network:7029          Power     96 W
  Worker    rig01                               CPU use   balanced · 50% of threads
- Miner     XMRig 6.27.0                        Dev fee   2% of time · now for you
+ Miner     XMRig 6.27.0
 
 ── Devices · stop above 85 °C ──────────────────────────────────────────────────────────
                                TEMP     POWER    LOAD
@@ -36,7 +36,7 @@ on open (any key skips it); then only the dashboard.
   demo mode.
 - **Mining**: hashrate, accepted/rejected shares, pool (● connected, ◌ connecting), worker,
   miner; estimated earnings per day and month, net after electricity (needs
-  `energy.pricePerKwh`), power draw, CPU share, live dev fee.
+  `energy.pricePerKwh`), power draw, CPU share.
 - **Devices**: one row per CPU and GPU with temperature (yellow 15 °C below the limit, red
   at 5 °C), power and load.
 - **Status line**: result of the last action, errors, a pending auto-restart, what blocks

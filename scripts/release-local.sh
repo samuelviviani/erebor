@@ -7,9 +7,6 @@
 #
 #   EREBOR_DEV_FEE_BTC=bc1... [EREBOR_DEV_FEE_WALLET=krx...] scripts/release-local.sh 0.1.3
 #
-# Erebor's 2% goes to EREBOR_DEV_FEE_BTC on unMineable for every coin unMineable mines,
-# and to the EREBOR_DEV_FEE_WALLET Kryptex account for the others (if set).
-#
 # One-time setup: brew install nsis llvm lld zig; cargo install --locked cargo-xwin cargo-zigbuild;
 # rustup target add x86_64-apple-darwin x86_64-pc-windows-msvc x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
 set -euo pipefail

@@ -128,8 +128,7 @@ erebor pools test
 erebor start
 ```
 
-Fees are described on the website, where Erebor is downloaded, and in the README; the CLI
-and the dashboard don't repeat them (`status --json` keeps its `devFee` field for scripts).
+Terms are described on the website, where Erebor is downloaded.
 
 ## Data folder
 

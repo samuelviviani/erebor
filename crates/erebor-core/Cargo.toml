@@ -3,7 +3,7 @@ name = "erebor-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Erebor mining manager core: miner control, dev fee, earnings, pools, hardware, storage"
+description = "Erebor mining manager core: miner control, earnings, pools, hardware, storage"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

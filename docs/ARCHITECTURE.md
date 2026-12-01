@@ -17,7 +17,7 @@
 
 | Path | Role |
 |---|---|
-| `crates/erebor-core` | The engine and everything it needs: miners, coin choice, earnings, pools, hardware, dev fee, SQLite, config. Also `rpc` (the single command dispatcher), `ipc` (local socket and verified control) and `fleet` (device identity and the versioned status snapshot) |
+| `crates/erebor-core` | The engine and everything it needs: miners, coin choice, earnings, pools, hardware, SQLite, config. Also `rpc` (the single command dispatcher), `ipc` (local socket and verified control) and `fleet` (device identity and the versioned status snapshot) |
 | `crates/erebor-agent` | Library + `erebor-agent` binary: owns the engine, serves the socket, handles signals and self-update |
 | `crates/erebor-cli` | The `erebor` binary (clap): commands, guided setup, `doctor`; embeds the agent and the TUI |
 | `crates/erebor-tui` | Terminal dashboard (ratatui/crossterm) |
@@ -33,7 +33,7 @@ Principles:
 - **The agent owns the lifecycle when it runs.** A desktop app opened after the agent does
   not create a second engine or a second miner: it becomes a client.
 - **Rules live in the engine.** `can_start` refuses real mining without a payout or a miner;
-  the `DevFeeManager` is the only fee logic. No frontend duplicates these rules.
+  the `DevFeeManager` (`devfee.rs`) is the only time-split logic. No frontend duplicates these rules.
 - **Verified control** (`ipc::control`): the CLI and the TUI report success only when the
   engine state actually changed.
 
@@ -99,22 +99,12 @@ the GPU model from `crates/erebor-core/gpu-hashrates.json` (refreshed by
 `scripts/update-gpu-hashrates.mjs`). It re-checks every 30 minutes and switches only with a
 clear margin. Market data comes from WhatToMine, Kryptex pool stats and CoinGecko.
 
-### Dev fee
-
-`DevFeeManager::tick(effective_secs)` counts only effective mining time (running, not
-paused, hashrate reported; long gaps are discarded). When the project's share falls behind
-2% of the total by a full block, it switches to the `Project` target for a block of 120 s,
-then back to `User`: about 2 minutes every 100 minutes. XMRig switches pool in place
-(`PUT /1/config`, no RandomX dataset rebuild); other miners restart on the new target. The
-ledger is stored in SQLite, so restarts neither reset nor double-charge the fee. Builds
-without `EREBOR_DEV_FEE_BTC` or `EREBOR_DEV_FEE_WALLET` have no fee.
-
 ### Earnings
 
 Every sample (10 s) stores the average hashrate, target, shares, the net BTC per hash at that
 moment, the **measured** power (when available) and temperatures. User-entered power
 estimates are applied at query time, so changing them never rewrites history. Gross earnings
-count only `User` samples; the Erebor share is reported separately and never subtracted twice.
+count only `User` samples; other targets are reported separately and never subtracted twice.
 
 ### Demo mode
 

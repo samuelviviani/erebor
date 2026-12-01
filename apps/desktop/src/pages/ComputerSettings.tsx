@@ -137,7 +137,7 @@ export default function ComputerSettings() {
 }
 
 /** Name of this PC on the pool (Kryptex shows it per worker): tells the account owner which
- *  PCs mine, apart from Erebor's 2% ("EREBOR"). Empty = the computer's name. */
+ *  PCs mine, apart from the project's worker ("EREBOR"). Empty = the computer's name. */
 function WorkerName({ c, save }: Props) {
   const t = useT();
   const { info } = useApp();
