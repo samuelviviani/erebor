@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Say which pinned miners are behind their latest stable GitHub release, and the command
-// that pins it. Run by release-local.sh: rigs only get a newer miner with a new Erebor.
+// that pins it. Run before each release: rigs only get a newer miner with a new Erebor.
 // Warns only (exit 0): a new miner release is pinned after reading its notes.
 //
 //   node scripts/check-miner-versions.mjs

@@ -15,7 +15,7 @@ not a derivative work and stays MIT-licensed.
 | Miner | Licence | Developer fee | Notes |
 |---|---|---|---|
 | [XMRig](https://github.com/xmrig/xmrig) | GPL-3.0 | 1% of time (`donate-level`, the minimum of official builds, `src/donate.h`) | If XMRig were ever bundled, GPLv3 obligations would apply to it (licence, copyright, corresponding source) |
-| [SRBMiner-MULTI](https://github.com/doktor83/SRBMiner-Multi) | free, closed source, © doktor83 | per algorithm (e.g. pearlhash 2%, etchash 0.65%, kawpow 0.85%) | The licence forbids modifying, redistributing or "incorporating into another product" without permission: written confirmation from the author is still pending ([LEGAL-CHECKLIST](docs/LEGAL-CHECKLIST.md)). Its stats API is read-only; Erebor doesn't enable the remote restart/shutdown URLs |
+| [SRBMiner-MULTI](https://github.com/doktor83/SRBMiner-Multi) | free, closed source, © doktor83 | per algorithm (e.g. pearlhash 2%, etchash 0.65%, kawpow 0.85%) | The licence forbids modifying, redistributing or "incorporating into another product" without permission: written confirmation from the author is still pending. Its stats API is read-only; Erebor doesn't enable the remote restart/shutdown URLs |
 | [lolMiner](https://github.com/Lolliedieb/lolMiner-releases) | free, closed source | per algorithm (e.g. Alephium and Kaspa 0.75%, Conflux and Nexa 2%, Tari SHA3x 1%, C29 2%) | API bound to `127.0.0.1` (`--apihost`) instead of all interfaces |
 | [cpuminer-opt](https://github.com/JayDDee/cpuminer-opt) | GPL-2.0 | none | Official builds exist for Windows only |
 

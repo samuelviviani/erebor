@@ -234,8 +234,7 @@ pnpm check                                # typecheck, tests, fmt, clippy, cargo
 
 Open `http://localhost:1420/?demo&page=devices` for the demo data used in the screenshots
 above. Full guide in [DEVELOPMENT.md](DEVELOPMENT.md); please read
-[CONTRIBUTING.md](CONTRIBUTING.md) before a pull request. Coding agents start from
-[CLAUDE.md](CLAUDE.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) before a pull request.
 
 ## Documentation
 
@@ -243,7 +242,7 @@ above. Full guide in [DEVELOPMENT.md](DEVELOPMENT.md); please read
 |---|---|
 | [Installation](INSTALLATION.md) · [Pools](docs/POOLS.md) | [Architecture](docs/ARCHITECTURE.md) · [Development](DEVELOPMENT.md) |
 | [CLI](docs/CLI.md) · [TUI](docs/TUI.md) · [Agent](docs/AGENT.md) | [Protocol](docs/PROTOCOL.md) · [Simulation](docs/SIMULATION.md) |
-| [Devices](docs/DEVICES.md) · [ASICs](docs/ASIC.md) | [Release](docs/RELEASE.md) · [Changelog](CHANGELOG.md) |
+| [Devices](docs/DEVICES.md) · [ASICs](docs/ASIC.md) | [Changelog](CHANGELOG.md) |
 | [Security](SECURITY.md) · [Privacy](PRIVACY.md) | [Third-party notices](THIRD_PARTY_NOTICES.md) |
 
 ## License

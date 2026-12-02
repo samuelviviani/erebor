@@ -22,5 +22,4 @@ Erebor is local-first and collects no data.
 - The website is static, with no cookies or analytics.
 
 Note: this document describes the software's technical behaviour. A GDPR-compliant notice
-for public distribution must be reviewed by a professional (see
-[docs/LEGAL-CHECKLIST.md](docs/LEGAL-CHECKLIST.md)).
+for public distribution must be reviewed by a professional.

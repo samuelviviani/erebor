@@ -13,3 +13,11 @@ coverage/
 next-env.d.ts
 .claude/
 CLAUDE.md
+# The maintainer's own tooling and notes (agents, design skills, release, legal to-dos).
+AGENTS.md
+PRODUCT.md
+.github/
+docs/audit/
+docs/RELEASE.md
+docs/LEGAL-CHECKLIST.md
+scripts/release-local.sh
