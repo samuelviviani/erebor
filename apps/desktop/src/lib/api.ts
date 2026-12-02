@@ -97,6 +97,8 @@ export interface AppConfig {
     heatingCreditPercent: number;
     solar: Solar;
     thermostat: Thermostat;
+    /** Day-ahead market price for a zone plus a surcharge (set from the CLI). */
+    dynamic: { enabled: boolean; zone: string; surcharge: number };
     stopIfUnprofitable: boolean;
     minProfitPerDay: number;
   };
@@ -118,6 +120,8 @@ export interface AppConfig {
   startOnLaunch: boolean;
   defenderAllowed: boolean;
   notify: Notify;
+  /** When the computer managing this one warns about it. */
+  alerts: Alerts;
   /** Extra share of mining time given to Erebor on top of the fee (0 = off). */
   donationPercent: number;
   /** Main screen: this computer's mining or every managed device; "" until chosen. */
@@ -311,6 +315,22 @@ export interface GpuLive {
   fanPercent: number | null;
   memUsedMb: number | null;
   memTotalMb: number | null;
+  /** Power limit the driver enforces and the card's stock one (NVIDIA; older agents: absent). */
+  powerLimitW?: number | null;
+  powerStockW?: number | null;
+}
+
+/**
+ * What outside Erebor slows mining down: other miners here ("name (pid)"), a card held
+ * below stock power ([limit, stock] W), Erebor's limit the driver refused ([set, enforced] W).
+ */
+export interface Outside {
+  otherMiners: string[];
+  gpuPowerCapped: [number, number] | null;
+  /** Absent from older agents. */
+  gpuLimitIgnored?: [number, number] | null;
+  /** How to fix it on that computer: "allow" (Linux, once) or "admin" (Windows, UAC now). */
+  gpuLimitFix?: "allow" | "admin" | null;
 }
 
 export interface Status {
@@ -343,6 +363,8 @@ export interface Status {
   advice: Advice;
   /** Mining is on but waiting for this. */
   held: "in_use" | "warm" | "unprofitable" | null;
+  /** Absent from older agents. */
+  outside?: Outside;
   /** What a kWh costs for mining right now. */
   energyPrice: number | null;
   /** Watts exported by the meter (negative = importing). */
@@ -485,6 +507,10 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 
 /** Computer the pages are showing: `null` = this one, else a device id (`fleet_engine`). */
 let target: string | null = null;
+
+/** One computer's status whatever is shown: this one (null) or another by id. */
+export const statusOf = (id: string | null) =>
+  id == null ? call<Status>("get_status") : call<Status>("fleet_engine", { id, cmd: "get_status", args: null });
 export const setTarget = (id: string | null) => {
   target = id;
 };
@@ -501,6 +527,8 @@ export const own = {
   testNotify: () => call<void>("test_notify"),
   /** Before this app updates itself: its mining resumes in the new version. */
   prepareUpdate: () => call<void>("prepare_update"),
+  /** Let Erebor set the GPU power limit (Linux: password window once; Windows: UAC now). */
+  allowGpuPower: () => call<void>("allow_gpu_power"),
 };
 
 /** This app only: start at login. */
@@ -509,6 +537,9 @@ export const local = {
   setLoginItem: (enabled: boolean) =>
     invoke<void>("set_login_item", { enabled }),
 };
+
+/** Launch hand-off (main.rs `launch_ready`): this window is ready to be shown. */
+export const launchReady = () => invoke<void>("launch_ready").catch(() => {});
 
 /** The macOS menu bar panel (src-tauri/src/panel.rs): size, hide, open a page, quit. */
 export const trayPanel = (
@@ -606,6 +637,13 @@ export interface DeviceRow {
   revenueDay: number | null;
   costDay: number | null;
   netDay: number | null;
+  /** Price per kWh behind `costDay` and where it is set: a computer only has its own
+   * (Energy settings); an ASIC's is set on it, its group or for all of them. */
+  energyPrice: number | null;
+  priceFrom: "computer" | "device" | "group" | "fleet" | null;
+  /** Temperature it is warned at and its other alert thresholds: each device's own. */
+  maxTempC: number | null;
+  alerts: Alerts | null;
   currency: string;
   accepted: number;
   rejected: number;
@@ -675,15 +713,19 @@ export interface FleetEvent {
   detail: string | null;
 }
 
-export interface FleetSettings {
-  currency: string;
-  energyPrice: number | null;
-  maxTempC: number;
-  asicMaxTempC: number;
+/** When a device raises an alert, against its own recent average (`config::Alerts`). */
+export interface Alerts {
   hashrateDropPercent: number;
   powerRisePercent: number;
   rejectedPercent: number;
   cooldownMinutes: number;
+  /** ASICs only: a computer is warned at `safety.maxTempC`. */
+  maxTempC?: number | null;
+}
+
+export interface FleetSettings {
+  currency: string;
+  energyPrice: number | null;
   retentionDays: number;
   discovery: boolean;
 }
@@ -692,11 +734,6 @@ export interface FleetHistory {
   bucketSecs: number;
   points: { ts: number; powerW: number | null; tempMax: number | null; revenueDay: number | null; costDay: number | null }[];
   hashrate: Record<string, { ts: number; hashrate: number }[]>;
-}
-
-export interface FoundAgent {
-  found: { address: string; id: string; name: string; version: string; fingerprint: string; pairing: boolean };
-  paired: boolean;
 }
 
 export interface AsicPool {
@@ -740,17 +777,20 @@ export const fleet = {
   pairThisComputer: () => call<{ code: string; expiresAt: number }>("desktop_pair"),
   list: () => call<FleetList>("fleet_list"),
   refresh: () => call<void>("fleet_refresh"),
-  discover: () => call<FoundAgent[]>("fleet_discover"),
+  /** `address` empty: the code alone finds the computer, from any network. */
   addAgent: (address: string, code: string, kind?: DeviceKind) =>
     call<unknown>("fleet_add_agent", { address, code, kind }),
   addAsic: (host: string, port: number | null, name: string | null, via: string | null) =>
     call<unknown>("fleet_add_asic", { host, port, name, via }),
-  scan: (cidr: string, via: string | null) =>
-    call<{ host: string; port: number }[]>("fleet_scan", { cidr, via }),
+  /** ASICs on the network of `via` (a paired computer) or of this one, each already read. */
+  scan: (via: string | null, cidr: string | null = null) =>
+    call<AsicStatus[]>("fleet_scan", { cidr, via }),
   remove: (id: string) => call<void>("fleet_remove", { id }),
   rename: (id: string, name: string) => call<void>("fleet_rename", { id, name }),
   setKind: (id: string, kind: DeviceKind) => call<void>("fleet_set_kind", { id, kind }),
   setPrice: (id: string, price: number | null) => call<void>("fleet_set_price", { id, price }),
+  /** An ASIC's alert thresholds (a computer's are in its config). */
+  setAlerts: (id: string, alerts: Alerts) => call<void>("fleet_set_alerts", { id, alerts }),
   mining: (ids: string[], action: "start" | "stop" | "restart") =>
     call<OpResult[]>("fleet_mining", { ids, action }),
   applyProfile: (ids: string[], profileId: number) =>

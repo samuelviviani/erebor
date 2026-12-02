@@ -97,8 +97,28 @@ impl Performance {
             Preset::Eco => (25, 0),
             Preset::Balanced => (50, 1),
             Preset::Performance => (100, 2),
-            Preset::Custom => (self.custom_threads_percent.clamp(1, 100), 1),
+            // Priority as the preset with that share: Custom at 100% is Performance, so
+            // picking Custom from a preset changes nothing until the share moves.
+            Preset::Custom => {
+                let p = self.custom_threads_percent.clamp(1, 100);
+                (
+                    p,
+                    if p <= 25 {
+                        0
+                    } else if p >= 100 {
+                        2
+                    } else {
+                        1
+                    },
+                )
+            }
         }
+    }
+
+    /// What the miner is launched with: a change here restarts a running one; others
+    /// (the preset's name alone, idle and app holds) don't.
+    pub fn launch(&self) -> ((u8, u8), u8, Option<u32>) {
+        (self.limits(), self.gpu_percent(), self.gpu_power_limit_w)
     }
 
     /// Share of the graphics card to use, percent (100: the miner's own full load).
@@ -128,6 +148,44 @@ impl Default for Safety {
             stop_on_overheat: true,
             auto_restart: false,
         }
+    }
+}
+
+/// When the computer managing a device warns about it: each device has its own (a computer
+/// in its config, an ASIC in that computer's registry), compared with its recent average.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Alerts {
+    pub hashrate_drop_percent: f64,
+    pub power_rise_percent: f64,
+    pub rejected_percent: f64,
+    /// The same alert on the same device waits this long before repeating.
+    pub cooldown_minutes: i64,
+    /// ASICs only: a computer is warned at its `safety.max_temp_c`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_temp_c: Option<f32>,
+}
+
+impl Default for Alerts {
+    fn default() -> Self {
+        Self {
+            hashrate_drop_percent: 30.0,
+            power_rise_percent: 50.0,
+            rejected_percent: 5.0,
+            cooldown_minutes: 30,
+            max_temp_c: None,
+        }
+    }
+}
+
+impl Alerts {
+    pub fn validate(&self) -> Result<(), String> {
+        let ok = (5.0..=95.0).contains(&self.hashrate_drop_percent)
+            && (5.0..=500.0).contains(&self.power_rise_percent)
+            && (1.0..=50.0).contains(&self.rejected_percent)
+            && (0..=1440).contains(&self.cooldown_minutes)
+            && self.max_temp_c.is_none_or(|t| (50.0..=120.0).contains(&t));
+        ok.then_some(()).ok_or_else(|| "invalid_alerts".into())
     }
 }
 
@@ -397,6 +455,8 @@ pub struct AppConfig {
     /// Windows: the user agreed to exclude the miners folder from Defender.
     pub defender_allowed: bool,
     pub notify: Notify,
+    /// When the computer managing this one warns about it.
+    pub alerts: Alerts,
     /// Extra share of mining time given to the project on top of the fee (0 to
     /// `devfee::MAX_DONATION_PERCENT`). Off by default, only the user turns it on.
     pub donation_percent: f64,
@@ -495,6 +555,7 @@ impl Default for AppConfig {
             defender_allowed: false,
             auto_update_miners: true,
             notify: Notify::default(),
+            alerts: Alerts::default(),
             donation_percent: 0.0,
             default_view: String::new(),
             mine_here: None,
@@ -572,6 +633,7 @@ impl AppConfig {
         if !valid_worker(&self.pool.worker) {
             return Err("pool.worker: only letters, digits, '_' and '-' (max 32)".into());
         }
+        self.alerts.validate()?;
         if !(40.0..=100.0).contains(&self.safety.max_temp_c) {
             return Err("safety.maxTempC: must be between 40 and 100".into());
         }
@@ -875,6 +937,26 @@ mod tests {
         p.preset = Preset::Custom;
         p.custom_threads_percent = 0;
         assert_eq!(p.limits().0, 1);
+        // Custom from a preset at the same share launches the miner the same way.
+        for (preset, share) in [
+            (Preset::Eco, 25),
+            (Preset::Balanced, 50),
+            (Preset::Performance, 100),
+        ] {
+            let from = Performance {
+                preset,
+                gpu_preset: preset,
+                ..Performance::default()
+            };
+            let to = Performance {
+                preset: Preset::Custom,
+                custom_threads_percent: share,
+                gpu_preset: Preset::Custom,
+                custom_gpu_percent: share,
+                ..Performance::default()
+            };
+            assert_eq!(from.launch(), to.launch(), "{share}");
+        }
     }
 
     #[test]

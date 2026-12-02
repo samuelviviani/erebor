@@ -98,6 +98,7 @@ impl Engine {
             mined_btc: self.mined_btc(),
             advice: self.advice(),
             held: self.held,
+            outside: self.outside.clone(),
             energy_price: {
                 let coin = if self.is_active() {
                     self.coin
@@ -173,6 +174,24 @@ impl Engine {
 
     pub fn logs(&self) -> Vec<String> {
         self.miner.as_ref().map(|m| m.logs()).unwrap_or_default()
+    }
+
+    /// Let Erebor set the graphics cards' power limit (`gpu_power`), after the user's
+    /// consent in the UI: Linux once for good, Windows now (until a restart). Called
+    /// without the engine lock held: it waits for the password window.
+    pub fn allow_gpu_power(engine: &Arc<Mutex<Engine>>) -> Result<(), String> {
+        let w = lock(engine).config.performance.gpu_power_limit_w;
+        if cfg!(windows) {
+            crate::gpu_power::set_elevated(w.ok_or("no_power_limit")?)?;
+        } else {
+            crate::gpu_power::allow("pkexec")?;
+        }
+        let mut e = lock(engine);
+        if e.is_active() && e.coin.device == Device::Gpu && !cfg!(windows) {
+            e.apply_driver_limit();
+        }
+        e.outside_at = None;
+        Ok(())
     }
 
     /// Exclude the miners folder from Windows Defender, after the user's consent in the UI.

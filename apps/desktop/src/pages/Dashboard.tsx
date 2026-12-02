@@ -1,5 +1,5 @@
-import { Activity, ChevronDown, ChevronRight, Clock, Gauge, Thermometer, Zap } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Activity, ChevronDown, ChevronRight, CircleAlert, Clock, Thermometer, Zap } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePresetChange } from "../components/CoinChange";
 import { CoinAdvice } from "../components/Advice";
 import { GpuHealth, TuneOffer } from "../components/GpuCheck";
@@ -9,13 +9,13 @@ import { Meter, useSeries } from "../components/Spark";
 import { ModeSelector } from "../components/ModeSelector";
 import { PowerKnob } from "../components/MinerStatus";
 import { payoutMode } from "../components/PayoutChoice";
-import { Explain, Ticker, type HelpTerm } from "../components/ui";
-import { api, errorText } from "../lib/api";
-import { coinAmount, hashrate } from "../lib/format";
+import { Button, ConfirmDialog, cx, Explain, Notice, Ticker, type HelpTerm } from "../components/ui";
+import { api, errorText, own, type SeriesPoint } from "../lib/api";
+import { coinAmount, duration, hashrate, money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { shareOf, useApp, useRemote } from "../lib/store";
 import { useShown } from "../components/Layout";
-import { More } from "../components/fleet";
+import { More, TrendChart } from "../components/fleet";
 
 const MONTH_DAYS = 30;
 /** Breaks offered by "Stop for…", in minutes. */
@@ -32,12 +32,15 @@ function PowerDial({
   busy,
   disabled,
   hashrate: h,
+  secs,
   onClick,
 }: {
   state: string;
   busy: boolean;
   disabled: boolean;
   hashrate: number | null;
+  /** How long this run has been going. */
+  secs: number;
   onClick: () => void;
 }) {
   const t = useT();
@@ -52,9 +55,7 @@ function PowerDial({
         ? t("dash.resume")
         : t("dash.start.long");
   const sub = running
-    ? h
-      ? `${t("dash.running")} · ${hashrate(h)}`
-      : t("dash.running")
+    ? [t("dash.running"), secs > 0 && duration(secs), h && hashrate(h)].filter(Boolean).join(" · ")
     : held
       ? t("dash.waiting")
       : paused
@@ -113,14 +114,24 @@ export default function Dashboard() {
     !!config?.wallet && (payout === "kryptex" || payout === "bitcoin");
   const btcPrice =
     status?.market.btc?.[currency === "USD" ? "usd" : "eur"] ?? null;
-  const perDay = p?.netPerDay ?? p?.valuePerDay ?? null;
   const preset = config?.performance.preset ?? "balanced";
   const mined = status?.mined ?? [];
 
+  // A mode change restarts a running miner: asked first while it mines. Cancelling resets
+  // the selector (a moved slider goes back).
+  const [ask, setAsk] = useState<{ mode: string; apply: () => unknown } | null>(null);
+  const [modeKey, setModeKey] = useState(0);
+  // Asked only when the share moves: Custom picked from a preset starts at that preset's
+  // share and launches the miner the same way (no restart), so it applies at once.
+  const confirmed = (mode: string, changes: boolean, apply: () => unknown) =>
+    active && changes ? setAsk({ mode, apply }) : apply();
+  const cpuShare = shareOf(preset, config?.performance.customThreadsPercent ?? 50);
+  const custom = (v: number) => `${t("hw.mode.custom")} · ${v}%`;
   const setCustom = (v: number) =>
     setPerformance({ preset: "custom", customThreadsPercent: v });
   // The graphics card has its own mode: lowering it keeps the PC smooth while you work.
   const gpuPreset = config?.performance.gpuPreset ?? "performance";
+  const gpuShare = shareOf(gpuPreset, config?.performance.customGpuPercent ?? 100);
   const setPerformance = (p: Partial<NonNullable<typeof config>["performance"]>) =>
     config &&
     saveConfig({
@@ -128,10 +139,27 @@ export default function Dashboard() {
       performance: { ...config.performance, ...p },
     }).catch((e) => toast("error", translateError(lang, String(e))));
 
+  // Money: net of the electricity when its cost is known; otherwise the revenue, said so.
+  const revenue = p?.valuePerDay ?? null;
+  const cost = p?.energyCostPerDay ?? null;
+  const day = cost != null && revenue != null ? (p?.netPerDay ?? revenue - cost) : revenue;
+  const priced =
+    config?.energy.pricePerKwh != null || !!config?.energy.bands.length || !!config?.energy.dynamic?.enabled;
+  const loss = day != null && day < 0;
+  // The heating credit this month (Energy settings): why the electricity may cost little or 0.
+  const heat = config?.energy.heatingMonths[new Date().getMonth()] ? (config?.energy.heatingCreditPercent ?? 0) : 0;
+  const eur = (v: number) => money(v, currency, locale);
+  const sub = held
+    ? t(`home.sub.held.${held}`)
+    : state === "error" && status?.error
+      ? status.error
+      : state === "paused"
+        ? t("home.sub.paused")
+        : null;
+
   return (
-    <div className="space-y-10">
-      {/* Headline (the coin in it is a menu), then the power key and the two figures on
-          the left, the mode on the right: everything used daily in the first screen. */}
+    <div className="space-y-8">
+      {/* What runs where (the coin is a menu), then the power key: nothing to read first. */}
       <section>
         <h1 className="font-display flex flex-wrap items-center gap-x-2.5 text-2xl leading-tight">
           {held ? (
@@ -147,24 +175,17 @@ export default function Dashboard() {
             t(`home.title.${state}`, { c: coin?.name ?? "" })
           )}
         </h1>
-        <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-muted">
-          {held
-            ? t(`home.sub.held.${held}`)
-            : state === "error" && status?.error
-              ? status.error
-              : t(`home.sub.${state === "error" ? "stopped" : state}`)}
-        </p>
+        {sub && <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-muted">{sub}</p>}
 
-        <div className="mt-7 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-        <div className="@container min-w-0">
         {/* One control: the power key. No pause: stopping is just as quick (a run
             paused from the terminal shows "Resume", with stop beside it). */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
           <PowerDial
             state={held ? "held" : state}
             busy={busy}
             disabled={!status || (!active && !!status?.startBlocker)}
             hashrate={status?.stats?.hashrate10s ?? null}
+            secs={status?.sessionSecs ?? 0}
             onClick={() =>
               act(
                 state === "paused"
@@ -215,40 +236,63 @@ export default function Dashboard() {
             </p>
           )}
         </div>
+      </section>
 
-        {/* Two figures, nothing else: what it will earn, and what it has earned. */}
-        {/* Two fixed columns: the balance always sits on the right, whatever its digits. */}
-        {/* Side by side while both fit whole (a BTC balance is 14 characters); one under
-            the other in a narrower window, never cut. */}
-        <dl className="mt-9 grid grid-cols-1 gap-x-8 gap-y-7 @[25rem]:grid-cols-2">
+      {/* The money in one band: per day, per month, what has piled up. Net of the
+          electricity when its cost is known; when it is not, it says so and where to fix it. */}
+      <section className="@container">
+        <dl className="panel grid grid-cols-1 gap-y-6 p-5 @[44rem]:grid-cols-3 @[44rem]:gap-x-6">
           <Figure
-            label={t("home.month.short")}
+            label={t(cost != null ? "home.day.net" : "home.day.revenue")}
             help="estimate"
+            tone={loss ? "text-danger" : undefined}
             sub={
-              perDay != null ? (
+              day == null ? (
+                t(active ? "home.noEstimate.running.short" : "home.noEstimate.short")
+              ) : cost != null && revenue != null ? (
                 <>
-                  ≈ <Ticker value={perDay} locale={locale} currency={currency} />{" "}
-                  {t("home.perDay")}
-                  {p?.energyCostPerDay != null &&
-                    ` · ${t("home.afterPower.short")}`}
+                  {t("home.split", { r: eur(revenue), c: eur(cost) })}
+                  {heat > 0 && (
+                    <button type="button" onClick={() => setPage("energy")} className="ml-1 text-accent hover:underline" title={t("energy.heating.credit.hint")}>
+                      {t("home.heatCredit", { p: heat })}
+                    </button>
+                  )}
                 </>
               ) : (
-                t(
-                  active
-                    ? "home.noEstimate.running.short"
-                    : "home.noEstimate.short",
-                )
+                <span className="text-warn">{t(priced ? "home.noPower" : "home.noPrice")}</span>
+              )
+            }
+            extra={
+              day != null && cost == null && !priced && (
+                <button
+                  type="button"
+                  onClick={() => setPage("energy")}
+                  className="inline-flex items-center gap-0.5 text-xs text-accent hover:underline"
+                >
+                  {t("home.setPrice")}
+                  <ChevronRight className="size-3.5" aria-hidden />
+                </button>
               )
             }
           >
-            {perDay != null ? (
+            {day != null ? <Ticker value={day} locale={locale} currency={currency} /> : "—"}
+          </Figure>
+          <Figure
+            className="@[44rem]:border-l @[44rem]:border-line @[44rem]:pl-6"
+            label={t("home.month.short")}
+            help="estimate"
+            tone={loss ? "text-danger" : undefined}
+            sub={
+              day == null ? undefined : loss ? (
+                <span className="text-danger">{t("home.loss")}</span>
+              ) : (
+                t(cost != null ? "home.withPower" : "home.noPrice")
+              )
+            }
+          >
+            {day != null ? (
               <span>
-                ≈{" "}
-                <Ticker
-                  value={perDay * MONTH_DAYS}
-                  locale={locale}
-                  currency={currency}
-                />
+                ≈ <Ticker value={day * MONTH_DAYS} locale={locale} currency={currency} />
               </span>
             ) : (
               "—"
@@ -256,6 +300,7 @@ export default function Dashboard() {
           </Figure>
           {paysBtc ? (
             <Figure
+              className="@[44rem]:border-l @[44rem]:border-line @[44rem]:pl-6"
               label={t(
                 payout === "kryptex"
                   ? "home.btc.kryptex.short"
@@ -284,7 +329,7 @@ export default function Dashboard() {
               />
             </Figure>
           ) : (
-            <Figure label={t("home.mined")} help="mined">
+            <Figure className="@[44rem]:border-l @[44rem]:border-line @[44rem]:pl-6" label={t("home.mined")} help="mined">
               {mined.length
                 ? mined.map((m) => coinAmount(m.amount, m.coin)).join(" · ")
                 : "—"}
@@ -293,62 +338,89 @@ export default function Dashboard() {
         </dl>
         {/* Only when there is something to say: how the card performs, a manual coin,
             a better payout, a cheaper power limit. */}
-        <div className="mt-6 max-w-xl space-y-4 empty:hidden">
+        <div className="mt-4 max-w-xl space-y-4 empty:hidden">
+          <Outside />
           <GpuHealth />
           <CoinAdvice card={false} warnOnly />
           <TuneOffer />
         </div>
-        </div>
-
-        <section aria-labelledby="q-mode">
-          <h2 id="q-mode" className="mb-3 flex items-center gap-1.5 px-1 text-sm font-semibold">
-            {t("home.mode")}
-            <Explain term="mode" align="left" />
-          </h2>
-          {coin?.device === "gpu" ? (
-            // GPU miners run with the CPU disabled: the share here is the graphics card's.
-            <>
-              <ModeSelector
-                labelledBy="q-mode"
-                withCustom
-                unit="GPU"
-                value={gpuPreset}
-                customPercent={config?.performance.customGpuPercent ?? 100}
-                onChange={(gpuPreset) => setPerformance({ gpuPreset })}
-                onCustom={(v) =>
-                  setPerformance({ gpuPreset: "custom", customGpuPercent: v })
-                }
-              />
-              <p className="mt-3 px-1 text-xs leading-relaxed text-faint">
-                {t(`home.mode.gpu.${gpuPreset}.desc`)}
-              </p>
-            </>
-          ) : (
-            <>
-              <ModeSelector
-                labelledBy="q-mode"
-                withCustom
-                value={preset}
-                customPercent={config?.performance.customThreadsPercent ?? 50}
-                onChange={setPreset}
-                onCustom={setCustom}
-              />
-              <p className="mt-3 px-1 text-xs leading-relaxed text-faint">
-                {preset === "custom"
-                  ? t("hw.mode.custom.desc")
-                  : t(`home.mode.${preset}.desc`)}
-              </p>
-            </>
-          )}
-        </section>
-        </div>
       </section>
 
-      {/* The machine in four numbers; the charts and the miners are one click away. */}
-      <section aria-labelledby="q-pc" className="border-t border-line pt-8">
+      {/* The mode on one row: rarely changed, so it takes little room. Its description is
+          each mode's tooltip; Custom shows its meter (the slider). */}
+      <section aria-labelledby="q-mode" className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <h2 id="q-mode" className="flex items-center gap-1.5 text-sm font-semibold">
+          {t("home.mode")}
+          <Explain term="mode" align="left" />
+        </h2>
+        {coin?.device === "gpu" ? (
+          // GPU miners run with the CPU disabled: the share here is the graphics card's.
+          <div className="w-full max-w-xl">
+            <ModeSelector
+              key={modeKey}
+              compact
+              labelledBy="q-mode"
+              withCustom
+              unit="GPU"
+              value={gpuPreset}
+              customPercent={config?.performance.customGpuPercent ?? 100}
+              onChange={(p) =>
+                p === "custom"
+                  ? setPerformance({ gpuPreset: "custom", customGpuPercent: gpuShare })
+                  : confirmed(t(`hw.mode.${p}`), shareOf(p, 0) !== gpuShare, () => setPerformance({ gpuPreset: p }))
+              }
+              onCustom={(v) =>
+                confirmed(custom(v), v !== gpuShare, () => setPerformance({ gpuPreset: "custom", customGpuPercent: v }))
+              }
+            />
+            {gpuPreset === "custom" && (
+              <p className="mt-2 px-1 text-xs leading-relaxed text-faint">{t("home.mode.gpu.custom.desc")}</p>
+            )}
+          </div>
+        ) : (
+          <div className="w-full max-w-xl">
+            <ModeSelector
+              key={modeKey}
+              compact
+              labelledBy="q-mode"
+              withCustom
+              value={preset}
+              customPercent={config?.performance.customThreadsPercent ?? 50}
+              onChange={(p) =>
+                p === "custom"
+                  ? setCustom(cpuShare)
+                  : confirmed(t(`hw.mode.${p}`), shareOf(p, 0) !== cpuShare, () => setPreset(p))
+              }
+              onCustom={(v) => confirmed(custom(v), v !== cpuShare, () => setCustom(v))}
+            />
+            {preset === "custom" && (
+              <p className="mt-2 px-1 text-xs leading-relaxed text-faint">{t("hw.mode.custom.desc")}</p>
+            )}
+          </div>
+        )}
+        <ConfirmDialog
+          open={ask != null}
+          title={t("confirm.mode.title", { m: ask?.mode ?? "" })}
+          text={t("confirm.mode.body")}
+          confirmLabel={t("confirm.mode.ok")}
+          cancelLabel={t("confirm.cancel")}
+          onConfirm={() => {
+            ask?.apply();
+            setAsk(null);
+          }}
+          onCancel={() => {
+            setAsk(null);
+            setModeKey((k) => k + 1);
+          }}
+        />
+      </section>
+
+      {/* The machine: the last hour of speed (stored readings, so full from the start)
+          and the live figures beside it; the full charts are on Computer. */}
+      <section aria-labelledby="q-pc">
         <div className="mb-3 flex items-baseline justify-between gap-3 px-1">
           <h2 id="q-pc" className="text-sm font-semibold">
-            {t("home.computer")}
+            {device ?? t("home.computer")}
           </h2>
           <button
             type="button"
@@ -359,7 +431,10 @@ export default function Dashboard() {
             <ChevronRight className="size-3.5" aria-hidden />
           </button>
         </div>
-        <MachineStrip onOpen={() => setPage("computer")} />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15rem]">
+          <HashHour />
+          <MachineSide onOpen={() => setPage("computer")} />
+        </div>
       </section>
     </div>
   );
@@ -405,12 +480,17 @@ function Figure({
   help,
   sub,
   extra,
+  className,
+  tone,
   children,
 }: {
   label: string;
   help: HelpTerm;
   sub?: ReactNode;
   extra?: ReactNode;
+  className?: string;
+  /** Colour of the figure, when it says something (a loss). */
+  tone?: string;
   children: ReactNode;
 }) {
   return (
@@ -418,14 +498,14 @@ function Figure({
     // number below the other one.
     // (The size query lives on the number's row: containment there, not here, where it
     // would switch the shared rows off.)
-    <div className="row-span-4 grid min-w-0 gap-y-0" style={{ gridTemplateRows: "subgrid" }}>
+    <div className={cx("row-span-4 grid min-w-0 gap-y-0", className)} style={{ gridTemplateRows: "subgrid" }}>
       <dt className="flex items-end gap-1.5 text-sm text-muted">
         {label}
         <Explain term={help} align="left" />
       </dt>
       {/* One line, whole: smaller digits in a narrow column, never cut. */}
       <dd className="@container mt-1.5">
-        <div className="num text-xl leading-none font-bold tracking-tight @[13rem]:text-2xl @[16rem]:text-3xl">
+        <div className={cx("num text-xl leading-none font-bold tracking-tight @[13rem]:text-2xl @[16rem]:text-3xl", tone)}>
           <Fit>{children}</Fit>
         </div>
       </dd>
@@ -436,17 +516,125 @@ function Figure({
 }
 
 /**
- * The machine on Home: the same live charts as the Computer page, in the same order
- * (load, hottest sensor, draw, speed), open on the page; a click opens the Computer page.
+ * What outside Erebor slows this computer's mining down (another miner, a card held
+ * below its stock power), said in place while it lasts, with what to do about it.
  */
-function MachineStrip({ onOpen }: { onOpen: () => void }) {
+function Outside() {
+  const t = useT();
+  const o = useApp((s) => s.status?.outside);
+  const remote = useRemote();
+  const device = useShown()?.name;
+  const lang = useApp((s) => s.config?.language ?? "en");
+  const toast = useApp((s) => s.toast);
+  const [busy, setBusy] = useState(false);
+  if (!o || (!o.otherMiners.length && !o.gpuPowerCapped && !o.gpuLimitIgnored)) return null;
+  const [l, st] = o.gpuPowerCapped ?? [0, 0];
+  const [w, en] = o.gpuLimitIgnored ?? [0, 0];
+  const cmd = (n: number) => (
+    <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs">nvidia-smi -pl {Math.round(n)}</code>
+  );
+  return (
+    <Notice tone="warn" icon={<CircleAlert />}>
+      <div className="space-y-2">
+        {o.otherMiners.length > 0 && <p>{t("home.outside.miners", { d: o.otherMiners.join(", ") })}</p>}
+        {o.gpuPowerCapped && (
+          <p>
+            {t("home.outside.capped", { l: Math.round(l), s: Math.round(st) })} {cmd(st)}
+          </p>
+        )}
+        {o.gpuLimitIgnored && (
+          <div className="space-y-2">
+            <p>
+              {t("home.outside.ignored", { w: Math.round(w), l: Math.round(en) })} {cmd(w)}
+            </p>
+            {/* Better than typing it after every restart: Erebor sets it itself. */}
+            {o.gpuLimitFix && remote && o.gpuLimitFix === "allow" && (
+              <p>
+                {t("home.outside.allowRemote", { d: device ?? "" })}{" "}
+                <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs">erebor gpu allow</code>
+              </p>
+            )}
+            {o.gpuLimitFix && !remote && (
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await own.allowGpuPower();
+                    toast("info", t("home.outside.allowed"));
+                  } catch (e) {
+                    const code = errorText(e);
+                    if (code !== "cancelled") toast("error", translateError(lang, code));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {t(o.gpuLimitFix === "allow" ? "home.outside.allow" : "home.outside.admin")}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </Notice>
+  );
+}
+
+/**
+ * The last hour of speed from the stored readings (one point a minute), so it is full as
+ * soon as Home opens, for whichever computer is shown. Reloaded every minute.
+ */
+function HashHour() {
+  const t = useT();
+  const target = useApp((s) => s.target);
+  const now = useApp((s) => s.status?.stats?.hashrate10s ?? s.status?.stats?.hashrate60s ?? null);
+  const [pts, setPts] = useState<SeriesPoint[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setPts(null);
+    const load = () =>
+      api
+        .getStats(3600)
+        .then((r) => alive && setPts(r.series))
+        .catch(() => {});
+    void load();
+    const id = setInterval(load, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [target]);
+  const values = (pts ?? []).map((p) => p.hashrate);
+  const enough = values.filter((v) => v != null).length >= 2;
+  return (
+    <div className="panel min-w-0 p-5">
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-semibold">{t("home.hash.hour")}</h3>
+        <span className="num text-sm font-semibold text-go">{now ? hashrate(now) : "—"}</span>
+      </div>
+      {enough ? (
+        <TrendChart ts={(pts ?? []).map((p) => p.ts)} values={values} fmt={hashrate} label={t("home.hash.hour")} long={false} tone="text-go" height={280} />
+      ) : (
+        <p className="flex h-[280px] items-center justify-center text-center text-sm text-faint">
+          {pts == null ? "" : t("home.hash.empty")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The live figures beside the speed chart: load, hottest sensor, draw (each with its last
+ * minutes), and the shares. A click opens the Computer page.
+ */
+function MachineSide({ onOpen }: { onOpen: () => void }) {
   const t = useT();
   const { status, config } = useApp();
   const series = useSeries();
   const hw = status?.hardware;
   const maxT = config?.safety.maxTempC ?? 85;
   const gpu = status?.coin.device === "gpu";
-  const h = status?.stats?.hashrate10s ?? status?.stats?.hashrate60s ?? null;
   const hottest = (cpu: number | null | undefined, gpus: (number | null | undefined)[]) => {
     const all = [cpu, ...gpus].filter((v): v is number => v != null);
     return all.length ? Math.max(...all) : null;
@@ -459,12 +647,13 @@ function MachineStrip({ onOpen }: { onOpen: () => void }) {
   const load = busiest(hw?.cpuUsage, (hw?.gpus ?? []).map((g) => g.utilPercent));
   const watts = status?.powerW ?? hw?.powerW ?? null;
   const tempTone = hot == null || hot < maxT - 10 ? "text-[#14b8a6]" : hot >= maxT ? "text-stop" : "text-hold";
+  const st = status?.stats;
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-label={t("nav.computer")}
-      className="-mx-3 grid w-[calc(100%+1.5rem)] grid-cols-2 gap-x-8 gap-y-6 rounded-2xl px-3 py-2 text-left transition-colors hover:bg-surface-2/50 sm:grid-cols-4"
+      className="panel grid min-w-0 content-start gap-5 p-5 text-left transition-colors hover:bg-surface-2/50 max-lg:grid-cols-2 max-sm:grid-cols-1"
     >
       <Meter
         icon={<Activity />}
@@ -490,13 +679,12 @@ function MachineStrip({ onOpen }: { onOpen: () => void }) {
         values={series((s) => s.power)}
         tone="text-perf"
       />
-      <Meter
-        icon={<Gauge />}
-        label={t("home.kpi.speed")}
-        value={h ? hashrate(h) : "—"}
-        values={series((s) => s.hash)}
-        tone="text-go"
-      />
+      <div className="min-w-0">
+        <div className="text-xs text-faint">{t("home.shares")}</div>
+        <div className={cx("num mt-1 text-sm font-medium", st && st.rejected > 0 && "text-warn")}>
+          {st ? t("home.shares.value", { a: st.accepted.toLocaleString(), r: st.rejected.toLocaleString() }) : "—"}
+        </div>
+      </div>
     </button>
   );
 }

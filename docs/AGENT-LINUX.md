@@ -60,6 +60,20 @@ as JSON, or a profile) or `sudo -u erebor-agent erebor --data-dir /var/lib/erebo
 `erebor-agent start` runs in the foreground; use any supervisor (runit, s6, a container).
 A per-user service also exists: `erebor agent install-service` (see [AGENT.md](AGENT.md)).
 
+## GPU power limit
+
+The NVIDIA driver takes a power limit only from an administrator, and the agent runs as
+you. To let Erebor set the limit chosen in the app (and restore stock when mining stops),
+run once on that computer:
+
+```bash
+erebor gpu allow
+```
+
+It asks your password and installs `/usr/local/libexec/erebor-gpu-power` (it can only set
+the cards' power limit) and `/etc/sudoers.d/erebor-gpu-power` (lets your user run just
+that, without a password). Delete both files to take the permission back.
+
 ## Uninstall
 
 ```bash

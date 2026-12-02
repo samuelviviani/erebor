@@ -159,6 +159,13 @@ pub struct Snapshot {
     pub power_source: String,
     pub dev_fee: DevFeeSummary,
     pub earnings: Option<EarningsSummary>,
+    /// Electricity price per kWh in use now (its Energy settings: price, bands, solar,
+    /// heating), in the earnings' currency; `null` when none is set.
+    pub energy_price: Option<f64>,
+    /// Its own temperature limit (`safety.maxTempC`): mining pauses above it.
+    pub max_temp_c: Option<f32>,
+    /// Its own alert thresholds (`AppConfig::alerts`).
+    pub alerts: Option<crate::config::Alerts>,
     pub restart_in_secs: Option<u64>,
     pub job: Option<JobSummary>,
 }
@@ -223,6 +230,9 @@ impl Snapshot {
                 energy_cost_per_day: p.energy_cost_per_day,
                 net_per_day: p.net_per_day,
             }),
+            energy_price: s.energy_price,
+            max_temp_c: Some(c.safety.max_temp_c),
+            alerts: Some(c.alerts.clone()),
             restart_in_secs: s.restart_in_secs,
             job: s.job.as_ref().map(|j| JobSummary {
                 kind: j.kind.into(),

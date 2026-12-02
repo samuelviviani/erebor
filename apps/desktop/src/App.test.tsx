@@ -22,6 +22,9 @@ beforeEach(() => {
     guide: false,
     history: [],
     coinBusy: null,
+    draft: null,
+    nudge: 0,
+    side: {},
   });
 });
 afterEach(() => clearMocks());
@@ -343,12 +346,15 @@ test("Kryptex payout: the Bitcoin balance is spelled out in BTC", async () => {
   expect(screen.getByText("0.00000011 BTC")).toBeInTheDocument();
 });
 
-test("home sums the computer up in four numbers; the live charts are on Computer", async () => {
+test("home: money net of electricity (or says it is not counted), the last hour of speed, the live figures", async () => {
   installMockBackend({ onboardingCompleted: true, demoMode: true });
   render(<App />);
-  expect(await screen.findByText("Your computer")).toBeInTheDocument();
-  for (const k of ["Speed", "Power draw", "Hottest"])
+  expect(await screen.findByText("Hashrate · last hour")).toBeInTheDocument();
+  for (const k of ["Power draw", "Hottest", "Shares", "Per month (estimate)"])
     expect(screen.getByText(k)).toBeInTheDocument();
+  // No electricity price set: the figure is the revenue, and says how to count the power.
+  expect(await screen.findByText("Revenue per day")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Set the price/ })).toBeInTheDocument();
   expect(screen.queryByText("Commissione Erebor")).not.toBeInTheDocument();
   expect(
     screen.getByRole("navigation", { name: "Erebor" }),
@@ -480,7 +486,7 @@ test("notifications: repeats merge into one, the stack fans out on hover", async
   await waitFor(() => expect(useApp.getState().toasts).toHaveLength(1));
 });
 
-test("mode: changing it while mining applies at once, no confirmation", async () => {
+test("mode: while mining a change restarts the miner, so it is confirmed first; cancel keeps the mode", async () => {
   const backend = installMockBackend({
     onboardingCompleted: true,
     demoMode: true,
@@ -489,10 +495,19 @@ test("mode: changing it while mining applies at once, no confirmation", async ()
   fireEvent.click(await screen.findByRole("button", { name: "Start mining" }));
   await waitFor(() => expect(backend.calls).toContain("start_mining"));
   fireEvent.click(await screen.findByRole("radio", { name: /Performance/ }));
+  // The dialog's own button (its close cross has the same name).
+  fireEvent.click((await screen.findAllByRole("button", { name: "Cancel" })).at(-1)!);
+  expect(backend.config.performance.preset).toBe("balanced");
+  fireEvent.click(screen.getByRole("radio", { name: /Performance/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Yes, switch" }));
   await waitFor(() =>
     expect(backend.config.performance.preset).toBe("performance"),
   );
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  // Custom starts at the current share: nothing restarts, so nothing is asked.
+  fireEvent.click(screen.getByRole("radio", { name: /Custom/ }));
+  await waitFor(() => expect(backend.config.performance.preset).toBe("custom"));
+  expect(backend.config.performance.customThreadsPercent).toBe(100);
+  expect(screen.queryByRole("button", { name: "Yes, switch" })).not.toBeInTheDocument();
 });
 
 test("onboarding: English, no language switch", async () => {
@@ -528,4 +543,57 @@ test("a computer set to manage only opens on another one and can't be picked", a
   fireEvent.click(screen.getByRole("button", { name: /^Computer shown/ }));
   const self = await screen.findByRole("option", { name: /Manages only · not mining/ });
   expect(self).toBeDisabled();
+});
+
+test("home says what outside Erebor slows mining down: another miner, a card held below stock power", async () => {
+  window.history.pushState({}, "", "/?outside");
+  try {
+    installMockBackend({ onboardingCompleted: true, demoMode: true });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Start mining" }));
+    expect(await screen.findByText(/SRBMiner-MULTI \(25826\) is mining on this computer outside Erebor/)).toBeInTheDocument();
+    expect(screen.getByText(/runs at 160 W instead of its stock 200 W/)).toBeInTheDocument();
+    expect(screen.getByText("nvidia-smi -pl 200")).toBeInTheDocument();
+    // Erebor's own limit refused by the driver: let Erebor set it (Linux, once): on another
+    // computer the command to run there, on this one a button.
+    expect(screen.getByText(/You set 180 W, but the card runs at 200 W/)).toBeInTheDocument();
+    if (useApp.getState().target != null) {
+      expect(screen.getByText("erebor gpu allow")).toBeInTheDocument();
+      await act(() => useApp.getState().selectDevice(null));
+    }
+    // (The mock answers for every computer with one engine: this one mines too.)
+    fireEvent.click(await screen.findByRole("button", { name: "Let Erebor set it" }, { timeout: 4000 }));
+    expect(await screen.findByText("Done: Erebor sets the power limit from now on.")).toBeInTheDocument();
+  } finally {
+    window.history.pushState({}, "", "/");
+  }
+});
+
+test("settings wait for Save changes (like Discord): reset undoes them, leaving the page is held meanwhile", async () => {
+  const backend = installMockBackend({ onboardingCompleted: true, demoMode: true });
+  render(<App />);
+  await screen.findByText("Per month (estimate)");
+  act(() => useApp.getState().setPage("computer"));
+  const sw = await screen.findByRole("switch", { name: "Automatic restart" });
+  const before = backend.config.safety.autoRestart;
+  fireEvent.click(sw);
+  expect(await screen.findByText("Careful — you have unsaved changes!")).toBeInTheDocument();
+  expect(backend.config.safety.autoRestart).toBe(before); // not applied yet
+  // Leaving is held: still on this page, the bar is nudged.
+  act(() => useApp.getState().setPage("dashboard"));
+  expect(useApp.getState().page).toBe("computer");
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  await waitFor(() => expect(screen.queryByText("Careful — you have unsaved changes!")).not.toBeInTheDocument());
+  expect(screen.getByRole("switch", { name: "Automatic restart" })).toHaveAttribute("aria-checked", String(before));
+  fireEvent.click(screen.getByRole("switch", { name: "Automatic restart" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(backend.config.safety.autoRestart).toBe(!before));
+  // Saved: the bar just sinks away, no message.
+  await waitFor(() => expect(screen.queryByText("Careful — you have unsaved changes!")).not.toBeInTheDocument());
+  expect(screen.queryByText("Changes saved")).not.toBeInTheDocument();
+  // The theme is the app's state: applied at once, no bar.
+  act(() => useApp.getState().setPage("settings"));
+  fireEvent.click(await screen.findByRole("radio", { name: /Light/ }));
+  await waitFor(() => expect(backend.config.theme).toBe("light"));
+  expect(screen.queryByText("Careful — you have unsaved changes!")).not.toBeInTheDocument();
 });

@@ -5,7 +5,7 @@ import { useApp } from "../lib/store";
 import { Logo } from "./Layout";
 import { Button, cx } from "./ui";
 
-/** Each step: a picture (icons on a soft gradient) and two lines of text. */
+/** Each step: a picture (icons on a soft tint) and two lines of text. */
 const STEPS: LucideIcon[][] = [[], [Sparkles, Bitcoin], [Activity, Power, CircleHelp]];
 const SEEN = "erebor.guideSeen";
 
@@ -56,7 +56,7 @@ export function Guide() {
       tabIndex={-1}
       className="pop-in shadow-soft outline-none fixed inset-0 z-50 m-auto w-[min(480px,calc(100vw-32px))] overflow-hidden rounded-3xl border border-line bg-surface p-0 text-fg backdrop:bg-black/60"
     >
-      <div className="relative flex h-48 items-center justify-center overflow-hidden bg-gradient-to-br from-accent/25 via-accent/5 to-transparent">
+      <div className="relative flex h-48 items-center justify-center overflow-hidden bg-accent-soft">
         <div aria-hidden className="absolute -right-16 -bottom-20 size-64 rounded-full border border-accent/15" />
         <div aria-hidden className="absolute -right-6 -bottom-10 size-40 rounded-full border border-accent/20" />
         <button type="button" aria-label={t("close")} onClick={close} className="absolute top-3 right-3 rounded-full p-1.5 text-faint hover:bg-surface-2 hover:text-fg">

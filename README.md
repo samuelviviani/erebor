@@ -7,7 +7,7 @@
 
 <h1>Erebor</h1>
 
-<p><b>Mining, without the maze.</b></p>
+<p><b>Cryptocurrency mining, simplified.</b></p>
 
 <p>
 A local-first, non-custodial mining manager.<br>
@@ -185,7 +185,7 @@ one state.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/samuelviviani/erebor/main/scripts/install.sh | sh -s -- --agent   # on the other computer
-erebor devices add 192.168.1.20 --code XXXX-XXXX-XXXX    # here, or Devices → Add device
+erebor devices add --code XXXX-XXXX-XXXX                 # here, from any network, or Devices → Add device
 erebor mining start --group "GPU rigs"
 erebor sim --pair                                        # try it all with simulated devices
 ```

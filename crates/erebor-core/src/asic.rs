@@ -670,6 +670,33 @@ pub fn scan(cidr: &str, port: u16) -> Result<Vec<AsicEntry>, String> {
     Ok(v)
 }
 
+/// The ASICs this computer can see, each read once so people pick them by model and
+/// hashrate instead of by address. `cidr` empty: this computer's own network.
+pub fn find(cidr: &str) -> Result<Vec<AsicStatus>, String> {
+    let cidr = if cidr.is_empty() {
+        local_cidr()?
+    } else {
+        cidr.to_string()
+    };
+    let found = scan(&cidr, 0)?;
+    Ok(std::thread::scope(|s| {
+        let hs: Vec<_> = found.iter().map(|e| s.spawn(move || read(e))).collect();
+        hs.into_iter().filter_map(|h| h.join().ok()).collect()
+    }))
+}
+
+/// The /24 around this computer's main private address.
+// ponytail: main interface only; a farm with ASICs on another VLAN or a wider subnet still
+// has the address fallback (or `cidr`).
+fn local_cidr() -> Result<String, String> {
+    let ip: std::net::Ipv4Addr = crate::fleet::primary_address()
+        .and_then(|a| a.parse().ok())
+        .filter(|ip: &std::net::Ipv4Addr| ip.is_private())
+        .ok_or("no_local_network")?;
+    let [a, b, c, _] = ip.octets();
+    Ok(format!("{a}.{b}.{c}.0/24"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

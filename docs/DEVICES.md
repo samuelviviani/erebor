@@ -49,19 +49,17 @@ Simulated devices (demo agents, ASIC simulators) are always marked **Simulated**
    needed, enables remote access without interrupting a running miner, and shows a
    single-use code valid for 10 minutes. If an older agent is still running, update and
    restart it before retrying.
-2. In Erebor Desktop: **Devices → Add device → Computer or server**. Pick it from
-   "On this network", enter the code, and pair. If it is not found, open Advanced options
-   and enter its address. You can also pair from a terminal:
+   On a computer with Erebor Desktop: **Devices → Add device → Show code** instead.
+2. In Erebor Desktop: **Devices → Add device → Computer or server**, type the code, pair.
+   No address: the code alone finds the computer, on the same network or on another one
+   (no port forwarding, no VPN; see "Outside the LAN" in PROTOCOL.md). From a terminal:
 
    ```bash
-   erebor devices add 192.168.1.20 --code ABCD-EFGH-JKMN
+   erebor devices add --code ABCD-EFGH-JKMN
    ```
 
-   Discovery uses LAN broadcast and limited private-subnet probes on Unix; it may be
-   unavailable over VPNs or other subnets. TCP port 7420 must be reachable; UDP port
-   7420 is used for discovery. On Linux with UFW active, setup adds rules for detected
-   private local networks and may ask for administrator privileges. For other firewalls
-   or VPNs, check the rules manually and allow access only from networks you trust.
+   Both computers need Internet access for this. On a LAN without it, pair by address
+   (`erebor devices add 192.168.1.20 --code …`, TCP port 7420 reachable).
 
 What pairing does: both sides prove they know the code with an HMAC bound to both TLS
 certificates, so nobody in the middle can splice in. Afterwards the controller pins the
@@ -98,15 +96,16 @@ multi-select with Start, Stop, Restart, Apply profile, Move to group and Tags. S
 Restart and Apply ask for confirmation and list the devices; the result is shown per
 device. Lists of more than 120 devices render only the visible rows.
 
-The device page has state, hardware, history, setup (coin, wallet, worker, mode, max
-temperature, or the full configuration as JSON, validated by the device itself), log,
-operations history, group, tags and its own electricity price. Actions a device can't do are
-disabled with the reason (for example "ASIC firmware has no reliable stop through its API").
+A computer's device page is an overview (state, figures, history, hardware, events) with
+start/stop and buttons to its own sections: its settings (type, group, tags among them) and
+Energy, where its electricity price is. An ASIC has no sections of its own, so its page also
+holds its group, tags, price and pools. Actions a device can't do are disabled with the
+reason (for example "ASIC firmware has no reliable stop through its API").
 
 ## Groups, tags, profiles
 
 - **Groups**: `Home mining`, `GPU rigs`, `ASIC farm`… One group per device, with an optional
-  price per kWh; start or stop all members at once.
+  price per kWh for its ASICs; start or stop all members at once.
 - **Tags**: free labels, any number per device, usable in filters.
 - **Profiles**: a partial configuration applied to many devices: coin (or AUTO), pool,
   public payout address, worker (`{device}` becomes each device's name), mode, max
@@ -121,8 +120,10 @@ A profile can't set miner paths, notification channels, demo mode or other local
 
 ## Energy and profitability
 
-Electricity price per device > per group > global (Settings → Devices) > the computer's own
-setting. Cost = measured (or the computer's estimated) power × 24 h × price. Revenue is an
+A computer has one electricity price: its own Energy settings (price, bands, dynamic tariff,
+solar, heating credit), the same one its Home uses, so the two always agree. ASICs: price per
+device > per group > for all ASICs (Settings → Devices). Cost = measured (or estimated)
+power × 24 h × price. Revenue is an
 estimate from current network data: the computer's own estimate (after pool and miner
 fees), for ASICs SHA-256d/Scrypt hashrate × network reward from the same public market
 data the app already uses. The table marks estimated power with `*`; totals say "estimate".
@@ -134,10 +135,12 @@ Samples are stored once a minute while the app is open (`controller.db`), averag
 ## Alerts
 
 Device offline / back online, not authorized, miner crashed or stopped, temperature above
-the threshold (computers 85 °C, ASICs 90 °C by default), hashrate below its recent average
-(30%), power above it (50%), rejected shares (5%), pool not connected, agent update
-available, plus the alerts each agent raises itself. Each alert fires once per device and
-then waits for the cooldown (30 min); thresholds are on the Alerts page. New warnings
+its limit (a computer's own maximum temperature, ASICs 90 °C by default), hashrate below its
+recent average (30%), power above it (50%), rejected shares (5%), pool not connected, agent
+update available, plus the alerts each agent raises itself. Each alert fires once per device
+and then waits for the cooldown (30 min). The thresholds are each device's own: a computer's
+in its Settings ("When to warn", stored in its config as `alerts`), an ASIC's on its page.
+New warnings
 and errors appear in the app and as system notifications (also while Erebor sits in the
 tray); the history stays on the Alerts page.
 
@@ -153,7 +156,7 @@ Controllers and gateways add nothing on top of what each computer's own engine d
 erebor devices                      # totals + table (JSON with --json)
 erebor devices discover             # agents on this LAN
 erebor devices discover --asic 192.168.1.0/24 [--via gateway]
-erebor devices add HOST --code CODE [--kind server|gpu-rig|cpu-rig|remote-pc]
+erebor devices add --code CODE [--kind server|gpu-rig|cpu-rig|remote-pc]   # HOST before --code: by address
 erebor devices add 192.168.1.50 --asic [--port 4028] [--name S19-A] [--via gateway]
 erebor devices status --group "GPU rigs" | inspect rig-01 | logs rig-01
 erebor devices rename ID NAME | tag rig-01 --tags gpu,office | remove rig-01

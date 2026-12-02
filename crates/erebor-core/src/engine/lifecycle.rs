@@ -262,6 +262,9 @@ impl Engine {
         self.devfee.set_enabled(fee_ok);
         let target = self.devfee.active();
         let spec = self.launch_spec(target);
+        if coin.device == Device::Gpu {
+            self.apply_driver_limit();
+        }
         miner.start(&spec)?;
         if let Some(pid) = miner.pid() {
             let _ = std::fs::write(self.data_dir.join("miner.pid"), pid.to_string());
@@ -281,6 +284,9 @@ impl Engine {
         self.session = Some((id, now, Instant::now()));
         self.miner = Some(miner);
         self.state = RunState::Running;
+        // A new run checks (and says) what slows it down afresh.
+        self.outside_at = None;
+        self.outside_said = (false, false, false);
         self.error = None;
         self.last_tick = Some(Instant::now());
         self.acc = Acc::default();
@@ -301,6 +307,10 @@ impl Engine {
         if let Some(mut m) = self.miner.take() {
             m.stop();
         }
+        // Stock power again once the run that set a limit ends.
+        if std::mem::take(&mut self.driver_limit) {
+            let _ = (self.power_setter)(None);
+        }
         let _ = std::fs::remove_file(self.data_dir.join("miner.pid"));
         if let Some((id, _, _)) = self.session.take() {
             let _ = self.store.end_session(id, now_unix(), reason);
@@ -308,6 +318,15 @@ impl Engine {
         self.persist_ledger();
         self.stats = None;
         self.last_tick = None;
+    }
+
+    /// The configured power limit through the driver (`gpu_power`), once the user allowed
+    /// it; stock again when the run ends (`end_session`). Not allowed: nothing happens
+    /// here, the miner's own flag is tried and `check_outside` says it wasn't applied.
+    pub(super) fn apply_driver_limit(&mut self) {
+        if let Some(w) = self.config.performance.gpu_power_limit_w {
+            self.driver_limit = (self.power_setter)(Some(w)).is_ok();
+        }
     }
 
     /// Stop mining. Works even if the miner API is unreachable (process is killed).

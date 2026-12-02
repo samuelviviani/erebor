@@ -12,6 +12,7 @@ fn agent(dir: &Path, demo: bool) -> (Server, String) {
         enabled: true,
         listen: "127.0.0.1:0".into(),
         discovery: false,
+        p2p: false,
         asics: vec![],
     };
     let s = server::serve(Arc::new(Mutex::new(e)), &cfg).unwrap();
@@ -180,6 +181,49 @@ fn manages_agents_asics_and_this_pc_together() {
     );
     f.assign_group(&[d1.id.clone(), a.id.clone()], Some(grp.id))
         .unwrap();
+    // One price per computer, its own (Energy settings): the group's is for its ASICs.
+    let rows = f.rows();
+    let row = |id: &str| rows.iter().find(|r| r.id == id).unwrap().clone();
+    assert_eq!(row(&a.id).energy_price, Some(0.30));
+    assert_eq!(row(&a.id).price_from.as_deref(), Some("group"));
+    assert_ne!(row(&d1.id).price_from.as_deref(), Some("group"));
+    assert_eq!(
+        f.set_energy_price(&d1.id, Some(0.2)).err(),
+        Some("price_in_computer_energy".into())
+    );
+    f.set_energy_price(&a.id, Some(0.2)).unwrap();
+    // Alert limits: an ASIC's are kept here, a computer's are in its own config.
+    let lim = crate::config::Alerts {
+        max_temp_c: Some(80.0),
+        ..Default::default()
+    };
+    assert_eq!(
+        f.set_alerts(&d1.id, &lim).err(),
+        Some("alerts_in_computer_settings".into())
+    );
+    f.set_alerts(&a.id, &lim).unwrap();
+    assert_eq!(
+        f.rows().iter().find(|r| r.id == a.id).unwrap().max_temp_c,
+        Some(80.0)
+    );
+    assert!(f
+        .set_alerts(
+            &a.id,
+            &crate::config::Alerts {
+                rejected_percent: 0.0,
+                ..lim.clone()
+            }
+        )
+        .is_err());
+    assert_eq!(
+        f.rows()
+            .iter()
+            .find(|r| r.id == a.id)
+            .unwrap()
+            .price_from
+            .as_deref(),
+        Some("device")
+    );
     f.tag(
         std::slice::from_ref(&d1.id),
         &["gpu".into(), "office".into()],
@@ -338,6 +382,7 @@ fn migrations_are_versioned_and_reopen() {
         group: None,
         tags: vec![],
         energy_price: None,
+        alerts: None,
         added_at: 0,
         last_seen: None,
     })
@@ -352,6 +397,7 @@ fn migrations_are_versioned_and_reopen() {
         group: None,
         tags: vec![],
         energy_price: None,
+        alerts: None,
         added_at: 0,
         last_seen: None,
     })
@@ -384,6 +430,7 @@ fn load_many_devices() {
             group: None,
             tags: vec![],
             energy_price: None,
+            alerts: None,
             added_at: 0,
             last_seen: None,
         })
@@ -454,4 +501,95 @@ fn templating_merge_and_versions() {
         json!({"pool": {"host": "a", "worker": "rig01"}, "coin": "XMR"})
     );
     assert!(newer("0.2.0", "0.1.9") && !newer("0.1.7", "0.1.7") && newer("0.1.10", "0.1.9"));
+}
+
+/// Add device with the code alone, as the app does: the code finds the agent (its pairing
+/// endpoint), iroh ids are swapped, later calls reach it through its own p2p id with no
+/// address anywhere. Strangers and mistyped codes get nothing. Loopback only: in tests
+/// p2p has no relays and no DNS (`remote::p2p::builder`).
+#[test]
+fn pairs_by_code_alone_and_reaches_the_agent_without_an_address() {
+    let (c, a, x) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    std::fs::write(a.path().join("config.json"), r#"{"demoMode":true}"#).unwrap();
+    let e = Engine::new(a.path().into(), engine::default_factory()).unwrap();
+    let cfg = RemoteConfig {
+        enabled: true,
+        listen: "127.0.0.1:0".into(),
+        discovery: false,
+        p2p: true,
+        asics: vec![],
+    };
+    let s = server::serve(Arc::new(Mutex::new(e)), &cfg).unwrap();
+    let code = remote::start_pairing(a.path()).unwrap().code;
+    let f = controller(c.path());
+
+    let d = f.add_agent("", &code, None).unwrap();
+    assert_eq!(d.address, "", "no address was ever typed or stored");
+    assert_eq!(
+        d.fingerprint.as_deref(),
+        Some(s.ctx.identity.fingerprint.as_str())
+    );
+    let audit = remote::audit_tail(a.path(), 50);
+    let paired = audit.iter().find(|e| e["cmd"] == "pair").unwrap();
+    assert!(
+        paired["peer"].as_str().unwrap().starts_with("p2p:"),
+        "{paired}"
+    );
+    let mine = remote::p2p::id(c.path()).unwrap();
+    assert!(remote::controllers(a.path()).iter().any(|t| t.p2p == mine));
+
+    // A later call, on a new connection, through the agent's permanent id.
+    let t = f.query(&d.id, "telemetry", &Value::Null).unwrap();
+    assert!(t.is_object(), "{t}");
+
+    // The same agent id from an installation it never paired with: closed before TLS.
+    let theirs = remote::p2p::id(a.path()).unwrap();
+    let stranger = Identity::load_or_create(x.path()).unwrap();
+    let r = remote::p2p::dial(x.path(), &theirs)
+        .and_then(|sock| Link::over(&stranger, sock, d.fingerprint.as_deref()));
+    assert!(r.is_err());
+
+    // A mistyped code reaches no agent, so it spends none of the 5 attempts.
+    assert_eq!(
+        client::pair_link(&stranger, x.path(), "", "ZZZZ-ZZZZ-ZZZZ", "x").err(),
+        Some("pairing_not_found".into())
+    );
+}
+
+/// The price (and temperature limit) set in a computer's own settings is the one its device
+/// row shows and uses, whatever its group says (its Home uses the same one).
+#[test]
+fn a_computers_price_comes_from_its_own_energy_settings() {
+    let (c, a) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let f = controller(c.path());
+    let (s, code) = agent(a.path(), true);
+    let mut cfg: Value =
+        serde_json::from_str(&std::fs::read_to_string(a.path().join("config.json")).unwrap())
+            .unwrap();
+    cfg["energy"] = json!({"pricePerKwh": 0.25});
+    cfg["safety"]["maxTempC"] = json!(70.0);
+    cfg["alerts"] = json!({"hashrateDropPercent": 40.0});
+    let d = f.add_agent(&s.addr.to_string(), &code, None).unwrap();
+    f.computer(&d, "mining.config.set", &json!({ "config": cfg }))
+        .unwrap();
+    let grp = f
+        .save_group(&Group {
+            id: 0,
+            name: "cheap".into(),
+            energy_price: Some(0.01),
+        })
+        .unwrap();
+    f.assign_group(std::slice::from_ref(&d.id), Some(grp.id))
+        .unwrap();
+    f.refresh_once();
+    let r = f.rows().into_iter().find(|r| r.id == d.id).unwrap();
+    assert_eq!(r.energy_price, Some(0.25));
+    assert_eq!(r.price_from.as_deref(), Some("computer"));
+    // Its temperature limit is its own too (alerts and colours use it).
+    assert_eq!(r.max_temp_c, Some(70.0));
+    assert_eq!(r.alerts.as_ref().unwrap().hashrate_drop_percent, 40.0);
 }

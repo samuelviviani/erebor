@@ -29,15 +29,28 @@ async function boot() {
       const { useApp } = await import("./lib/store");
       // ?device=<id> with ?page=device: that device's page.
       useApp.setState({ page: page as never, deviceId: q.get("device") });
+      // Startup sends a multi-computer setup to the device list (more than once): undo it for a few seconds.
+      const unsub = useApp.subscribe((s) => {
+        if (s.page === "devices" && page !== "devices") useApp.setState({ page: page as never });
+      });
+      setTimeout(unsub, 4000);
     }
   }
   // The macOS menu bar panel is the same bundle in another window (src-tauri/src/panel.rs).
   // `?tray` shows it in the browser preview (with ?demo for simulated data).
-  const tray = real
-    ? getCurrentWindow().label === "tray"
-    : import.meta.env.DEV && new URLSearchParams(location.search).has("tray");
-  if (tray) document.documentElement.dataset.view = "tray";
-  const Root = tray ? (await import("./TrayPanel")).default : App;
+  // The launch window (src/Splash.tsx) too; `?splash` in the browser preview.
+  const view = real
+    ? getCurrentWindow().label
+    : import.meta.env.DEV
+      ? ["tray", "splash"].find((v) => new URLSearchParams(location.search).has(v))
+      : undefined;
+  if (view === "tray" || view === "splash") document.documentElement.dataset.view = view;
+  const Root =
+    view === "tray"
+      ? (await import("./TrayPanel")).default
+      : view === "splash"
+        ? (await import("./Splash")).default
+        : App;
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <Root />

@@ -1,12 +1,12 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
 import { niceStep } from "./components/fleet";
 import { installMockBackend } from "./dev/mockBackend";
 import { useApp } from "./lib/store";
 
 beforeEach(() => {
-  useApp.setState({ config: null, status: null, info: null, page: "dashboard", toasts: [], loadError: null, guide: false, history: [], coinBusy: null, fleet: null, deviceId: null, setupLocal: false });
+  useApp.setState({ config: null, draft: null, nudge: 0, side: {}, status: null, info: null, page: "dashboard", toasts: [], loadError: null, guide: false, history: [], coinBusy: null, fleet: null, deviceId: null, setupLocal: false });
 });
 afterEach(() => clearMocks());
 
@@ -50,18 +50,22 @@ test("device list: simulated devices flagged, hashrate per algorithm, confirmed 
   expect(within(dialog).getByText("sim-rig-1, sim-offline")).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Stop" }));
   const results = await screen.findByRole("dialog", { name: "1 of 2 done" });
-  expect(within(results).getByText(/No answer at that address/)).toBeInTheDocument();
+  expect(within(results).getByText(/doesn't answer/)).toBeInTheDocument();
 });
 
-test("adding a computer needs the 12-symbol code; ASIC actions it can't do are disabled with the reason", async () => {
+test("adding a computer needs only the 12-symbol code; ASIC actions it can't do are disabled with the reason", async () => {
   installMockBackend({ onboardingCompleted: true, demoMode: true, defaultView: "devices" }, { devices: true });
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Add device/ }));
   const dialog = await screen.findByRole("dialog");
-  fireEvent.change(within(dialog).getByPlaceholderText("192.168.1.20"), { target: { value: "10.0.0.5" } });
-  fireEvent.change(within(dialog).getByPlaceholderText("XXXX-XXXX-XXXX"), { target: { value: "ABCD-EFGH" } });
+  // No address to type: the code finds the computer.
+  expect(within(dialog).queryByPlaceholderText("192.168.1.20")).not.toBeInTheDocument();
+  const input = within(dialog).getByPlaceholderText("XXXX-XXXX-XXXX");
+  fireEvent.change(input, { target: { value: "abcd efgh" } });
+  expect(input).toHaveValue("ABCD-EFGH");
   expect(within(dialog).getByRole("button", { name: "Pair" })).toBeDisabled();
-  fireEvent.change(within(dialog).getByPlaceholderText("XXXX-XXXX-XXXX"), { target: { value: "ABCD-EFGH-JKMN" } });
+  fireEvent.change(input, { target: { value: "abcdefghjkmn" } });
+  expect(input).toHaveValue("ABCD-EFGH-JKMN");
   fireEvent.click(within(dialog).getByRole("button", { name: "Pair" }));
   expect(await screen.findByText("Device paired")).toBeInTheDocument();
 
@@ -75,6 +79,19 @@ test("adding a computer needs the 12-symbol code; ASIC actions it can't do are d
   expect(screen.getByRole("menuitem", { name: /Remove/ })).toBeEnabled();
 });
 
+test("ASICs are found by the computer on their network and added with one click, no address typed", async () => {
+  installMockBackend({ onboardingCompleted: true, demoMode: true, defaultView: "devices" }, { devices: true });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Add device/ }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("radio", { name: "ASIC" }));
+  const row = (await within(dialog).findByText("Antminer S19j Pro")).closest("li")!;
+  // The one already in the list can't be added twice.
+  expect(within(within(dialog).getByText("Antminer S19").closest("li")!).getByText("added")).toBeInTheDocument();
+  fireEvent.click(within(row).getByRole("button", { name: "Add" }));
+  expect(await screen.findByText("ASIC added")).toBeInTheDocument();
+});
+
 test("desktop can show a pairing code without the terminal", async () => {
   const backend = installMockBackend({ onboardingCompleted: true, demoMode: true, defaultView: "devices" }, { devices: true });
   render(<App />);
@@ -83,6 +100,9 @@ test("desktop can show a pairing code without the terminal", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Show code" }));
   expect(await within(dialog).findByText("ABCD-EFGH-JKMN")).toBeInTheDocument();
   expect(backend.calls).toContain("desktop_pair");
+  expect(within(dialog).getByText(/Expires in \d+:\d\d/)).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
+  expect(within(dialog).getByPlaceholderText("XXXX-XXXX-XXXX")).toBeInTheDocument();
 });
 
 test("chart axis steps are round: 1, 2 or 5 times a power of ten", () => {
@@ -117,4 +137,46 @@ test("groups and settings start from the devices; notifications are a list, thei
   expect(await screen.findByRole("switch", { name: "Desktop notifications" })).toBeChecked();
   // Settings opens on its notifications part, not at the top.
   expect(scroll.mock.contexts.some((el) => (el as Element).id === "notifications")).toBe(true);
+});
+
+test("a computer shown before is still sampled in the background: back on it, its charts have no hole", async () => {
+  installMockBackend({ onboardingCompleted: true, demoMode: true }, { devices: true });
+  const s = useApp.getState;
+  await s().init();
+  const here = s().history.length; // this computer, read while shown
+  await s().selectDevice("agent:rig1");
+  for (let i = 0; i < 3; i++) {
+    await s().refreshStatus(); // the shown computer, and in the background this one
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  await s().selectDevice(null);
+  expect(s().history.length).toBeGreaterThanOrEqual(here + 3);
+  expect(s().history.some((x) => x.gap)).toBe(false);
+});
+
+test("a mode applied to devices sets the graphics card's too, and the maximum drops a leftover power limit", async () => {
+  installMockBackend({ onboardingCompleted: true, demoMode: true }, { devices: true });
+  const { Fields } = await import("./components/ChangeSettings");
+  const onChange = vi.fn();
+  render(<Fields p={null} onChange={onChange} />);
+  fireEvent.change(screen.getByLabelText("Mode"), { target: { value: "performance" } });
+  await waitFor(() =>
+    expect(onChange.mock.lastCall?.[0].config.performance).toEqual({ preset: "performance", gpuPreset: "performance", gpuPowerLimitW: null }),
+  );
+});
+
+test("device settings wait for Save changes too, sending only what changed", async () => {
+  installMockBackend({ onboardingCompleted: true, demoMode: true }, { devices: true });
+  const { fleet } = await import("./lib/api");
+  render(<App />);
+  await screen.findByText("4 simulated");
+  act(() => useApp.getState().setPage("settings"));
+  const sw = await screen.findByRole("switch", { name: "Find agents on this network" });
+  const before = (await fleet.settings()).discovery;
+  fireEvent.click(sw);
+  expect(await screen.findByText("Careful — you have unsaved changes!")).toBeInTheDocument();
+  expect((await fleet.settings()).discovery).toBe(before);
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(async () => expect((await fleet.settings()).discovery).toBe(!before));
+  await waitFor(() => expect(screen.queryByText("Careful — you have unsaved changes!")).not.toBeInTheDocument());
 });

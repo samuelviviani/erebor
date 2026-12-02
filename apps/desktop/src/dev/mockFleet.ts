@@ -28,6 +28,10 @@ function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kind">): D
     revenueDay: null,
     costDay: null,
     netDay: null,
+    energyPrice: null,
+    priceFrom: null,
+    maxTempC: p.kind === "asic" ? 90 : 85,
+    alerts: { hashrateDropPercent: 30, powerRisePercent: 50, rejectedPercent: 5, cooldownMinutes: 30, ...(asic ? { maxTempC: 90 } : {}) },
     currency: "EUR",
     accepted: 120,
     rejected: 1,
@@ -54,7 +58,7 @@ export function mockFleet(withDevices: boolean) {
   let devices: DeviceRow[] = [row({ id: "local", name: "This PC", kind: "local_pc", simulated: false })];
   if (withDevices) {
     devices.push(
-      row({ id: "agent:rig1", name: "sim-rig-1", kind: "gpu_rig", mining: "mining", hashrate: 2430, revenueDay: 0.31, costDay: 0.84, netDay: -0.53 }),
+      row({ id: "agent:rig1", name: "sim-rig-1", kind: "gpu_rig", mining: "mining", hashrate: 2430, revenueDay: 0.31, costDay: 0.84, netDay: -0.53, energyPrice: 0.25, priceFrom: "computer" }),
       row({ id: "agent:pc2", name: "sim-pc-2", kind: "remote_pc" }),
       row({ id: "agent:off", name: "sim-offline", kind: "server", conn: "offline", tempC: null, powerW: null, error: "unreachable" }),
       row({ id: "asic:127.0.0.1:17524", name: "sim-s19-hot", kind: "asic", mining: "mining", hashrate: 95e12, tempC: 96, revenueDay: 4.1 }),
@@ -62,7 +66,7 @@ export function mockFleet(withDevices: boolean) {
   }
   const groups: DeviceGroup[] = [];
   let profiles: MiningProfile[] = [];
-  let settings: FleetSettings = { currency: "EUR", energyPrice: null, maxTempC: 85, asicMaxTempC: 90, hashrateDropPercent: 30, powerRisePercent: 50, rejectedPercent: 5, cooldownMinutes: 30, retentionDays: 30, discovery: true };
+  let settings: FleetSettings = { currency: "EUR", energyPrice: null, retentionDays: 30, discovery: true };
   const results = (ids: string[], f: (d: DeviceRow) => string | null): OpResult[] =>
     ids.map((id) => {
       const d = devices.find((x) => x.id === id)!;
@@ -99,8 +103,6 @@ export function mockFleet(withDevices: boolean) {
         return { overview: overview(), devices, groups, identity: "0000:5157:0000:0000" };
       case "fleet_refresh":
         return null;
-      case "fleet_discover":
-        return [{ found: { address: "192.168.1.30:7420", id: "abc", name: "sim-found", version: "0.1.7", fingerprint: "", pairing: true }, paired: false }];
       case "fleet_add_agent": {
         if (String(a.code).replace(/[^a-z0-9]/gi, "").length !== 12) throw "pairing_code_invalid";
         const d = row({ id: `agent:${seq}`, name: `sim-agent-${seq}`, kind: a.kind ?? "remote_pc", address: a.address });
@@ -115,7 +117,10 @@ export function mockFleet(withDevices: boolean) {
         return d;
       }
       case "fleet_scan":
-        return [{ host: "192.168.1.50", port: 4028 }];
+        return [
+          { id: "asic:192.168.1.50:4028", host: "192.168.1.50", port: 4028, name: "", vendor: "antminer", model: "Antminer S19j Pro", online: true, hashrate: 104e12, algo: "sha256d" },
+          { id: "asic:127.0.0.1:17524", host: "127.0.0.1", port: 17524, name: "", vendor: "antminer", model: "Antminer S19", online: true, hashrate: 95e12, algo: "sha256d" },
+        ];
       case "fleet_remove":
         if (a.id === "local") throw "cannot_remove_local";
         devices = devices.filter((d) => d.id !== a.id);
@@ -127,6 +132,12 @@ export function mockFleet(withDevices: boolean) {
         devices = devices.map((d) => (d.id === a.id ? { ...d, kind: a.kind } : d));
         return null;
       case "fleet_set_price":
+        if (devices.find((d) => d.id === a.id)?.kind !== "asic") throw "price_in_computer_energy";
+        devices = devices.map((d) => (d.id === a.id ? { ...d, energyPrice: a.price, priceFrom: a.price == null ? null : "device" } : d));
+        return null;
+      case "fleet_set_alerts":
+        if (devices.find((d) => d.id === a.id)?.kind !== "asic") throw "alerts_in_computer_settings";
+        devices = devices.map((d) => (d.id === a.id ? { ...d, alerts: a.alerts, maxTempC: a.alerts.maxTempC ?? 90 } : d));
         return null;
       case "fleet_mining": {
         const r = results(a.ids, (d) => (d.kind === "asic" && a.action !== "restart" ? "asic_no_stop_command" : null));

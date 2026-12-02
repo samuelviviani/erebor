@@ -4,7 +4,7 @@ import { Layout, Logo } from "./components/Layout";
 import { Button } from "./components/ui";
 import { alertText } from "./lib/alerts";
 import { translateError, useT } from "./lib/i18n";
-import { fleet, inApp } from "./lib/api";
+import { fleet, inApp, launchReady } from "./lib/api";
 import { useApp, minesHere, useLocalMining, useResolvedTheme, type Page } from "./lib/store";
 import { eventText } from "./components/Alerts";
 import Coins from "./pages/Coins";
@@ -42,7 +42,9 @@ export default function App() {
   const target = useApp((s) => s.target);
 
   useEffect(() => {
-    init();
+    // Loaded hidden behind the launch window (Splash.tsx); shown once its data is in and
+    // the first page has had a moment to fetch its own.
+    void init().finally(() => inApp() && setTimeout(launchReady, 600));
     const id = setInterval(refreshStatus, 2000);
     return () => clearInterval(id);
   }, [init, refreshStatus]);
@@ -51,12 +53,6 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     document.documentElement.lang = config?.language ?? "en";
   }, [theme, config?.language]);
-
-  // Ambient light turns green while mining (index.css).
-  const mining = status?.state === "running";
-  useEffect(() => {
-    document.documentElement.dataset.mining = mining ? "on" : "off";
-  }, [mining]);
 
   // Another computer's alerts arrive as device events (useFleetAlerts): new baseline.
   useEffect(() => {

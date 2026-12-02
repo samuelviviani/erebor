@@ -1,18 +1,19 @@
-import { ArrowLeft, ArrowUpRight, CircleAlert, Pencil, Play, RotateCcw, SlidersHorizontal, Square, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, CircleAlert, Folder, Monitor, Pencil, Play, RotateCcw, Settings2, Square, Tag, Trash2, Zap } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { ChangeSettings } from "../components/ChangeSettings";
-import { ActionButton, ConnBadge, DeviceIcon, GroupPicker, HistoryChart, kindLabel, MiningBadge, More, ResultsModal, SimBadge, Strip, tempLimit, tempTone, useAgo, useFleetPolling, useIssue, useLang, useLimits, watts } from "../components/fleet";
-import { Group } from "../components/rows";
+import { ActionButton, ConnBadge, DeviceIcon, GroupPicker, HistoryChart, kindLabel, MiningBadge, More, SimBadge, Strip, tempTone, useAgo, useFleetPolling, useIssue, useLang, watts } from "../components/fleet";
+import { AlertRows } from "../components/Alerts";
+import { compact, Group, Item, NumberField } from "../components/rows";
 import { Button, Card, CardTitle, compactInput, ConfirmDialog, cx, Field, inputClass, Notice, Row } from "../components/ui";
-import { errorText, fleet, type AsicStatus, type DeviceKind, type DeviceRow, type FleetEvent, type OpResult } from "../lib/api";
+import { errorText, fleet, type AsicStatus, type DeviceKind, type DeviceRow, type FleetEvent } from "../lib/api";
 import { hashrate, money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useApp, type Page } from "../lib/store";
 
 /**
- * One device: who it is and what it is doing (and why it needs looking at), its live
- * figures in one band, the history, then mining and hardware facts side by side, its
- * place in the fleet and what happened to it.
+ * One device at a glance: who it is and what it is doing (and why it needs looking at),
+ * its live figures, the history, mining and hardware facts, what happened to it. A
+ * computer's settings live in its own sections (Settings, Energy…): buttons lead there.
+ * ASICs have no such sections, so theirs (group, tags, price, pool) stay here.
  */
 export default function DeviceDetail() {
   const t = useT();
@@ -23,10 +24,7 @@ export default function DeviceDetail() {
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [busy, setBusy] = useState("");
   const [rename, setRename] = useState<string | null>(null);
-  const [changing, setChanging] = useState(false);
-  const [results, setResults] = useState<OpResult[] | null>(null);
   const ago = useAgo();
-  const limits = useLimits();
   const issueOf = useIssue();
 
   if (!row) {
@@ -59,11 +57,17 @@ export default function DeviceDetail() {
   // One power key: what it does depends on the state, like the one in the top bar.
   const power = mining ? row.actions.stop : row.actions.start;
   const canOpen = !isAsic && (local || row.conn === "online");
+  /** One of this computer's own sections (it becomes the computer the sidebar shows). */
+  const goTo = (page: Page) =>
+    act("open", async () => {
+      await selectDevice(local ? null : row.id);
+      if (page !== "dashboard") setPage(page);
+    });
   const gateway = row.gateway ? (data?.devices.find((d) => d.id === row.gateway)?.name ?? row.gateway) : null;
-  const issue = issueOf(row, limits);
+  const issue = issueOf(row);
   const shares = row.accepted + row.rejected;
   const rejectedPct = shares > 0 ? (row.rejected / shares) * 100 : null;
-  const max = tempLimit(row, limits);
+  const max = row.maxTempC;
 
   return (
     <div>
@@ -123,13 +127,17 @@ export default function DeviceDetail() {
             </Button>
           )}
           {canOpen && (
-            <Button variant="primary" loading={busy === "open"} onClick={() => act("open", () => selectDevice(local ? null : row.id))} title={t("remote.open.hint")}>
-              <ArrowUpRight /> {t("remote.open")}
-            </Button>
+            <>
+              <Button onClick={() => goTo("computerSettings")} disabled={busy === "open"} title={t("fleet.settingsOf.hint")}>
+                <Settings2 /> {t("fleet.settingsOf")}
+              </Button>
+              <Button variant="primary" loading={busy === "open"} onClick={() => goTo("dashboard")} title={t("remote.open.hint")}>
+                <ArrowUpRight /> {t("remote.open")}
+              </Button>
+            </>
           )}
           <More
             items={[
-              { label: t("fleet.change"), icon: <SlidersHorizontal />, onClick: () => setChanging(true) },
               { label: t("fleet.restart"), icon: <RotateCcw />, cap: row.actions.restart, onClick: () => act("power", () => fleet.mining([row.id], "restart"), t("fleet.restarted")) },
               { label: t("fleet.rename"), icon: <Pencil />, onClick: () => setRename(row.name) },
               { label: t("fleet.remove"), icon: <Trash2 />, cap: row.actions.remove, danger: true, onClick: () => setConfirmRemove(true) },
@@ -160,7 +168,7 @@ export default function DeviceDetail() {
               key: "temp",
               label: t("fleet.col.temp"),
               value: row.tempC != null ? `${Math.round(row.tempC)} °C` : "—",
-              tone: tempTone(row, limits),
+              tone: tempTone(row),
               sub: max != null ? t("fleet.strip.limit", { max }) : undefined,
             },
             {
@@ -190,35 +198,31 @@ export default function DeviceDetail() {
               {row.accepted} / <span className={cx(row.rejected > 0 && "text-warn")}>{row.rejected}</span>
             </Fact>
             <Fact label={t("fleet.col.seen")}>{ago(row.lastSeen)}</Fact>
+            <Fact label={t("fleet.price")}>
+              {row.energyPrice != null ? `${money(row.energyPrice, row.currency, lang)}/kWh` : isAsic ? <span className="text-warn">{t("fleet.price.none")}</span> : "—"}
+              {canOpen && (
+                <button type="button" onClick={() => goTo("energy")} className="ml-2 text-accent hover:underline">
+                  {t(row.energyPrice != null ? "fleet.price.edit" : "fleet.price.set")}
+                </button>
+              )}
+            </Fact>
           </Group>
           <Group title={t("fleet.specs")}>
-            <Fact label={t("fleet.add.kind")}>{isAsic || local ? kindLabel(t, row.kind) : <KindSelect row={row} />}</Fact>
+            <Fact label={t("fleet.add.kind")}>{kindLabel(t, row.kind)}</Fact>
             <Fact label={t("fleet.hardware")}>{row.hardware || "—"}</Fact>
             {row.os && <Fact label={t("fleet.os")}>{row.os}</Fact>}
             <Fact label={isAsic ? t("fleet.firmware") : t("fleet.agentVersion")}>{row.version ?? "—"}</Fact>
-            {!local && <Fact label={t("fleet.add.address")}>{row.address}</Fact>}
+            {!local && row.address && <Fact label={t("fleet.add.address")}>{row.address}</Fact>}
             {gateway && <Fact label={t("fleet.add.via")}>{gateway}</Fact>}
           </Group>
         </div>
 
         {isAsic && <AsicPanel row={row} />}
-        <Organize row={row} />
+        {isAsic && <Organize row={row} />}
+        {isAsic && <AsicAlerts row={row} />}
         <Operations id={row.id} />
       </div>
 
-      {changing && (
-        <ChangeSettings
-          ids={[row.id]}
-          label={t("fleet.change.titleOne", { name: row.name })}
-          onClose={() => setChanging(false)}
-          onDone={(r) => {
-            setChanging(false);
-            setResults(r);
-            refreshFleet();
-          }}
-        />
-      )}
-      <ResultsModal results={results} onClose={() => setResults(null)} />
       <ConfirmDialog
         open={confirmRemove}
         danger
@@ -260,7 +264,7 @@ function KindSelect({ row }: { row: DeviceRow }) {
   const t = useT();
   const { refreshFleet } = useApp();
   return (
-    <select className={cx(compactInput, "h-8 text-xs")} value={row.kind} onChange={(e) => fleet.setKind(row.id, e.target.value as DeviceKind).then(refreshFleet)} aria-label={t("fleet.add.kind")}>
+    <select className={cx(compact, "w-40")} value={row.kind} onChange={(e) => fleet.setKind(row.id, e.target.value as DeviceKind).then(refreshFleet)} aria-label={t("fleet.add.kind")}>
       {(["remote_pc", "server", "gpu_rig", "cpu_rig"] as const).map((k) => (
         <option key={k} value={k}>
           {kindLabel(t, k)}
@@ -270,21 +274,32 @@ function KindSelect({ row }: { row: DeviceRow }) {
   );
 }
 
-/** Group, tags and the electricity price used for this device, as settings rows. */
-function Organize({ row }: { row: DeviceRow }) {
+/**
+ * Where a device sits among the others: its type (computers), group and tags, and for an
+ * ASIC the electricity price (a computer's is in its Energy settings). On an ASIC's page,
+ * and in a computer's Settings.
+ */
+export function Organize({ row, title }: { row: DeviceRow; title?: string }) {
   const t = useT();
   const lang = useLang();
   const { refreshFleet, toast } = useApp();
   const [tag, setTag] = useState("");
-  const [price, setPrice] = useState("");
   const wrap = (p: Promise<unknown>) => p.then(refreshFleet).catch((e) => toast("error", translateError(lang, errorText(e))));
+  const isAsic = row.kind === "asic";
+  // Empty: the group's or everyone's price, shown in grey so it isn't mistaken for none.
+  const inherited = row.priceFrom && row.priceFrom !== "device" && row.energyPrice != null ? String(row.energyPrice) : undefined;
   return (
-    <Group title={t("fleet.organize")}>
-      <Line label={t("fleet.group")}>
-        <GroupPicker className={cx(compactInput, "min-w-44")} value={row.group} onPick={(g) => wrap(fleet.assignGroup([row.id], g))} />
-      </Line>
-      <Line label={t("fleet.tags")}>
-        <div className="flex flex-wrap items-center justify-end gap-1.5">
+    <Group title={title ?? t("fleet.organize")}>
+      {!isAsic && row.kind !== "local_pc" && (
+        <Item icon={<Monitor />} tone="blue" label={t("fleet.add.kind")}>
+          <KindSelect row={row} />
+        </Item>
+      )}
+      <Item icon={<Folder />} tone="indigo" label={t("fleet.group")}>
+        <GroupPicker className={cx(compact, "w-40")} value={row.group} onPick={(g) => wrap(fleet.assignGroup([row.id], g))} />
+      </Item>
+      <Item icon={<Tag />} tone="violet" label={t("fleet.tags")} hint={row.tags.length ? undefined : t("fleet.tags.hint")}>
+        <div className="flex max-w-80 flex-wrap items-center justify-end gap-1.5">
           {row.tags.map((x) => (
             <button
               key={x}
@@ -292,7 +307,7 @@ function Organize({ row }: { row: DeviceRow }) {
               title={t("fleet.tags.remove")}
               aria-label={`${t("fleet.tags.remove")}: #${x}`}
               onClick={() => wrap(fleet.tag([row.id], [x], true))}
-              className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-xs text-muted transition-colors hover:border-danger/40 hover:text-danger"
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 text-xs text-muted transition-colors hover:border-danger/40 hover:text-danger"
             >
               #{x} <span aria-hidden>×</span>
             </button>
@@ -303,38 +318,35 @@ function Organize({ row }: { row: DeviceRow }) {
               if (tag.trim()) wrap(fleet.tag([row.id], [tag.trim()])).then(() => setTag(""));
             }}
           >
-            <input className={cx(compactInput, "h-8 w-32 text-xs")} value={tag} onChange={(e) => setTag(e.target.value)} placeholder={t("fleet.tags.ph")} aria-label={t("fleet.tags.add")} />
+            <input className={cx(compact, "w-40")} value={tag} onChange={(e) => setTag(e.target.value)} placeholder={t("fleet.tags.ph")} aria-label={t("fleet.tags.add")} />
           </form>
         </div>
-      </Line>
-      <Line label={t("fleet.devicePrice")} hint={t("fleet.devicePrice.hint")}>
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            wrap(fleet.setPrice(row.id, price.trim() === "" ? null : Number(price.replace(",", "."))));
-          }}
-        >
-          <input className={cx(compactInput, "w-28")} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={t("fleet.devicePrice.ph")} aria-label={t("fleet.devicePrice")} />
-          <Button size="sm" type="submit">
-            {t("save")}
-          </Button>
-        </form>
-      </Line>
+      </Item>
+      {isAsic && (
+        <Item icon={<Zap />} tone="yellow" label={t("fleet.devicePrice")} hint={t("fleet.devicePrice.hint")}>
+          <NumberField
+            label={t("fleet.devicePrice")}
+            value={row.priceFrom === "device" ? row.energyPrice : null}
+            placeholder={inherited}
+            suffix={`${row.currency === "USD" ? "$" : "€"}/kWh`}
+            onCommit={(v) => wrap(fleet.setPrice(row.id, v))}
+          />
+        </Item>
+      )}
     </Group>
   );
 }
 
-/** A settings row: what it is (and a hint) on the left, the control on the right. */
-function Line({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** An ASIC's own alert thresholds, saved as soon as one changes (it has no settings page). */
+function AsicAlerts({ row }: { row: DeviceRow }) {
+  const t = useT();
+  const lang = useLang();
+  const { refreshFleet, toast } = useApp();
+  const a = { hashrateDropPercent: 30, powerRisePercent: 50, rejectedPercent: 5, cooldownMinutes: 30, ...row.alerts, maxTempC: row.maxTempC ?? 90 };
   return (
-    <div className="flex items-center gap-6 px-4 py-3">
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm text-fg">{label}</span>
-        {hint && <span className="mt-0.5 block max-w-md text-xs leading-relaxed text-faint">{hint}</span>}
-      </span>
-      <div className="min-w-0 shrink-0">{children}</div>
-    </div>
+    <Group title={t("fleet.alerts.thresholds")} aside={t("fleet.alerts.thresholds.aside")}>
+      <AlertRows value={a} onChange={(next) => fleet.setAlerts(row.id, next).then(refreshFleet).catch((e) => toast("error", translateError(lang, errorText(e))))} />
+    </Group>
   );
 }
 

@@ -4,6 +4,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-02
+
+- Devices outside your home network: a computer paired with this one stays reachable from anywhere, with no VPN, port forwarding or server of ours (direct encrypted connection, relayed when the networks don't allow it; the relay sees only ciphertext).
+- Pairing by code alone: type the code the other computer shows, no IP address. The "Add device" window is redesigned; "Show code" lets this computer be added from another one, with a countdown.
+- ASICs are found automatically on the local network (or the network of a chosen computer) and added with one click; adding by address stays as a fallback.
+- One electricity price per computer: the one in its Energy settings, used by its Home and by the Devices page alike. Device, group and global prices now apply to ASICs only.
+- Home says when the heating credit lowers the electricity cost (for example to 0 in winter).
+- A computer's device page is an overview with buttons to its Settings and Energy; type, group and tags moved to its Settings.
+- Alert limits belong to each device: a computer's in its Settings ("When to warn", temperature on its Computer page), an ASIC's on its page. They are no longer in App settings.
+- The unsaved-changes bar slides away when saved or reset, without a "Changes saved" message.
+- Launch window: Erebor checks for an update first, then opens the main window already filled in.
+- NVIDIA power limit set by Erebor itself, after a one-time administrator approval (Linux) or the UAC prompt (Windows).
+- Home: the last hour of speed and live figures beside it; it says when something outside Erebor slows mining down.
+
 ## [0.2.0] - 2026-12-01
 
 - Devices page redesigned: one line says what needs checking, live figures in one band with what they are made of, devices to check listed first with the reason in words, start/stop from the row.

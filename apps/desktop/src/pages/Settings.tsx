@@ -13,7 +13,6 @@ import {
   SunMoon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { DeviceThresholds } from "../components/Alerts";
 import { PageTitle } from "../components/Layout";
 import {
   Group,
@@ -32,7 +31,7 @@ import {
 } from "../components/ui";
 import { api, errorText, fleet, inApp, local, own as ownApi, systemNotify, type AppConfig, type FleetSettings } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
-import { minesHere, useApp, useOwnMines, useRemote } from "../lib/store";
+import { changed, minesHere, useApp, useEdited, useHeld, useRemote } from "../lib/store";
 
 /**
  * The app on this computer: language, devices, its notifications. The same whichever
@@ -40,12 +39,10 @@ import { minesHere, useApp, useOwnMines, useRemote } from "../lib/store";
  */
 export default function Settings() {
   const t = useT();
-  const { config, saveOwnConfig, ownConfig, toast } = useApp();
+  const { config, ownConfig } = useApp();
   const c = config!;
   // Another computer shown: its mining settings here, the app's own stay this computer's.
   const remote = useRemote();
-  const ownMines = useOwnMines();
-  const many = useApp((s) => (s.fleet?.devices.length ?? 0) > 1) || !ownMines;
   // Opened on a part of the page (e.g. "notifications"): show it first.
   const anchor = useApp((s) => s.anchor);
   useEffect(() => {
@@ -55,16 +52,16 @@ export default function Settings() {
   }, [anchor]);
 
   // The app's part always edits this computer's config, whichever computer is shown.
-  const ownC = remote ? (ownConfig ?? c) : c;
-  const saveOwnAll = async (next: AppConfig) => {
-    try {
-      await saveOwnConfig(next);
-    } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
-    }
-  };
+  const edited = useEdited(true);
+  const ownC = edited ?? (remote ? (ownConfig ?? c) : c);
+  // Edits wait in the draft until the unsaved bar applies them.
+  const editOwn = useApp((s) => s.edit);
+  const saveOwnAll = async (next: AppConfig) => editOwn(next, true);
+  // Language and theme are the app's state: applied at once, never held in the draft.
+  const saveNow = useApp((s) => s.saveNow);
+  const toast = useApp((s) => s.toast);
   const saveOwn = (patch: Pick<AppConfig, "language"> | Pick<AppConfig, "theme">) =>
-    saveOwnAll({ ...ownC, ...patch });
+    saveNow((o) => ({ ...o, ...patch }), true).catch((e) => toast("error", translateError(c.language, errorText(e))));
 
   return (
     <div className="max-w-2xl">
@@ -99,11 +96,10 @@ export default function Settings() {
 
           <DevicesGroup c={ownC} save={saveOwnAll} />
 
-          {/* Notifications: where they go and, with devices, when one is raised. Opened
-              from the notifications page, Settings starts here (below the sticky bar). */}
+          {/* Notifications: where they go (when a device raises one: in its own settings).
+              Opened from the notifications page, Settings starts here (below the sticky bar). */}
           <div id="notifications" className="scroll-mt-20 space-y-9">
             <NotifyGroup c={ownC} save={saveOwnAll} own />
-            {many && <DeviceThresholds />}
           </div>
 
         <p className="px-1 text-xs leading-relaxed text-faint">
@@ -117,7 +113,6 @@ export default function Settings() {
 /** Open the app at login: about this computer only. */
 function LoginItem() {
   const t = useT();
-  const toast = useApp((s) => s.toast);
   const [login, setLoginState] = useState<boolean | null>(null);
   useEffect(() => {
     if (inApp())
@@ -126,18 +121,15 @@ function LoginItem() {
         .then(setLoginState)
         .catch(() => {});
   }, []);
-  const setLogin = async (on: boolean) => {
-    try {
-      await local.setLoginItem(on);
-      setLoginState(await local.loginItem());
-    } catch (e) {
-      toast("error", errorText(e));
-    }
-  };
-  if (login == null) return null;
+  // Held for the unsaved bar like the other settings.
+  const [shown, setLogin] = useHeld("loginItem", login, async (on: boolean) => {
+    await local.setLoginItem(on);
+    setLoginState(await local.loginItem());
+  });
+  if (login == null || shown == null) return null;
   return (
     <Item icon={<LogIn />} tone="gray" label={t("startup.login")} hint={t("startup.login.desc")}>
-      <Sw label={t("startup.login")} checked={login} onChange={setLogin} />
+      <Sw label={t("startup.login")} checked={shown} onChange={setLogin} />
     </Item>
   );
 }
@@ -150,13 +142,19 @@ function DevicesGroup({ c, save }: Props) {
   const t = useT();
   const { toast, fleet: data, setSetupLocal } = useApp();
   const mines = minesHere(c);
-  const [s, setS] = useState<FleetSettings | null>(null);
+  const [saved, setS] = useState<FleetSettings | null>(null);
   useEffect(() => {
     fleet.settings().then(setS).catch(() => {});
   }, []);
-  const set = async (next: FleetSettings) => {
+  // Held for the unsaved bar; only the fields changed here are sent.
+  const [s, set] = useHeld("fleetSettings", saved, async (next: FleetSettings, was: FleetSettings) =>
+    setS(await fleet.setSettings({ ...(await fleet.settings()), ...changed(next, was) })),
+  );
+  // The currency is the app's state, like this computer's: applied at once.
+  const setCurrency = async (currency: FleetSettings["currency"]) => {
     try {
-      setS(await fleet.setSettings(next));
+      setS(await fleet.setSettings({ ...(await fleet.settings()), currency }));
+      set((v) => v && { ...v, currency });
     } catch (e) {
       toast("error", translateError(c.language, errorText(e)));
     }
@@ -205,7 +203,7 @@ function DevicesGroup({ c, save }: Props) {
       {s && (
         <>
           <Item label={t("fleet.settings.currency")} hint={t("fleet.settings.currency.hint")}>
-            <Segmented label={t("fleet.settings.currency")} value={s.currency} onChange={(currency) => set({ ...s, currency })} options={[{ value: "EUR", label: "€ EUR" }, { value: "USD", label: "$ USD" }]} />
+            <Segmented label={t("fleet.settings.currency")} value={s.currency} onChange={setCurrency} options={[{ value: "EUR", label: "€ EUR" }, { value: "USD", label: "$ USD" }]} />
           </Item>
           <Item label={t("fleet.settings.price")} hint={t("fleet.settings.price.hint")}>
             <NumberField label={t("fleet.settings.price")} value={s.energyPrice} suffix={`${s.currency}/kWh`} placeholder="—" onCommit={(v) => set({ ...s, energyPrice: v == null ? null : Math.max(0, v) })} />

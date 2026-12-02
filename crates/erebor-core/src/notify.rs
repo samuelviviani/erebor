@@ -67,6 +67,46 @@ pub fn message(lang: &str, code: &str, detail: Option<&str>) -> Option<(String, 
                 None => "Even after a restart it runs slower than before. Heat or other open programs can cause it.".into(),
             },
         ),
+        ("other_miner", true) => (
+            "Un altro miner usa questo computer",
+            format!("{d} è in esecuzione fuori da Erebor: si dividono l'hardware e rendono entrambi meno. Fermalo se non ti serve."),
+        ),
+        ("other_miner", false) => (
+            "Another miner is using this computer",
+            format!("{d} runs outside Erebor: they share the hardware and both earn less. Stop it if you don't need it."),
+        ),
+        ("gpu_limit_ignored", it) => {
+            // "180 W / 200 W": Erebor's limit, the one the driver enforces.
+            let (w, l) = d.split_once(" / ").unwrap_or((d, ""));
+            let n = w.trim_end_matches(" W");
+            if it {
+                (
+                    "Il limite di potenza non è applicato",
+                    format!("Hai impostato {w}, ma la scheda lavora a {l}: il driver non l'ha applicato (serve l'amministratore) o un altro programma l'ha cambiato. Applicalo tu, da amministratore: nvidia-smi -pl {n}"),
+                )
+            } else {
+                (
+                    "The power limit isn't applied",
+                    format!("You set {w}, but the card runs at {l}: the driver didn't apply it (it needs an administrator) or another program changed it. Apply it yourself, as administrator: nvidia-smi -pl {n}"),
+                )
+            }
+        }
+        ("gpu_power_capped", it) => {
+            // "160 W / 200 W": the limit now, the card's stock one.
+            let (l, s) = d.split_once(" / ").unwrap_or((d, ""));
+            let s = s.trim_end_matches(" W");
+            if it {
+                (
+                    "La scheda video è limitata",
+                    format!("Lavora a {l} invece dei {s} W di fabbrica, per un limite messo fuori da Erebor: rende meno. Se non l'hai voluto, da amministratore: nvidia-smi -pl {s}"),
+                )
+            } else {
+                (
+                    "The graphics card is held back",
+                    format!("It runs at {l} instead of its stock {s} W, a limit set outside Erebor: it earns less. If you didn't mean it, as administrator: nvidia-smi -pl {s}"),
+                )
+            }
+        }
         ("miner_api_unreachable", true) => (
             "Il miner non risponde",
             "Erebor non riesce più a leggerne i dati. Se continua, ferma e riavvia il mining.".into(),
@@ -366,5 +406,16 @@ mod tests {
         );
         let (_, b) = device_message("en", "device_offline", Some("connection refused")).unwrap();
         assert!(!b.contains("refused"));
+    }
+
+    #[test]
+    fn outside_problems_say_what_to_do() {
+        let (_, b) = message("it", "gpu_power_capped", Some("160 W / 200 W")).unwrap();
+        assert!(
+            b.contains("160 W") && b.contains("nvidia-smi -pl 200"),
+            "{b}"
+        );
+        let (t, b) = message("en", "other_miner", Some("SRBMiner-MULTI (25826)")).unwrap();
+        assert!(t.contains("Another miner") && b.contains("SRBMiner-MULTI (25826)"));
     }
 }

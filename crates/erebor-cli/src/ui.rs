@@ -113,6 +113,10 @@ pub const ADVANCED: &[(&str, &[(&str, &str)])] = &[
             ("pools", "Mining pools: list, test, choose"),
             ("miner", "Install a miner program (verified releases)"),
             ("hardware", "CPU, GPUs and sensors detected"),
+            (
+                "gpu",
+                "Let Erebor set the GPU power limit: gpu allow (Linux)",
+            ),
             ("device", "This computer's name and id"),
             ("agent", "The background process, pairing and controllers"),
             ("logs", "What the engine has been doing (-f to follow)"),

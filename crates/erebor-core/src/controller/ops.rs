@@ -259,8 +259,8 @@ impl Fleet {
         }
         // ponytail: one TLS connection per call (status every 2 s); reuse the stream's
         // link if the handshake ever shows up.
-        let fp = d.fingerprint.as_deref().ok_or("not_paired")?;
-        let mut l = Link::connect(&self.identity, &d.address, Some(fp))?;
+        d.fingerprint.as_deref().ok_or("not_paired")?;
+        let mut l = self.link(&d)?;
         if l.hello["paired"] == false {
             return Err("unauthorized".into());
         }

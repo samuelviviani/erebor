@@ -15,6 +15,25 @@ Between a controller (Erebor Desktop, `erebor devices`) and `erebor-agent`. Impl
   fingerprint against `remote/controllers.json`. The controller accepts only the pinned
   agent fingerprint (`fingerprint_mismatch` otherwise), except while pairing.
 - Why not a CA or HTTPS with an account: no central service, nothing to register.
+- Outside the LAN the same TLS bytes travel through an iroh tunnel (below).
+
+## Outside the LAN (p2p)
+
+`remote/p2p.rs`. When the LAN address doesn't answer (the controller is away from home),
+the controller dials the agent's **iroh id** instead: QUIC with NAT hole punching, falling
+back to n0's public relays when both sides are behind hard NATs (CGNAT, 4G). No port
+forwarding, no VPN, no account. The tunnel carries the unchanged TLS session, so pinning,
+pairing and the command list are the same and a relay only sees ciphertext.
+
+- Identity: an Ed25519 key, `remote/p2p.key` (0600), separate from the TLS certificate.
+  ALPN `erebor/1`. The agent's address is looked up by id (n0's DNS, pkarr records).
+- Ids are swapped over the LAN with the `p2p` command after pairing (also for agents paired
+  before p2p existed: on the next LAN connection). The agent accepts p2p connections only
+  from ids of its paired controllers; anything else is closed before TLS starts.
+- The controller remembers which path worked last and tries it first. Re-pairing clears
+  the stored id; the next LAN connection swaps them again.
+- Off with `"p2p": false` in `remote/config.json`. Audit entries name the peer
+  `p2p:<short id>`.
 
 ## Framing
 
@@ -51,6 +70,12 @@ meaning of a field does.
 The agent creates a code with `erebor-agent pair`: 12 symbols of Crockford base32 (60 bits),
 `remote/pairing.json`, 10 minutes, 5 attempts. Input is normalised (case, `-`, `O→0`,
 `I/L→1`).
+
+The controller usually knows only the code. While it is pending the agent also listens on
+a p2p endpoint whose key is `SHA-256("erebor-pair-endpoint-v1|" + code)`; the controller
+derives the same id and dials it (see "Outside the LAN"). A mistyped code reaches no one,
+so it costs no attempt. Over that tunnel the steps below are unchanged; right after them
+the controller sends `p2p` to swap the permanent iroh ids.
 
 ```
 proof(role) = hex(HMAC-SHA256(key = code, "erebor-pair-v1|" + role + "|" + agentFp + "|" + controllerFp))
@@ -94,6 +119,7 @@ Unauthenticated: `hello`, `pair`. Any other command from an untrusted certificat
 | `asics.add` / `.remove` | `{asic:{host,port,name}}` / `{id}` | status / null; private IPs only | |
 | `asics.action` | `{id, action:{action:"restart"} \| {action:"setPool",url,user,password} \| {action:"switchPool",index}}` | `{state:"accepted"\|"completed"}` | |
 | `asics.scan` | `{cidr, port?}` | found `{host,port}`; private, ≤ /22 | |
+| `p2p` | `{id}` (the controller's iroh id) | `{id, enabled}`: the agent's iroh id; the caller may now connect p2p | |
 | `controllers` | | trusted controllers (short fingerprints) | |
 | `audit` | | last 200 audit entries | |
 | `unpair` | | removes the calling controller | |

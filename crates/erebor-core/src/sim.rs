@@ -73,6 +73,7 @@ fn agent(
         enabled: true,
         listen,
         discovery: false,
+        p2p: false,
         asics: vec![],
     };
     let s = server::serve(e, &cfg)?;

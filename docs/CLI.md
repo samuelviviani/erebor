@@ -145,6 +145,7 @@ Shared with the desktop app: `~/.local/share/org.erebor.desktop` (Linux),
 | `erebor status` | State, miner, coin/algorithm, pool, hashrate, uptime, shares, temperature, power, estimated earnings | ✓ |
 | `erebor power [eco\|balanced\|max]` | How hard mining works, on the CPU and the GPU alike (`max` also drops a GPU power limit); a running miner restarts with the new level | ✓ |
 | `erebor service [on\|off]` | Always mine, also after a reboot | ✓ |
+| `erebor gpu allow` | Linux: let Erebor set the NVIDIA power limit itself (asks the administrator password once; installs `/usr/local/libexec/erebor-gpu-power`, which can only set that limit, and a sudoers rule for it). Remove both files to take it back | ✓ |
 | `erebor update` | Install the latest signed release | ✓ |
 | `erebor advanced` | Every command not in `erebor --help`, by topic | |
 | `erebor onboard` | Guided setup (see above) | ✓ |

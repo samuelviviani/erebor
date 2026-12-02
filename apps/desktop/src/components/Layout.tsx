@@ -1,6 +1,6 @@
 import {
   Bell,
-  Boxes,
+  Network,
   ChartColumn,
   Check,
   ChevronsUpDown,
@@ -20,10 +20,10 @@ import {
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type CSSProperties } from "react";
-import { inApp, type DeviceRow } from "../lib/api";
+import { errorText, inApp, type DeviceRow } from "../lib/api";
 import { money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
-import { useApp, useLocalMining, useOwnMines, useResolvedTheme, type Page } from "../lib/store";
+import { anyUnsaved, useApp, useLocalMining, useOwnMines, useResolvedTheme, type Page } from "../lib/store";
 import { DeviceIcon, useLang } from "./fleet";
 import { useUnread } from "./Alerts";
 import { Guide } from "./Guide";
@@ -304,7 +304,7 @@ function Sidebar() {
       {all && (
         <div className="mx-3 mb-2">
           <FooterItem on={onDevices}>
-            <NavButton p="devices" icon={Boxes} on={onDevices} hint="" onClick={() => setPage("devices")} />
+            <NavButton p="devices" icon={Network} on={onDevices} hint="" onClick={() => setPage("devices")} />
           </FooterItem>
         </div>
       )}
@@ -534,6 +534,93 @@ export function moveWindow(e: MouseEvent) {
   void (e.detail === 2 ? w.toggleMaximize() : w.startDragging());
 }
 
+/**
+ * Settings edited but not applied (like Discord): a bar at the bottom of the page with
+ * Reset and Save. It rises in; trying to leave meanwhile shakes it red. Saved or reset, it
+ * sinks out of sight as it is: its going away is the confirmation.
+ */
+function UnsavedBar() {
+  const t = useT();
+  const lang = useApp((s) => s.config?.language ?? "en");
+  const pending = useApp(anyUnsaved);
+  const nudge = useApp((s) => s.nudge);
+  const { applyDraft, resetDraft, toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [shake, setShake] = useState(false);
+  // True while it sinks away (its buttons no longer react).
+  const [closing, setClosing] = useState(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const later = (ms: number, f: () => void) => timers.current.push(setTimeout(f, ms));
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(() => {
+    if (!nudge) return;
+    setShake(false);
+    const raf = requestAnimationFrame(() => setShake(true)); // restarts the shake
+    const id = setTimeout(() => setShake(false), 1200);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(id);
+    };
+  }, [nudge]);
+  // A new edit while it closes: it is back, open.
+  useEffect(() => {
+    if (pending && closing) {
+      timers.current.forEach(clearTimeout);
+      setClosing(false);
+    }
+  }, [pending, closing]);
+  if (!pending && !closing) return null;
+  // Matches `.bar-out` in index.css.
+  const close = () => {
+    setClosing(true);
+    later(460, () => setClosing(false));
+  };
+  return (
+    <div className="pointer-events-none sticky bottom-6 z-30 flex justify-center px-6">
+      <div
+        role="alert"
+        aria-hidden={closing || undefined}
+        className={cx(
+          "pointer-events-auto flex w-full max-w-3xl items-center gap-3 rounded-xl border py-2 pr-2 pl-4 shadow-[var(--shadow-lg)] transition-colors duration-300",
+          closing ? "bar-out pointer-events-none" : "bar-in",
+          shake ? "shake border-danger bg-danger text-white" : "border-line-strong bg-surface",
+        )}
+      >
+        <p className="min-w-0 flex-1 text-sm font-semibold">{t("unsaved.text")}</p>
+        <button
+          type="button"
+          onClick={() => {
+            resetDraft();
+            close();
+          }}
+          disabled={busy}
+          className={cx("px-3 text-sm font-medium hover:underline disabled:opacity-50", shake ? "text-white" : "text-accent")}
+        >
+          {t("unsaved.reset")}
+        </button>
+        <button
+          type="button"
+          className="rounded-lg bg-[#248046] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1a6334] disabled:opacity-50"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await applyDraft();
+              close();
+            } catch (e) {
+              toast("error", translateError(lang, errorText(e)));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {t("unsaved.apply")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const t = useT();
   const demo = useApp((s) => s.status?.demo);
@@ -554,7 +641,6 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="shell flex h-full overflow-hidden">
       <Sidebar />
       <main ref={main} className="canvas min-w-0 flex-1 overflow-y-auto">
-        <Updater />
         <div
           onMouseDown={moveWindow}
           className="sticky top-0 z-20 border-b border-line bg-bg"
@@ -567,6 +653,7 @@ export function Layout({ children }: { children: ReactNode }) {
               {/* The shown computer's mining state: only when it mines (or is set up to). */}
               {local && !APP_PAGES.includes(page) && <StatusBar control={page !== "dashboard"} />}
             </div>
+            <Updater />
             {demo && (
               // Short line; the full sentence is the tooltip and the accessible name.
               <div
@@ -593,6 +680,7 @@ export function Layout({ children }: { children: ReactNode }) {
         >
           {children}
         </div>
+        <UnsavedBar />
       </main>
       <Toasts />
       {/* The beginner tour is about mining on this computer. */}

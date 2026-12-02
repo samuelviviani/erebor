@@ -80,6 +80,7 @@ impl Engine {
             }
         }
         self.check_temperature();
+        self.check_outside();
         self.check_pool_failover();
         self.tune_tick();
         self.learn_hashrate();
@@ -202,6 +203,79 @@ impl Engine {
         if let Ok(s) = serde_json::to_string(&self.devfee.ledger()) {
             let _ = self.store.kv_set("devfee_ledger", &s);
         }
+    }
+
+    /// Things outside Erebor that slow its mining down, checked once a minute while it
+    /// mines: another miner on this computer (they share the hardware and both slow down),
+    /// and a graphics card held below its stock power by a limit Erebor didn't set (its own
+    /// efficiency search and power limit are left alone). Shown while they last; each said
+    /// once a run, as a warning that also reaches the phone: remote agents have no screen.
+    pub(super) fn check_outside(&mut self) {
+        if !self.is_active() {
+            self.outside = Outside::default();
+            return;
+        }
+        if self.outside_at.is_some_and(|t| t.elapsed() < OUTSIDE_POLL) {
+            return;
+        }
+        self.outside_at = Some(Instant::now());
+        let ours = self.miner.as_ref().and_then(|m| m.pid());
+        let others = (self.others_source)(ours);
+        let gpu = self.coin.device == Device::Gpu && self.tune.is_none();
+        let set = self.config.performance.gpu_power_limit_w.map(f64::from);
+        // Erebor's own limit isn't what the driver enforces: refused (only an administrator
+        // may set one), or replaced by another limit set outside Erebor (a boot script).
+        let ignored = set.filter(|_| gpu).and_then(|w| {
+            self.live.gpus.iter().find_map(|g| {
+                g.power_limit_w
+                    .filter(|l| (l - w).abs() > 5.0)
+                    .map(|l| (w, l))
+            })
+        });
+        let capped = (gpu && set.is_none())
+            .then(|| {
+                self.live
+                    .gpus
+                    .iter()
+                    .find_map(|g| match (g.power_limit_w, g.power_stock_w) {
+                        (Some(l), Some(s)) if l < s * 0.95 => Some((l, s)),
+                        _ => None,
+                    })
+            })
+            .flatten();
+        if !others.is_empty() && !self.outside_said.0 {
+            self.outside_said.0 = true;
+            self.alert(Level::Warning, "other_miner", Some(others.join(", ")));
+        }
+        if let Some((l, s)) = capped.filter(|_| !self.outside_said.1) {
+            self.outside_said.1 = true;
+            self.alert(
+                Level::Warning,
+                "gpu_power_capped",
+                Some(format!("{l:.0} W / {s:.0} W")),
+            );
+        }
+        if let Some((w, l)) = ignored.filter(|_| !self.outside_said.2) {
+            self.outside_said.2 = true;
+            self.alert(
+                Level::Warning,
+                "gpu_limit_ignored",
+                Some(format!("{w:.0} W / {l:.0} W")),
+            );
+        }
+        let gpu_limit_fix = ignored.and(if cfg!(target_os = "linux") {
+            (!crate::gpu_power::allowed()).then_some("allow")
+        } else if cfg!(windows) {
+            Some("admin")
+        } else {
+            None
+        });
+        self.outside = Outside {
+            other_miners: others,
+            gpu_power_capped: capped,
+            gpu_limit_ignored: ignored,
+            gpu_limit_fix,
+        };
     }
 
     fn check_temperature(&mut self) {

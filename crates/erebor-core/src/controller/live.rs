@@ -11,17 +11,76 @@ impl Fleet {
         f(cmd, args).map_err(code)
     }
 
+    /// Connect to an agent: its LAN address, or through p2p when that doesn't answer (we
+    /// are away from its network). The path that worked last is tried first.
+    pub(super) fn link(&self, d: &DeviceRec) -> Result<Link, String> {
+        let pin = d.fingerprint.as_deref();
+        let peer: Option<String> = self
+            .db()
+            .query_row("SELECT p2p FROM devices WHERE id = ?1", [&d.id], |r| {
+                r.get(0)
+            })
+            .ok()
+            .flatten();
+        let lan = || Link::connect(&self.identity, &d.address, pin);
+        let p2p = |p: &str| {
+            remote::p2p::dial(&self.data_dir, p).and_then(|s| Link::over(&self.identity, s, pin))
+        };
+        let gone = |e: &String| e == "unreachable" || e == "address_not_found";
+        // Paired by code only: no LAN address, p2p is the way.
+        let away = d.address.is_empty()
+            || self
+                .away
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .contains(&d.id);
+        let (r, via_p2p) = match peer.as_deref() {
+            Some(p) if pin.is_some() && away => match p2p(p) {
+                Err(e) if gone(&e) => (lan(), false),
+                r => (r, true),
+            },
+            Some(p) if pin.is_some() => match lan() {
+                Err(e) if gone(&e) => (p2p(p), true),
+                r => (r, false),
+            },
+            _ => (lan(), false),
+        };
+        let mut l = r?;
+        if via_p2p {
+            self.away
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .insert(d.id.clone());
+        } else {
+            self.away
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .remove(&d.id);
+        }
+        // Over the LAN, swap iroh ids once so the agent can be reached from anywhere later.
+        if peer.is_none() && !via_p2p && pin.is_some() && l.hello["paired"] == true {
+            if let Ok(mine) = remote::p2p::id(&self.data_dir) {
+                if let Ok(theirs) = l.call("p2p", &json!({ "id": mine })) {
+                    if let Some(id) = theirs["id"].as_str().filter(|s| remote::p2p::valid_id(s)) {
+                        let _ = self.db().execute(
+                            "UPDATE devices SET p2p = ?2 WHERE id = ?1",
+                            params![d.id, id],
+                        );
+                    }
+                }
+            }
+        }
+        Ok(l)
+    }
+
     pub(super) fn agent_call(
         &self,
         d: &DeviceRec,
         cmd: &str,
         args: &Value,
     ) -> Result<Value, String> {
-        let mut l = Link::connect(
-            &self.identity,
-            &d.address,
-            Some(d.fingerprint.as_deref().ok_or("not_paired")?),
-        )?;
+        d.fingerprint.as_deref().ok_or("not_paired")?;
+        let mut l = self.link(d)?;
         if l.hello["paired"] == false {
             return Err("unauthorized".into());
         }
@@ -158,8 +217,7 @@ impl Fleet {
             }
             _ => {
                 let r = (|| {
-                    let mut l =
-                        Link::connect(&self.identity, &d.address, d.fingerprint.as_deref())?;
+                    let mut l = self.link(d)?;
                     if l.hello["paired"] == false {
                         return Err("unauthorized".to_string());
                     }
@@ -195,7 +253,7 @@ impl Fleet {
                 }
             });
             let r = (|| -> Result<(), String> {
-                let mut l = Link::connect(&self.identity, &d.address, d.fingerprint.as_deref())?;
+                let mut l = self.link(&d)?;
                 if l.hello["paired"] == false {
                     return Err("unauthorized".into());
                 }

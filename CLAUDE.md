@@ -33,7 +33,7 @@ Faster loops while working (then run `pnpm check` once at the end):
 ```text
 page → api.ts engine("cmd") → Tauri "call" (src-tauri/main.rs) → rpc::call → Engine method
 CLI  → ipc socket (agent or app owns the engine) ───────────────→ rpc::call → Engine method
-another computer selected in the sidebar → fleet_engine → TLS → agent remote/server.rs → rpc::call
+another computer selected in the sidebar → fleet_engine → TLS (LAN, or iroh tunnel remote/p2p.rs when away) → agent remote/server.rs → rpc::call
 ```
 
 One engine per data folder (file lock). No frontend duplicates engine rules: validation is
@@ -57,6 +57,7 @@ One engine per data folder (file lock). No frontend duplicates engine rules: val
 | Agent protocol, pairing, TLS, what a remote may call | `crates/erebor-core/src/remote/` (`server.rs`: `REMOTE_ENGINE`, `ENGINE_MUTATING`) · [docs/PROTOCOL.md](docs/PROTOCOL.md) |
 | Notification texts (system notifications, Telegram) | `crates/erebor-core/src/notify.rs` |
 | Tray, system notifications, window, app startup | `apps/desktop/src-tauri/src/main.rs` |
+| Launch window (Discord-like: update check, then main window), update icon | `src/Splash.tsx` + `components/Updater.tsx`; hand-off in `src-tauri/src/main.rs` |
 | macOS menu bar panel (click on the pickaxe) | `src-tauri/src/panel.rs` (window) + `src/TrayPanel.tsx` (view) |
 | `erebor` commands | `crates/erebor-cli/src/args.rs` (clap) → `main.rs::run` → `status.rs` / `mining.rs` / `settings.rs` / `agent.rs` / `fleet.rs` |
 | First-run setup in the terminal | `crates/erebor-cli/src/onboard.rs` |

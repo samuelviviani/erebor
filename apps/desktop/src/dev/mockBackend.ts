@@ -2,6 +2,7 @@
 // Tauri command contract in src-tauri/src/main.rs. Every value here is fake and
 // the status is always flagged `demo: true`.
 import { mockIPC } from "@tauri-apps/api/mocks";
+import pkg from "../../package.json";
 import { mockFleet } from "./mockFleet";
 import type {
   AppConfig,
@@ -71,6 +72,7 @@ export function defaultConfig(): AppConfig {
         onBelowC: 20,
         offAboveC: 21,
       },
+      dynamic: { enabled: false, zone: "DE-LU", surcharge: 0.15 },
       stopIfUnprofitable: false,
       minProfitPerDay: 0,
     },
@@ -86,6 +88,7 @@ export function defaultConfig(): AppConfig {
     startOnLaunch: false,
     defenderAllowed: false,
     notify: { telegramToken: "", telegramChat: "", desktop: true, quiet: false, quietStart: 1380, quietEnd: 420, monthlySummary: true },
+    alerts: { hashrateDropPercent: 30, powerRisePercent: 50, rejectedPercent: 5, cooldownMinutes: 30 },
     donationPercent: 0,
     defaultView: "",
     mineHere: null,
@@ -93,7 +96,7 @@ export function defaultConfig(): AppConfig {
 }
 
 const info: AppInfo = {
-  version: "0.1.0",
+  version: pkg.version,
   platform: "mock",
   devFeePercent: 2,
   devFeeWalletConfigured: true,
@@ -196,9 +199,10 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
   const fleetCall = mockFleet(!!opts.devices);
   const st: MockState = {
     config: { ...defaultConfig(), ...initial },
-    running: false,
+    // ?running: already mining for an hour, for screenshots (a headless browser can't press Start).
+    running: new URLSearchParams(location.search).has("running"),
     paused: false,
-    startedAt: 0,
+    startedAt: Math.floor(Date.now() / 1000) - 3600,
     calls: [],
     job: null,
     installing: "xmrig",
@@ -337,6 +341,11 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
           st.config.coin === "AUTO" || st.config.coin === "XMR" ? 2.1e-6 : null,
       },
       held: null,
+      // ?outside: another miner and a capped card, as on a computer set up by hand before.
+      outside:
+        st.running && new URLSearchParams(location.search).has("outside")
+          ? { otherMiners: ["SRBMiner-MULTI (25826)"], gpuPowerCapped: [160, 200], gpuLimitIgnored: [180, 200], gpuLimitFix: "allow" }
+          : { otherMiners: [], gpuPowerCapped: null, gpuLimitIgnored: null, gpuLimitFix: null },
       energyPrice: st.config.energy.pricePerKwh,
       solarExportW: st.config.energy.solar.enabled ? 420 : null,
       solarError: null,
@@ -410,6 +419,45 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
       st.calls.push(`fleet_engine:${args?.id}`);
       cmd = String(args?.cmd);
       args = args?.args as Record<string, unknown> | undefined;
+    }
+    // Self-update (?update): a release found, downloaded in ~4 s. Like the app, a restart
+    // from the top-bar icon opens the launch window (?splash), which installs it and
+    // restarts into a launch without it, then "opens" the app.
+    const q = new URLSearchParams(location.search);
+    if (ipc === "plugin:updater|check")
+      return q.has("update")
+        ? {
+            rid: 1,
+            currentVersion: "0.2.0",
+            version: "0.2.1",
+            date: null,
+            body: "",
+            rawJson: {},
+          }
+        : null;
+    if (ipc === "plugin:updater|download") {
+      const send = (ipcArgs as { onEvent: { onmessage: (e: unknown) => void } })
+        .onEvent.onmessage;
+      const total = 40;
+      send({ event: "Started", data: { contentLength: total } });
+      return (async () => {
+        for (let i = 0; i < total; i++) {
+          await new Promise((r) => setTimeout(r, 100));
+          send({ event: "Progress", data: { chunkLength: 1 } });
+        }
+        return 2;
+      })();
+    }
+    if (ipc === "plugin:updater|install" || ipc === "plugin:resources|close")
+      return new Promise((r) => setTimeout(() => r(null), 1200));
+    // The launch window's hand-off "opens" the app; the app's own is a no-op here.
+    if (ipc === "launch_ready" && !q.has("splash")) return null;
+    if (ipc === "plugin:process|restart" || ipc === "plugin:window|close" || ipc === "launch_ready") {
+      if (ipc !== "plugin:process|restart") q.delete("splash");
+      else if (q.has("splash")) q.delete("update");
+      else q.set("splash", "");
+      location.search = q.toString();
+      return null;
     }
     if (ipc === "login_item") return false;
     if (ipc === "set_login_item") return null;
@@ -576,6 +624,7 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
             ],
           ]),
         );
+      case "allow_gpu_power":
       case "prepare_update":
       case "test_notify":
         return null;

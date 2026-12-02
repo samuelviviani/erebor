@@ -53,7 +53,7 @@ pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {
         "fleet_discover" => discover(f),
         "fleet_add_agent" => f
             .add_agent(
-                &arg::<String>(args, "address")?,
+                &arg::<String>(args, "address").unwrap_or_default(),
                 &arg::<String>(args, "code")?,
                 arg(args, "kind").ok(),
             )
@@ -66,13 +66,22 @@ pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {
                 arg::<Option<String>>(args, "via")?.as_deref(),
             )
             .map(|d| json!(d)),
+        // No cidr: the network of the computer that will read them (`via`, or this one).
         "fleet_scan" => {
-            let cidr: String = arg(args, "cidr")?;
+            let cidr = arg::<Option<String>>(args, "cidr")?.unwrap_or_default();
             match arg::<Option<String>>(args, "via")? {
-                Some(g) => f
-                    .device(&g)
-                    .and_then(|gw| f.agent_call(&gw, "asics.scan", &json!({"cidr": cidr}))),
-                None => asic::scan(&cidr, 0).map(|v| json!(v)),
+                Some(g) => f.device(&g).and_then(|gw| {
+                    f.agent_call(&gw, "asics.scan", &json!({"cidr": cidr}))
+                        .map_err(|e| {
+                            // Agents before 0.2.1 need a cidr.
+                            if e == "bad_argument:cidr" {
+                                "agent_update_required".into()
+                            } else {
+                                e
+                            }
+                        })
+                }),
+                None => asic::find(&cidr).map(|v| json!(v)),
             }
         }
         "fleet_remove" => f.remove(&arg::<String>(args, "id")?).map(|_| Value::Null),
@@ -84,6 +93,9 @@ pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {
             .map(|_| Value::Null),
         "fleet_set_price" => f
             .set_energy_price(&arg::<String>(args, "id")?, arg(args, "price")?)
+            .map(|_| Value::Null),
+        "fleet_set_alerts" => f
+            .set_alerts(&arg::<String>(args, "id")?, &arg(args, "alerts")?)
             .map(|_| Value::Null),
         "fleet_mining" => Ok(json!(f.mining(&ids()?, &arg::<String>(args, "action")?))),
         "fleet_apply" => {

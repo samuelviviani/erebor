@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { HISTORY, useApp, type Sample } from "../lib/store";
 import { cx } from "./ui";
 
@@ -7,7 +7,6 @@ import { cx } from "./ui";
  * `max` fixes the scale (100 for percentages); otherwise it follows the data.
  */
 export function Spark({ values, max, tone = "text-accent", label }: { values: (number | null)[]; max?: number; tone?: string; label: string }) {
-  const id = useId();
   const pts = values.map((v, i) => [i, v] as const).filter((p): p is readonly [number, number] => p[1] != null);
   if (pts.length < 2) return <div className="h-9 border-b border-dashed border-line" aria-hidden />;
   const n = Math.max(values.length - 1, 1);
@@ -18,17 +17,11 @@ export function Spark({ values, max, tone = "text-accent", label }: { values: (n
   values.forEach((v, i) => (v == null ? runs[runs.length - 1].length && runs.push([]) : runs[runs.length - 1].push(at(i, v))));
   return (
     <svg viewBox="0 0 100 32" preserveAspectRatio="none" className={cx("h-9 w-full", tone)} role="img" aria-label={label}>
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="currentColor" stopOpacity="0.3" />
-          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-        </linearGradient>
-      </defs>
       {runs
         .filter((xy) => xy.length > 0)
         .map((xy, k) => (
           <g key={k}>
-            <polygon points={`${xy[0].split(",")[0]},32 ${xy.join(" ")} ${xy[xy.length - 1].split(",")[0]},32`} fill={`url(#${id})`} />
+            <polygon points={`${xy[0].split(",")[0]},32 ${xy.join(" ")} ${xy[xy.length - 1].split(",")[0]},32`} fill="currentColor" fillOpacity={0.12} />
             <polyline points={xy.join(" ")} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           </g>
         ))}

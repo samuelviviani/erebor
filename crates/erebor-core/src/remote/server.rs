@@ -90,6 +90,7 @@ pub struct Server {
     pub addr: SocketAddr,
     pub ctx: Arc<Ctx>,
     stop: Arc<AtomicBool>,
+    _p2p: Option<p2p::Listening>,
 }
 
 impl Drop for Server {
@@ -106,7 +107,18 @@ pub fn serve(engine: Shared, cfg: &RemoteConfig) -> Result<Server, String> {
     let tls = server_config(&ctx.identity)?;
     let l = TcpListener::bind(&cfg.listen).map_err(|e| format!("listen {}: {e}", cfg.listen))?;
     let addr = l.local_addr().map_err(|e| e.to_string())?;
+    let p2p = cfg
+        .p2p
+        .then(|| p2p::listen(&ctx.data_dir, p2p_agent(&ctx, &tls, false)))
+        .and_then(|r| {
+            r.map_err(|e| eprintln!("p2p: {e}, reachable on the LAN only"))
+                .ok()
+        });
     let stop = Arc::new(AtomicBool::new(false));
+    if cfg.p2p {
+        let (c, t, s) = (ctx.clone(), tls.clone(), stop.clone());
+        std::thread::spawn(move || pairing_endpoint(&c, &t, &s));
+    }
     let (c, s) = (ctx.clone(), stop.clone());
     std::thread::spawn(move || {
         for sock in l.incoming() {
@@ -120,7 +132,7 @@ pub fn serve(engine: Shared, cfg: &RemoteConfig) -> Result<Server, String> {
             let (c, tls) = (c.clone(), tls.clone());
             c.conns.fetch_add(1, Ordering::SeqCst);
             std::thread::spawn(move || {
-                handle(&c, tls, sock);
+                handle(&c, tls, sock, None);
                 c.conns.fetch_sub(1, Ordering::SeqCst);
             });
         }
@@ -143,7 +155,45 @@ pub fn serve(engine: Shared, cfg: &RemoteConfig) -> Result<Server, String> {
             std::thread::sleep(Duration::from_millis(500));
         }
     });
-    Ok(Server { addr, ctx, stop })
+    Ok(Server {
+        addr,
+        ctx,
+        stop,
+        _p2p: p2p,
+    })
+}
+
+/// p2p streams go to the same TLS handler. `anyone`: the pairing endpoint (TLS then allows
+/// only `hello` and `pair` to strangers); else only paired controllers' iroh ids.
+fn p2p_agent(ctx: &Arc<Ctx>, tls: &Arc<rustls::ServerConfig>, anyone: bool) -> p2p::Agent {
+    let (c, t, dir) = (ctx.clone(), tls.clone(), ctx.data_dir.clone());
+    p2p::Agent {
+        allowed: Arc::new(move |id| anyone || controllers(&dir).iter().any(|c| c.p2p == id)),
+        serve: Arc::new(move |sock, who| {
+            if c.conns.fetch_add(1, Ordering::SeqCst) < MAX_CONNECTIONS {
+                handle(&c, t.clone(), sock, Some(who));
+            }
+            c.conns.fetch_sub(1, Ordering::SeqCst);
+        }),
+    }
+}
+
+/// Keep the code's own p2p endpoint open exactly while a code is pending: the code is all a
+/// controller needs to find this agent (`p2p::pairing`).
+fn pairing_endpoint(ctx: &Arc<Ctx>, tls: &Arc<rustls::ServerConfig>, stop: &AtomicBool) {
+    let mut open: Option<(String, Option<p2p::Pairing>)> = None;
+    while !stop.load(Ordering::SeqCst) {
+        let code = pending_pairing(&ctx.data_dir).map(|p| p.code);
+        if code.as_deref() != open.as_ref().map(|(c, _)| c.as_str()) {
+            open = code.map(|c| {
+                let ep = p2p::pairing(&c, p2p_agent(ctx, tls, true))
+                    .map_err(|e| eprintln!("p2p pairing: {e}"))
+                    .ok();
+                (c, ep)
+            });
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
 }
 
 /// Enable remote access on the running engine and issue a single-use code.
@@ -217,7 +267,9 @@ fn reply(w: &mut impl Write, id: &str, r: Result<Value, Value>) -> std::io::Resu
     )
 }
 
-fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream) {
+/// One controller connection. `via`: who it came through when not a LAN socket (a p2p
+/// tunnel arrives on loopback), for the audit log.
+fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream, via: Option<String>) {
     let Ok(peer) = tcp.peer_addr() else { return };
     if ctx.locked_out(peer.ip()) {
         return;
@@ -242,7 +294,7 @@ fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream) {
     };
     let _ = tcp.set_read_timeout(Some(IDLE));
     let mut r = BufReader::new(rustls::StreamOwned::new(conn, tcp));
-    let peer_s = peer.ip().to_string();
+    let peer_s = via.unwrap_or_else(|| peer.ip().to_string());
     while let Ok(Some(line)) = read_line(&mut r) {
         let Ok(req) = serde_json::from_str::<Request>(&line) else {
             let _ = reply(r.get_mut(), "", Err("bad_request".into()));
@@ -320,6 +372,7 @@ fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream) {
 }
 
 const MUTATING: &[&str] = &[
+    "p2p",
     "mining.start",
     "mining.stop",
     "mining.restart",
@@ -419,6 +472,7 @@ fn pair(ctx: &Ctx, controller_fp: &str, args: &Value) -> Result<Value, Value> {
                 name
             },
             paired_at: crate::now_unix(),
+            ..Default::default()
         },
     )
     .map_err(Value::from)?;
@@ -462,6 +516,20 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
             ctx.hardware(args["refresh"].as_bool().unwrap_or(false))
         )),
         "telemetry" => Ok(json!(ctx.telemetry())),
+        // The caller's iroh id, so it may reach us from outside the LAN; ours in return.
+        "p2p" => {
+            let theirs = args["id"]
+                .as_str()
+                .filter(|s| p2p::valid_id(s))
+                .ok_or("invalid_p2p_id")?;
+            let mut c = ctx.trusted(controller_fp).ok_or("unauthorized")?;
+            if c.p2p != theirs {
+                c.p2p = theirs.into();
+                trust(&ctx.data_dir, c)?;
+            }
+            Ok(json!({"id": p2p::id(&ctx.data_dir)?,
+                "enabled": RemoteConfig::load(&ctx.data_dir).p2p}))
+        }
         "mining.status" => ctx.rpc("snapshot", &Value::Null),
         "mining.config" => ctx.rpc("get_config", &Value::Null),
         // The engine keeps miner paths and other local-only fields (`update_config`).
@@ -558,12 +626,10 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
                 .ok_or_else(|| Value::from("asic_not_found"))?;
             asic::act(&e, &action).map_err(Value::from)
         }
-        "asics.scan" => {
-            let cidr: String = arg(args, "cidr")?;
-            asic::scan(&cidr, args["port"].as_u64().unwrap_or(0) as u16)
-                .map(|v| json!(v))
-                .map_err(Value::from)
-        }
+        // No cidr: this computer's own network. Each found ASIC comes back read.
+        "asics.scan" => asic::find(args["cidr"].as_str().unwrap_or(""))
+            .map(|v| json!(v))
+            .map_err(Value::from),
         "controllers" => Ok(json!(controllers(&ctx.data_dir)
             .iter()
             .map(
@@ -645,6 +711,7 @@ mod tests {
             enabled: true,
             listen: "127.0.0.1:0".into(),
             discovery: false,
+            p2p: false,
             asics: vec![],
         };
         serve(Arc::new(Mutex::new(e)), &cfg).unwrap()

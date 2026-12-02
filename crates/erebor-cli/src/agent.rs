@@ -165,17 +165,9 @@ pub(super) fn agent(dir: &Path, cmd: AgentCmd, json: bool) -> Result<(), Fail> {
                     "Pairing code: {}",
                     ui::paint(v["code"].as_str().unwrap_or(""), ui::BRAND)
                 );
-                println!("Valid once for 10 minutes. In Erebor: Devices > Add device.");
-                let addresses = v["addresses"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                if !addresses.is_empty() {
-                    println!("Address: {addresses}");
-                }
+                println!(
+                    "Valid once for 10 minutes, from any network. In Erebor: Devices > Add device."
+                );
                 println!("Firewall: {firewall}");
             }
             Ok(())
@@ -212,17 +204,7 @@ pub(super) fn agent(dir: &Path, cmd: AgentCmd, json: bool) -> Result<(), Fail> {
                     "Pairing code: {}",
                     ui::paint(v["code"].as_str().unwrap_or(""), ui::BRAND)
                 );
-                println!(
-                    "Valid 10 minutes, once. Addresses: {}",
-                    v["addresses"]
-                        .as_array()
-                        .map(|a| a
-                            .iter()
-                            .filter_map(|x| x.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", "))
-                        .unwrap_or_default()
-                );
+                println!("Valid once for 10 minutes, from any network.");
                 println!("Fingerprint: {}", v["fingerprint"].as_str().unwrap_or(""));
             }
             Ok(())

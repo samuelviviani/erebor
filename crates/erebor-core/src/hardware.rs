@@ -69,6 +69,10 @@ pub struct GpuLive {
     pub fan_percent: Option<f32>,
     pub mem_used_mb: Option<u64>,
     pub mem_total_mb: Option<u64>,
+    /// Power limit the driver enforces now, and the card's stock one (NVIDIA): a limit
+    /// below stock that Erebor didn't set caps the speed (`Engine::check_outside`).
+    pub power_limit_w: Option<f64>,
+    pub power_stock_w: Option<f64>,
 }
 
 /// GPU readings spawn a process (nvidia-smi): poll at most every few seconds and back
@@ -255,7 +259,7 @@ fn num(s: &str) -> Option<f64> {
 }
 
 /// `nvidia-smi --query-gpu=name,temperature.gpu,utilization.gpu,power.draw,fan.speed,
-/// memory.used,memory.total --format=csv,noheader,nounits`
+/// memory.used,memory.total,power.limit,power.default_limit --format=csv,noheader,nounits`
 fn parse_nvidia_smi_live(out: &str) -> Vec<GpuLive> {
     out.lines()
         .filter_map(|l| {
@@ -269,21 +273,104 @@ fn parse_nvidia_smi_live(out: &str) -> Vec<GpuLive> {
                 fan_percent: num(f[4]).map(|v| v as f32),
                 mem_used_mb: num(f[5]).map(|v| v as u64),
                 mem_total_mb: num(f[6]).map(|v| v as u64),
+                power_limit_w: f.get(7).and_then(|s| num(s)),
+                power_stock_w: f.get(8).and_then(|s| num(s)),
             })
         })
         .collect()
 }
 
+/// `nvidia-smi -q -d POWER`: one "GPU <bus id>" block per card, in the query's order. A
+/// card `power.draw` left empty takes its instant or average draw, else its samples'
+/// average ("Avg"); only from the card's own readings, not the memory or module ones.
+fn fill_nvidia_power(gpus: &mut [GpuLive], out: &str) {
+    for (g, block) in gpus.iter_mut().zip(out.split("\nGPU ").skip(1)) {
+        if g.power_w.is_some() {
+            continue;
+        }
+        let own = block.split("Memory Power Readings").next().unwrap_or(block);
+        g.power_w = ["Instantaneous Power Draw", "Average Power Draw", "Avg"]
+            .iter()
+            .find_map(|k| {
+                own.lines()
+                    .filter(|l| l.trim_start().starts_with(k))
+                    .find_map(|l| num(l.split(':').nth(1)?.trim().trim_end_matches('W')))
+            });
+    }
+}
+
+/// Mining programs, Erebor's and the usual others, by process name.
+const MINER_NAMES: [&str; 15] = [
+    "xmrig",
+    "srbminer",
+    "lolminer",
+    "cpuminer",
+    "t-rex",
+    "trex",
+    "gminer",
+    "nbminer",
+    "rigel",
+    "bzminer",
+    "teamredminer",
+    "onezerominer",
+    "miniz",
+    "nanominer",
+    "wildrig",
+];
+
+/// Miners running on this computer besides Erebor's own (`ours`, its pid), as "name (pid)":
+/// they share the processor or the graphics card, so each one mines slower.
+pub fn other_miners(ours: Option<u32>) -> Vec<String> {
+    let mut sys = System::new();
+    sys.refresh_processes();
+    let procs = sys
+        .processes()
+        .iter()
+        // Linux lists threads too: a miner's own threads are not other miners.
+        .filter(|(_, p)| p.thread_kind().is_none())
+        .map(|(pid, p)| {
+            (
+                pid.as_u32(),
+                p.parent().map(|p| p.as_u32()),
+                p.name().to_string(),
+            )
+        });
+    foreign_miners(procs, ours)
+}
+
+fn foreign_miners(
+    procs: impl Iterator<Item = (u32, Option<u32>, String)>,
+    ours: Option<u32>,
+) -> Vec<String> {
+    let mut v: Vec<String> = procs
+        .filter(|(pid, parent, _)| ours.is_none_or(|o| *pid != o && *parent != Some(o)))
+        .filter(|(_, _, name)| {
+            let n = name.to_lowercase();
+            MINER_NAMES.iter().any(|m| n.contains(m))
+        })
+        .map(|(pid, _, name)| format!("{name} ({pid})"))
+        .collect();
+    v.sort();
+    v
+}
+
 fn read_gpus_live() -> Vec<GpuLive> {
-    let nvidia = run(
+    let mut nvidia = run(
         "nvidia-smi",
         &[
-            "--query-gpu=name,temperature.gpu,utilization.gpu,power.draw,fan.speed,memory.used,memory.total",
+            "--query-gpu=name,temperature.gpu,utilization.gpu,power.draw,fan.speed,memory.used,memory.total,power.limit,power.default_limit",
             "--format=csv,noheader,nounits",
         ],
     )
     .map(|o| parse_nvidia_smi_live(&o))
     .unwrap_or_default();
+    // Some drivers answer "[N/A]" to every power field of the query (595 on an RTX 4060)
+    // yet print the card's power samples in the full report: asked only when needed.
+    if nvidia.iter().any(|g| g.power_w.is_none()) {
+        if let Some(o) = run("nvidia-smi", &["-q", "-d", "POWER"]) {
+            fill_nvidia_power(&mut nvidia, &o);
+        }
+    }
     let mut all = nvidia;
     all.extend(amd_sysfs_live());
     all
@@ -329,6 +416,8 @@ fn amd_sysfs_live() -> Vec<GpuLive> {
             fan_percent: h("pwm1").map(|v| (v / 255.0 * 100.0) as f32),
             mem_used_mb: read(&dev.join("mem_info_vram_used")).map(|v| (v / 1_048_576.0) as u64),
             mem_total_mb: read(&dev.join("mem_info_vram_total")).map(|v| (v / 1_048_576.0) as u64),
+            power_limit_w: None,
+            power_stock_w: None,
         });
     }
     out
@@ -598,7 +687,7 @@ mod tests {
 
     #[test]
     fn parses_nvidia_live_readings() {
-        let out = "NVIDIA GeForce RTX 4070, 61, 98, 182.35, 55, 7012, 12282\nOld GPU, 45, [N/A], [Not Supported], [N/A], 300, 2048\n";
+        let out = "NVIDIA GeForce RTX 4070, 61, 98, 182.35, 55, 7012, 12282, 160.00, 200.00\nOld GPU, 45, [N/A], [Not Supported], [N/A], 300, 2048\n";
         let g = parse_nvidia_smi_live(out);
         assert_eq!(g.len(), 2);
         assert_eq!(g[0].name, "NVIDIA GeForce RTX 4070");
@@ -607,14 +696,42 @@ mod tests {
         assert_eq!(g[0].power_w, Some(182.35));
         assert_eq!(g[0].mem_total_mb, Some(12282));
         assert_eq!(
+            (g[0].power_limit_w, g[0].power_stock_w),
+            (Some(160.0), Some(200.0))
+        );
+        assert_eq!(g[1].power_limit_w, None);
+        assert_eq!(
             (g[1].util_percent, g[1].power_w, g[1].fan_percent),
             (None, None, None)
         );
+        // A driver that answers N/A to every power field still prints its samples.
+        let mut g2 = g.clone();
+        let report = "Attached GPUs : 2\nGPU 00000000:01:00.0\n    GPU Power Readings\n        Average Power Draw : 180.00 W\n\nGPU 00000000:02:00.0\n    GPU Power Readings\n        Average Power Draw : N/A\n        Instantaneous Power Draw : N/A\n        Current Power Limit : 138.00 W\n    Power Samples\n        Max : 121.26 W\n        Avg : 120.95 W\n    GPU Memory Power Readings\n        Average Power Draw : 9.00 W\n";
+        fill_nvidia_power(&mut g2, report);
+        assert_eq!((g2[0].power_w, g2[1].power_w), (Some(182.35), Some(120.95)));
         let live = LiveHardware {
             cpu_temp_c: Some(70.0),
             gpus: g,
             ..Default::default()
         };
         assert_eq!(live.max_temp_c(), Some(70.0));
+    }
+
+    #[test]
+    fn finds_other_miners_not_erebors_own() {
+        let procs = [
+            (10, Some(1), "SRBMiner-MULTI".to_string()),  // Erebor's
+            (11, Some(10), "SRBMiner-MULTI".to_string()), // its child
+            (20, Some(2), "SRBMiner-MULTI".to_string()),  // a script's
+            (30, Some(1), "xmrig.exe".to_string()),
+            (40, Some(1), "firefox".to_string()),
+        ];
+        assert_eq!(
+            foreign_miners(procs.into_iter(), Some(10)),
+            vec![
+                "SRBMiner-MULTI (20)".to_string(),
+                "xmrig.exe (30)".to_string()
+            ]
+        );
     }
 }

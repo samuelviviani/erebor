@@ -59,14 +59,32 @@ mod mac {
             .map_or(2.0, |m| m.scale_factor());
         let pos = rect.position.to_physical::<f64>(guess);
         let size = rect.size.to_physical::<f64>(guess);
-        let monitor = app.monitor_from_point(pos.x, pos.y).ok().flatten();
-        let (scale, left, right) = monitor.map_or((guess, f64::MIN, f64::MAX), |m| {
-            let (p, s) = (m.position(), m.size());
-            (m.scale_factor(), p.x as f64, p.x as f64 + s.width as f64)
-        });
+        let icon = pos.x + size.width / 2.0;
+        // The icon's rect sent with the click is now and then off (the panel then landed
+        // mid-screen); the pointer is on the icon at that moment, so it decides the screen,
+        // and the icon's centre is used only when it agrees with the pointer. The panel
+        // hangs from the bottom of the menu bar: the top of the screen's work area.
+        let cursor = app.cursor_position().ok();
+        let (cx, cy) = cursor.map_or((icon, pos.y), |c| (c.x, c.y));
+        let monitor = app.monitor_from_point(cx, cy).ok().flatten();
+        let (scale, left, right, bar) =
+            monitor.map_or((guess, f64::MIN, f64::MAX, pos.y + size.height), |m| {
+                let (p, s, wa) = (m.position(), m.size(), m.work_area());
+                let bar = wa.position.y as f64;
+                (
+                    m.scale_factor(),
+                    p.x as f64,
+                    p.x as f64 + s.width as f64,
+                    bar,
+                )
+            });
+        let center = match cursor {
+            Some(c) if (icon - c.x).abs() > 48.0 * scale => c.x,
+            _ => icon,
+        };
         *ANCHOR.lock().unwrap() = Some(Anchor {
-            center: pos.x + size.width / 2.0,
-            top: pos.y + size.height,
+            center,
+            top: bar,
             scale,
             left,
             right,
@@ -83,6 +101,8 @@ mod mac {
         };
         place(&w, None);
         let _ = w.show();
+        // Placed again once shown: a window ordered front can be moved by the system.
+        place(&w, None);
         let _ = w.set_focus();
     }
 
@@ -138,7 +158,7 @@ mod mac {
         let x = (a.center - width / 2.0)
             .min(a.right - width - margin)
             .max(a.left + margin);
-        let _ = w.set_position(tauri::PhysicalPosition::new(x, a.top + 4.0 * a.scale));
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, a.top + 6.0 * a.scale));
     }
 }
 

@@ -58,10 +58,16 @@ the rest of the app (BTC, LTC) and are labelled as estimates.
 
 ## Adding ASICs
 
-- Directly: Devices → Add device → ASIC → IP (private ranges only) and port.
-- Through a gateway: choose the gateway agent in "Reached through".
-- Scan: a private subnet up to /22, from this computer or a gateway. Explicit only; nothing
-  is added by itself.
+ASICs run their maker's firmware: no Erebor on them, so no pairing code. A computer with
+Erebor on their network reads them (a paired agent, the "gateway", or this computer).
+
+- Devices → Add device → ASIC → pick that computer. It searches its own network (the /24
+  around its main address) and lists what answers on port 4028, read once (model,
+  hashrate); **Add** on each. Nothing is added by itself.
+- Away from home they're seen through that computer, reachable p2p like any agent. Read by
+  this computer instead, they're seen only while it is on their network.
+- Not listed (another VLAN, a wider subnet): "Add it by address", or from a terminal with
+  `--asic CIDR`.
 
 The same ASIC is one device whichever path reaches it (id `asic:<ip>:<port>`): adding it
 twice is refused. Limit: the same ASIC behind NAT under two different addresses would not be

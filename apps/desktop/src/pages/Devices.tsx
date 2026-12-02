@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, ChevronDown, Pencil, Play, Plus, RotateCcw, Search, SlidersHorizontal, Square, Tag, Trash2, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { AddDevice } from "../components/AddDevice";
-import { ConnBadge, DeviceIcon, GroupPicker, HistoryChart, More, kindLabel, MiningBadge, ResultsModal, SimBadge, Strip, tempTone, useAgo, useFleetPolling, useIssue, useLang, useLimits, watts, type Issue, type Limits } from "../components/fleet";
+import { ConnBadge, DeviceIcon, GroupPicker, HistoryChart, More, kindLabel, MiningBadge, ResultsModal, SimBadge, Strip, tempTone, useAgo, useFleetPolling, useIssue, useLang, watts, type Issue } from "../components/fleet";
 import { PageTitle } from "../components/Layout";
 import { PowerKnob } from "../components/MinerStatus";
 import { Button, compactInput, ConfirmDialog, cx, Empty, Segmented } from "../components/ui";
@@ -43,12 +43,11 @@ export default function Devices() {
   const [tagText, setTagText] = useState("");
   // "Change settings…" open for these devices.
   const [changing, setChanging] = useState<string[] | null>(null);
-  const limits = useLimits();
   const issueOf = useIssue();
 
   const rows = data?.devices ?? [];
   const issues = new Map(rows.flatMap((r) => {
-    const i = issueOf(r, limits);
+    const i = issueOf(r);
     return i ? [[r.id, i] as const] : [];
   }));
   const tags = useMemo(() => [...new Set(rows.flatMap((r) => r.tags))].sort(), [rows]);
@@ -325,7 +324,7 @@ export default function Devices() {
                   ))}
                   <span aria-hidden />
                 </div>
-                <Rows list={shown} selected={pick ? selected : null} toggle={toggle} open={openDevice} issues={issues} limits={limits} power={power} />
+                <Rows list={shown} selected={pick ? selected : null} toggle={toggle} open={openDevice} issues={issues} power={power} />
               </div>
             )}
           </div>
@@ -369,7 +368,7 @@ export default function Devices() {
  * Table rows. Long lists render only what is on screen (fixed row height), so hundreds of
  * devices stay smooth.
  */
-type RowCtx = { issues: Map<string, Issue>; limits: Limits | null; power: (r: DeviceRow, action: "start" | "stop") => Promise<void> };
+type RowCtx = { issues: Map<string, Issue>; power: (r: DeviceRow, action: "start" | "stop") => Promise<void> };
 
 function Rows({ list, selected, toggle, open, ...ctx }: { list: DeviceRow[]; selected: Set<string> | null; toggle: (id: string) => void; open: (id: string) => void } & RowCtx) {
   const ref = useRef<HTMLDivElement>(null);
@@ -396,7 +395,7 @@ const COLS_PICK = "grid-cols-[28px_minmax(150px,1.3fr)_minmax(190px,1.7fr)_100px
 const COLS = "grid-cols-[minmax(150px,1.3fr)_minmax(190px,1.7fr)_100px_52px_72px_76px_36px] max-lg:grid-cols-[minmax(150px,1.3fr)_minmax(180px,1.7fr)_100px_72px_36px]";
 
 /** `checked` null: no selection box (short lists). */
-function TableRow({ r, checked, onCheck, onOpen, issues, limits, power }: { r: DeviceRow; checked: boolean | null; onCheck: () => void; onOpen: () => void } & RowCtx) {
+function TableRow({ r, checked, onCheck, onOpen, issues, power }: { r: DeviceRow; checked: boolean | null; onCheck: () => void; onOpen: () => void } & RowCtx) {
   const ownMines = useOwnMines();
   const t = useT();
   const lang = useLang();
@@ -447,12 +446,18 @@ function TableRow({ r, checked, onCheck, onOpen, issues, limits, power }: { r: D
         <div>{r.hashrate != null ? hashrate(r.hashrate) : "—"}</div>
         {r.algo && r.hashrate != null && <div className="text-2xs text-faint">{r.algo}</div>}
       </div>
-      <div className={cx("num text-right max-lg:hidden", tempTone(r, limits))}>{r.tempC != null ? `${Math.round(r.tempC)}°` : "—"}</div>
+      <div className={cx("num text-right max-lg:hidden", tempTone(r))}>{r.tempC != null ? `${Math.round(r.tempC)}°` : "—"}</div>
       <div className="num text-right" title={r.powerW != null ? t(r.powerMeasured ? "fleet.power.measured" : "fleet.power.estimated") : undefined}>
         {r.powerW != null ? watts(r.powerW) : "—"}
         {r.powerW != null && !r.powerMeasured && <span className="text-faint">*</span>}
       </div>
-      <div className={cx("num text-right max-lg:hidden", r.netDay != null && r.netDay < 0 && "text-danger")}>{r.netDay != null ? money(r.netDay, r.currency, lang) : "—"}</div>
+      <div
+        className={cx("num text-right max-lg:hidden", r.netDay != null && r.netDay < 0 && "text-danger")}
+        title={r.netDay != null && r.costDay == null ? t("fleet.net.noCost") : undefined}
+      >
+        {r.netDay != null ? money(r.netDay, r.currency, lang) : "—"}
+        {r.netDay != null && r.costDay == null && <span className="text-faint">*</span>}
+      </div>
       {/* Start or stop right here: the same power key as the top bar, shown on hover or
           keyboard focus (the place kept). */}
       <div className="flex justify-end">

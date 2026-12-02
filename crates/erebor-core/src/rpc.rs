@@ -159,6 +159,10 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
                 .map_err(err)?;
             ok(g.config())
         }
+        "allow_gpu_power" => {
+            Engine::allow_gpu_power(e).map_err(err)?;
+            Ok(Value::Null)
+        }
         "allow_in_defender" => {
             Engine::allow_in_defender(e).map_err(err)?;
             ok(lock(e).config())

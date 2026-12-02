@@ -152,6 +152,18 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
         }
         Cmd::Service { state } => service(dir, state, json),
         Cmd::Power { level } => power(dir, level, json),
+        Cmd::Gpu { cmd: GpuCmd::Allow } => {
+            erebor_core::gpu_power::allow("sudo").map_err(Fail::from)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "ok": true, "helper": erebor_core::gpu_power::HELPER })
+                );
+            } else {
+                println!("Erebor can now set the graphics cards' power limit (it restores stock when mining stops).");
+            }
+            Ok(())
+        }
         Cmd::Update => update(dir, json),
         Cmd::Stop => mining(dir, MiningCmd::Stop(Default::default()), json),
         Cmd::Onboard(o) => onboard::run(dir, o, json),

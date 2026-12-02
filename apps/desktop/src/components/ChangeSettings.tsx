@@ -115,7 +115,7 @@ export function ChangeSettings({ ids, label, onClose, onDone }: { ids: string[];
 }
 
 /** The setup's fields; empty ones leave each device's own value. */
-function Fields({ p, onChange }: { p: MiningProfile | null; onChange: (d: Omit<MiningProfile, "id" | "name">) => void }) {
+export function Fields({ p, onChange }: { p: MiningProfile | null; onChange: (d: Omit<MiningProfile, "id" | "name">) => void }) {
   const t = useT();
   const c = (p?.config ?? {}) as Record<string, any>;
   const [coin, setCoin] = useState<string>(c.coin ?? "");
@@ -140,7 +140,10 @@ function Fields({ p, onChange }: { p: MiningProfile | null; onChange: (d: Omit<M
     if (coin.trim()) config.coin = coin.trim().toUpperCase();
     if (wallet.trim()) config.wallet = wallet.trim();
     if (poolInfo || worker.trim()) config.pool = { ...(poolInfo ? { id: poolInfo.id, host: poolInfo.host, port: poolInfo.port, tls: poolInfo.tls } : {}), ...(worker.trim() ? { worker: worker.trim() } : {}) };
-    if (preset) config.performance = { preset };
+    // One mode for whatever the device mines with: the processor's and the graphics card's
+    // (a GPU coin runs with the processor off). Like `erebor power`: the maximum is stock
+    // power, so it also drops a limit left by the efficiency search.
+    if (preset) config.performance = { preset, gpuPreset: preset, ...(preset === "performance" ? { gpuPowerLimitW: null } : {}) };
     if (maxTemp.trim() || autoRestart) config.safety = { ...(maxTemp.trim() ? { maxTempC: Number(maxTemp) } : {}), ...(autoRestart ? { autoRestart: true } : {}) };
     onChange({ config, asic: asicUrl.trim() ? { url: asicUrl.trim(), user: asicUser.trim(), password: asicPass } : null, algo: algo.trim() || null, start });
   }, [coin, wallet, worker, pool, preset, maxTemp, autoRestart, start, asicUrl, asicUser, asicPass, algo, catalog, onChange]);

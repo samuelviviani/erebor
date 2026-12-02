@@ -2,6 +2,7 @@ import { Leaf, Scale, SlidersHorizontal, Zap, type LucideIcon } from "lucide-rea
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Preset } from "../lib/api";
 import { useT } from "../lib/i18n";
+import { shareOf } from "../lib/store";
 import { cx } from "./ui";
 
 /** Each mode has its own colour: Eco green, Balanced blue, Performance orange. */
@@ -18,7 +19,6 @@ function shareColor(p: number) {
     `color-mix(in oklch, ${b} ${Math.round(Math.min(1, Math.max(0, t)) * 100)}%, ${a})`;
   return p <= 50 ? mix("var(--go)", "var(--accent)", (p - 25) / 25) : mix("var(--accent)", "var(--perf)", (p - 50) / 50);
 }
-const SHARE: Record<Exclude<Preset, "custom">, number> = { eco: 25, balanced: 50, performance: 100 };
 /** One bar per 5% of the processor: the meter is also the custom slider's scale. */
 const BARS = 20;
 const snap = (v: number) => Math.min(100, Math.max(5, Math.round(v / 5) * 5));
@@ -27,6 +27,8 @@ const snap = (v: number) => Math.min(100, Math.max(5, Math.round(v / 5) * 5));
  * Performance mode as a power meter: twenty bars rising like a volume ramp light up to the
  * share of the processor the mode uses, in the mode's colour. Below, the modes as a radio group (arrow keys move the choice). With `onCustom`,
  * the meter itself is a slider: drag or click it, or use the arrow keys, to set a custom share.
+ * `compact` (Home): one row of modes with the share beside them, no meter; Custom opens a
+ * plain slider under the row, applied when released.
  */
 export function ModeSelector({
   value,
@@ -36,6 +38,7 @@ export function ModeSelector({
   onCustom,
   labelledBy,
   unit = "CPU",
+  compact,
 }: {
   value: Preset;
   customPercent: number;
@@ -47,19 +50,21 @@ export function ModeSelector({
   labelledBy: string;
   /** What the share is of, next to the percentage. */
   unit?: string;
+  compact?: boolean;
 }) {
   const t = useT();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const meter = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const [pending, setPending] = useState<number | null>(null);
+  const [draft, setDraft] = useState<number | null>(null);
   useEffect(() => setPending(null), [customPercent, value]);
 
   const list: Preset[] = ["eco", "balanced", "performance", ...(withCustom || value === "custom" ? (["custom"] as const) : [])];
   const idx = list.indexOf(value);
   const n = list.length;
   const shown: Preset = drag != null ? "custom" : value;
-  const share = drag ?? pending ?? (value === "custom" ? customPercent : SHARE[value]);
+  const share = drag ?? pending ?? shareOf(value, customPercent);
   const mode = MODES[shown];
   // The colour follows the share: a custom 90% looks like Performance, 30% like Eco.
   const color = shown === "custom" ? shareColor(share) : mode.color;
@@ -81,9 +86,16 @@ export function ModeSelector({
     return snap(((e.clientX - r.left) / r.width) * 100 + 2.5);
   };
 
+  const meterShown = !compact;
+  const slider = compact && value === "custom" && onCustom;
+  const release = () => {
+    if (draft != null && draft !== customPercent) onCustom?.(draft);
+    setDraft(null);
+  };
   return (
     <div className="panel overflow-hidden p-1.5">
       {/* The meter */}
+      {meterShown && (
       <div className="px-3 pt-3 pb-2">
         <div className="mb-2 flex items-baseline justify-between">
           <span className="text-sm font-semibold transition-colors duration-300" style={{ color }}>{t(`hw.mode.${shown}`)}</span>
@@ -137,9 +149,11 @@ export function ModeSelector({
           })}
         </div>
       </div>
+      )}
 
       {/* The modes */}
-      <div role="radiogroup" aria-labelledby={labelledBy} className="relative mt-1 grid gap-1" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+      <div className={cx(compact && "flex items-center gap-3")}>
+      <div role="radiogroup" aria-labelledby={labelledBy} className={cx("relative grid gap-1", compact ? "min-w-0 flex-1" : "mt-1")} style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
         {idx >= 0 && (
           <span
             aria-hidden
@@ -167,17 +181,44 @@ export function ModeSelector({
               }}
               title={t(`hw.mode.${id}.desc`)}
               className={cx(
-                "relative z-10 flex min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2.5 text-xs font-medium transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none",
+                "relative z-10 flex min-w-0 items-center justify-center rounded-2xl px-1 text-xs font-medium transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none",
+                compact ? "gap-1.5 py-2" : "flex-col gap-1 py-2.5",
                 on ? MODES[id].text : "text-muted hover:text-fg",
               )}
               style={on && id === "custom" ? { color } : undefined}
             >
               <Icon className="size-4" aria-hidden />
-              <span className="max-w-full truncate text-2xs">{t(`hw.mode.${id}`)}</span>
+              <span className={cx("max-w-full truncate", !compact && "text-2xs")}>{t(`hw.mode.${id}`)}</span>
             </button>
           );
         })}
       </div>
+      {compact && !slider && (
+        <span className="num shrink-0 pr-3 text-xs text-muted">
+          <span className="text-sm font-semibold transition-colors duration-300" style={{ color }}>{share}%</span> {unit}
+        </span>
+      )}
+      </div>
+      {slider && (
+        <label className="mt-1.5 flex items-center gap-3 border-t border-line px-3 pt-3 pb-2">
+          <span className="shrink-0 text-xs text-muted">{t("hw.mode.custom.share", { u: unit })}</span>
+          <input
+            type="range"
+            min={5}
+            max={100}
+            step={5}
+            value={draft ?? share}
+            onChange={(e) => setDraft(Number(e.target.value))}
+            onPointerUp={release}
+            onKeyUp={release}
+            className="min-w-0 flex-1"
+            style={{ accentColor: shareColor(draft ?? share) }}
+          />
+          <span className="num w-10 shrink-0 text-right text-sm font-semibold" style={{ color: shareColor(draft ?? share) }}>
+            {draft ?? share}%
+          </span>
+        </label>
+      )}
     </div>
   );
 }

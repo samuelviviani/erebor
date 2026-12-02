@@ -14,29 +14,25 @@ import {
   type Props,
 } from "../components/rows";
 import { Button, cx, Switch as Sw } from "../components/ui";
-import { errorText, type AppConfig, type PriceBand } from "../lib/api";
+import { type AppConfig, type PriceBand } from "../lib/api";
 import { minutesToTime, timeToMinutes } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useT } from "../lib/i18n";
+import { useApp, useEdited } from "../lib/store";
 
 /** Electricity and every rule about when mining is worth it, with today's plan when the day varies. */
 export default function Energy() {
   const t = useT();
-  const { config, saveConfig, toast } = useApp();
-  const c = config!;
+  const { config } = useApp();
+  const edit = useApp((s) => s.edit);
+  const c = useEdited() ?? config!;
   const cur = c.energy.currency === "USD" ? "$" : "€";
   // A window like 22:00–07:00 ends the next morning: say so, it is easy to misread.
   const overnight = (start: number, end: number) =>
     end <= start && start !== end
       ? t("energy.overnight", { t: minutesToTime(end) })
       : undefined;
-  const save = async (next: AppConfig) => {
-    try {
-      await saveConfig(next);
-    } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
-    }
-  };
+  // Edits wait in the draft until the unsaved bar applies them.
+  const save = async (next: AppConfig) => edit(next);
 
   return (
     <div className="max-w-2xl">

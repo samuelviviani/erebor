@@ -1,7 +1,7 @@
 import {
   ArrowLeft,
   ArrowRight,
-  Boxes,
+  Network,
   Check,
   Coins,
   Compass,
@@ -268,7 +268,7 @@ export default function Onboarding() {
                     {(
                       [
                         ["mining", Cpu, "onb.use.mining"],
-                        ["devices", Boxes, "onb.use.devices"],
+                        ["devices", Network, "onb.use.devices"],
                       ] as const
                     ).map(([value, Icon, key]) => (
                       <button
@@ -468,7 +468,7 @@ export default function Onboarding() {
                         size="sm"
                         label={t("home.mode")}
                         value={draft.performance.preset === "custom" ? "balanced" : draft.performance.preset}
-                        onChange={(preset) => setDraft({ ...draft, performance: { ...draft.performance, preset } })}
+                        onChange={(preset) => setDraft({ ...draft, performance: { ...draft.performance, preset, gpuPreset: preset } })}
                         options={(["eco", "balanced", "performance"] as const).map((m) => ({ value: m, label: t(`hw.mode.${m}`) }))}
                       />
                     </Summary>

@@ -55,6 +55,22 @@ const SWITCH_GAIN: f64 = 1.10;
 /// A profitability change must hold this long before mining waits or resumes.
 const ECON_STEADY: Duration = Duration::from_secs(180);
 const IDLE_POLL: Duration = Duration::from_secs(5);
+const OUTSIDE_POLL: Duration = Duration::from_secs(60);
+
+/// What outside Erebor slows its mining down: other miners on this computer ("name
+/// (pid)"), a graphics card held below its stock power by someone else (limit, stock W),
+/// and Erebor's own power limit the driver didn't apply (set, enforced W): only an
+/// administrator may change it, and the miner runs as the user.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Outside {
+    pub other_miners: Vec<String>,
+    pub gpu_power_capped: Option<(f64, f64)>,
+    pub gpu_limit_ignored: Option<(f64, f64)>,
+    /// How to fix an ignored limit here: "allow" (Linux: let Erebor set it, once) or
+    /// "admin" (Windows: apply it through the UAC prompt).
+    pub gpu_limit_fix: Option<&'static str>,
+}
 /// GPU hashrate under this share of normal, for this long, means a stuck card.
 const DROP_SHARE: f64 = 0.7;
 const DROP_STEADY: Duration = Duration::from_secs(300);
@@ -170,6 +186,8 @@ pub struct Status {
     pub spot_error: Option<String>,
     /// The program that makes mining wait (`held == "app"`).
     pub running_app: Option<String>,
+    /// What outside Erebor slows this computer's mining down right now.
+    pub outside: Outside,
     /// Seconds without keyboard/mouse input; `None` when the system does not say.
     pub idle_secs: Option<u64>,
     /// Stopped for a while: seconds until mining starts again by itself.
@@ -378,6 +396,15 @@ pub struct Engine {
     running_app: Option<String>,
     apps_at: Option<Instant>,
     apps_source: fn(&[String]) -> Option<String>,
+    /// Other miners and a capped graphics card (`check_outside`), polled once a minute;
+    /// which of them was already said this run.
+    outside: Outside,
+    outside_at: Option<Instant>,
+    outside_said: (bool, bool, bool),
+    others_source: fn(Option<u32>) -> Vec<String>,
+    /// The cards' power limit through the driver (`gpu_power::set`); whether this run set it.
+    power_setter: fn(Option<u32>) -> Result<(), String>,
+    driver_limit: bool,
     idle: Option<u64>,
     idle_at: Option<Instant>,
     /// Failover: mining on the coin's backup pool, since when, and since when the pool
@@ -565,6 +592,12 @@ impl Engine {
             running_app: None,
             apps_at: None,
             apps_source: hardware::running_app,
+            outside: Outside::default(),
+            outside_at: None,
+            outside_said: (false, false, false),
+            others_source: hardware::other_miners,
+            power_setter: crate::gpu_power::set,
+            driver_limit: false,
             idle: None,
             idle_at: None,
             idle_source: hardware::idle_secs,

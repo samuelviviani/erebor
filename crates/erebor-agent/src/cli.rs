@@ -179,18 +179,12 @@ fn print_human(cmd: &str, v: &Value) {
         }
         "setup" | "pair" => {
             println!("Pairing code: {}", s("code"));
-            println!("Valid for 10 minutes, once. In Erebor Desktop: Devices → Add device.");
-            for a in v["addresses"].as_array().into_iter().flatten() {
-                println!("Address:      {}", a.as_str().unwrap_or(""));
-            }
+            println!("Valid for 10 minutes, once, from any network. In Erebor Desktop: Devices → Add device.");
             println!(
                 "Fingerprint:  {} (the app shows the same after pairing)",
                 s("fingerprint")
             );
-            println!(
-                "From a terminal: erebor devices add <address> --code {}",
-                s("code")
-            );
+            println!("From a terminal: erebor devices add --code {}", s("code"));
         }
         "status" => {
             println!(

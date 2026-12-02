@@ -1,11 +1,11 @@
-import { CircleAlert, Info, TriangleAlert } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { CircleAlert, CircleX, Info, Thermometer, Timer, TrendingDown, TriangleAlert, Zap } from "lucide-react";
+import { useMemo } from "react";
 import { alertText } from "../lib/alerts";
-import { errorText, fleet, type FleetEvent, type FleetSettings } from "../lib/api";
+import { type Alerts, type FleetEvent } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { useLang } from "./fleet";
-import { Group, Item, NumberField } from "./rows";
+import { Item, NumberField } from "./rows";
 
 export const LEVEL_ICON = {
   info: <Info className="size-4 text-accent" />,
@@ -71,43 +71,33 @@ export function useUnread() {
   return notes.filter((n) => n.ts > seen && n.level !== "info").length;
 }
 
-/** When a device raises an alert (thresholds of the controller). */
-export function DeviceThresholds() {
+/**
+ * When a device raises an alert: its own thresholds, against its own recent average. A
+ * computer's sit in its settings (with its temperature limit on its Computer page); an
+ * ASIC, with no settings of its own, keeps them and its temperature on its page.
+ */
+export function AlertRows({ value: a, onChange }: { value: Alerts; onChange: (a: Alerts) => void }) {
   const t = useT();
-  const lang = useLang();
-  const toast = useApp((s) => s.toast);
-  const [s, setS] = useState<FleetSettings | null>(null);
-  useEffect(() => {
-    fleet.settings().then(setS).catch(() => {});
-  }, []);
-  const save = async (next: FleetSettings) => {
-    try {
-      setS(await fleet.setSettings(next));
-    } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
-    }
-  };
-  if (!s) return null;
+  const set = (k: keyof Alerts, min: number, max: number) => (v: number | null) => v != null && onChange({ ...a, [k]: Math.min(max, Math.max(min, v)) });
   return (
-    <Group title={t("fleet.alerts.thresholds")}>
-      <Item label={t("fleet.alerts.maxTemp")} hint={t("fleet.alerts.maxTemp.hint")}>
-        <NumberField label={t("fleet.alerts.maxTemp")} value={s.maxTempC} suffix="°C" onCommit={(v) => v != null && save({ ...s, maxTempC: Math.min(110, Math.max(50, v)) })} />
+    <>
+      {a.maxTempC != null && (
+        <Item icon={<Thermometer />} tone="red" label={t("hw.maxTemp")}>
+          <NumberField label={t("hw.maxTemp")} value={a.maxTempC} suffix="°C" onCommit={set("maxTempC", 50, 120)} />
+        </Item>
+      )}
+      <Item icon={<TrendingDown />} tone="orange" label={t("fleet.alerts.hashDrop")} hint={t("fleet.alerts.hashDrop.hint")}>
+        <NumberField label={t("fleet.alerts.hashDrop")} value={a.hashrateDropPercent} suffix="%" onCommit={set("hashrateDropPercent", 5, 95)} />
       </Item>
-      <Item label={t("fleet.alerts.asicMaxTemp")}>
-        <NumberField label={t("fleet.alerts.asicMaxTemp")} value={s.asicMaxTempC} suffix="°C" onCommit={(v) => v != null && save({ ...s, asicMaxTempC: Math.min(120, Math.max(50, v)) })} />
+      <Item icon={<Zap />} tone="yellow" label={t("fleet.alerts.powerRise")}>
+        <NumberField label={t("fleet.alerts.powerRise")} value={a.powerRisePercent} suffix="%" onCommit={set("powerRisePercent", 5, 500)} />
       </Item>
-      <Item label={t("fleet.alerts.hashDrop")} hint={t("fleet.alerts.hashDrop.hint")}>
-        <NumberField label={t("fleet.alerts.hashDrop")} value={s.hashrateDropPercent} suffix="%" onCommit={(v) => v != null && save({ ...s, hashrateDropPercent: Math.min(95, Math.max(5, v)) })} />
+      <Item icon={<CircleX />} tone="pink" label={t("fleet.alerts.rejected")}>
+        <NumberField label={t("fleet.alerts.rejected")} value={a.rejectedPercent} suffix="%" onCommit={set("rejectedPercent", 1, 50)} />
       </Item>
-      <Item label={t("fleet.alerts.powerRise")}>
-        <NumberField label={t("fleet.alerts.powerRise")} value={s.powerRisePercent} suffix="%" onCommit={(v) => v != null && save({ ...s, powerRisePercent: Math.min(500, Math.max(5, v)) })} />
+      <Item icon={<Timer />} tone="gray" label={t("fleet.alerts.cooldown")} hint={t("fleet.alerts.cooldown.hint")}>
+        <NumberField label={t("fleet.alerts.cooldown")} value={a.cooldownMinutes} suffix="min" onCommit={set("cooldownMinutes", 0, 1440)} />
       </Item>
-      <Item label={t("fleet.alerts.rejected")}>
-        <NumberField label={t("fleet.alerts.rejected")} value={s.rejectedPercent} suffix="%" onCommit={(v) => v != null && save({ ...s, rejectedPercent: Math.min(50, Math.max(1, v)) })} />
-      </Item>
-      <Item label={t("fleet.alerts.cooldown")} hint={t("fleet.alerts.cooldown.hint")}>
-        <NumberField label={t("fleet.alerts.cooldown")} value={s.cooldownMinutes} suffix="min" onCommit={(v) => v != null && save({ ...s, cooldownMinutes: Math.min(1440, Math.max(0, v)) })} />
-      </Item>
-    </Group>
+    </>
   );
 }

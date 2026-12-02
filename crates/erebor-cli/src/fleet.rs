@@ -68,10 +68,11 @@ pub enum DevicesCmd {
         #[arg(long, value_name = "GATEWAY")]
         via: Option<String>,
     },
-    /// Pair an agent (address + the code `erebor-agent pair` shows) or add an ASIC (--asic).
+    /// Pair an agent (the code `erebor-agent pair` shows, from any network) or add an ASIC (--asic).
     Add {
-        /// host, host:port or IP of the agent, or of the ASIC with --asic.
-        address: String,
+        /// The ASIC's address (with --asic). For a computer the code is enough, from any
+        /// network; an address (host, host:port) pairs over the LAN instead.
+        address: Option<String>,
         /// Pairing code shown by the agent.
         #[arg(long, required_unless_present = "asic")]
         code: Option<String>,
@@ -457,14 +458,14 @@ pub fn devices(dir: &Path, cmd: Option<DevicesCmd>, json: bool) -> Result<(), Fa
             ..
         } => {
             let d = f.add_agent(
-                &address,
+                address.as_deref().unwrap_or(""),
                 code.as_deref().unwrap_or(""),
                 kind.map(Into::into),
             )?;
             if json {
                 print_json(&d);
             } else {
-                println!("{}", ui::ok(format!("Paired: {} ({})", d.name, d.address)));
+                println!("{}", ui::ok(format!("Paired: {}", d.name)));
                 println!(
                     "Fingerprint {} pinned. Mining on it keeps going when this computer is off.",
                     erebor_core::remote::short_fp(d.fingerprint.as_deref().unwrap_or(""))
@@ -480,7 +481,7 @@ pub fn devices(dir: &Path, cmd: Option<DevicesCmd>, json: bool) -> Result<(), Fa
             ..
         } => {
             let d = f.add_asic(
-                &address,
+                address.as_deref().unwrap_or(""),
                 port.unwrap_or(0),
                 name.as_deref().unwrap_or(""),
                 via.as_deref(),

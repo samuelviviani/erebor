@@ -1,6 +1,6 @@
 import {
   Banknote,
-  Boxes,
+  Network,
   ChevronRight,
   Download,
   FileSpreadsheet,
@@ -18,7 +18,9 @@ import { compact, Group, Item, type Props } from "../components/rows";
 import { Button, ConfirmDialog, cx, Segmented, Switch as Sw } from "../components/ui";
 import { api, errorText, type AppConfig } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
-import { useApp, useRemote } from "../lib/store";
+import { useApp, useEdited, useRemote } from "../lib/store";
+import { AlertRows } from "../components/Alerts";
+import { Organize } from "./DeviceDetail";
 import { NotifyGroup } from "./Settings";
 
 /**
@@ -28,17 +30,16 @@ import { NotifyGroup } from "./Settings";
  */
 export default function ComputerSettings() {
   const t = useT();
-  const { config, saveConfig, toast, info } = useApp();
-  const c = config!;
+  const { config, info } = useApp();
+  const edit = useApp((s) => s.edit);
+  const saveNow = useApp((s) => s.saveNow);
+  const toast = useApp((s) => s.toast);
+  const c = useEdited() ?? config!;
   const remote = useRemote();
   const shown = useShown();
-  const save = async (next: AppConfig) => {
-    try {
-      await saveConfig(next);
-    } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
-    }
-  };
+  const many = useApp((s) => s.target != null || (s.fleet?.devices.length ?? 0) > 1);
+  // Edits wait in the draft until the unsaved bar applies them.
+  const save = async (next: AppConfig) => edit(next);
   return (
     <div className="max-w-2xl">
       <PageTitle
@@ -53,8 +54,11 @@ export default function ComputerSettings() {
             <Segmented
               label={t("settings.currency")}
               value={c.energy.currency}
+              // The currency every figure is shown in: applied at once, not held in the draft.
               onChange={(currency) =>
-                save({ ...c, energy: { ...c.energy, currency } })
+                saveNow((x) => ({ ...x, energy: { ...x.energy, currency } })).catch((e) =>
+                  toast("error", translateError(c.language, errorText(e))),
+                )
               }
               options={[
                 { value: "EUR", label: "€ EUR" },
@@ -68,6 +72,14 @@ export default function ComputerSettings() {
 
             {/* Another computer's own notifications (Telegram, quiet hours). */}
             {remote && <NotifyGroup c={c} save={save} own={false} />}
+
+        {/* When the computer managing it warns about it, and its place among the devices. */}
+        {many && (
+          <Group title={t("fleet.alerts.thresholds")} aside={t("fleet.alerts.thresholds.aside")}>
+            <AlertRows value={c.alerts} onChange={(alerts) => save({ ...c, alerts })} />
+          </Group>
+        )}
+        {shown && many && <Organize row={shown} title={t("fleet.organize.computer")} />}
 
         {/* Opt-in only: off until the user picks a share. Builds without a project
             wallet take no fee, so there is nothing to give to either. */}
@@ -276,7 +288,7 @@ function DataGroup({ c }: { c: AppConfig }) {
   );
 }
 
-/** The shown computer's place in the fleet (name, group, price, history, remove), one click away. */
+/** The shown computer's overview among the devices (figures, history, events), one click away. */
 function ManageDevice() {
   const t = useT();
   const { openDevice } = useApp();
@@ -285,7 +297,7 @@ function ManageDevice() {
   if (!shown || !many) return null;
   return (
     <Button size="sm" variant="ghost" title={t("remote.manage.hint")} onClick={() => openDevice(shown.id)}>
-      <Boxes /> {t("remote.manage.open")}
+      <Network /> {t("remote.manage.open")}
     </Button>
   );
 }

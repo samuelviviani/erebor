@@ -4,6 +4,7 @@
 //! - Transport: TCP + TLS 1.3, port 7420 by default. Both sides present a self-signed
 //!   certificate generated on first use (`Identity`); trust is the SHA-256 fingerprint of
 //!   that certificate, pinned at pairing time. No CA, no account, no central server.
+//!   Outside the LAN the same TLS stream rides an iroh tunnel (`p2p`).
 //! - Pairing: the agent shows a one-time code (60 bits, 10 minutes, 5 attempts). Both sides
 //!   prove they know it with an HMAC bound to both certificate fingerprints, so a machine
 //!   in the middle can't splice itself in. Afterwards only the certificates are used.
@@ -13,6 +14,7 @@
 //! - Commands: an explicit list (`server::dispatch`). No shell, no file paths.
 
 pub mod client;
+pub mod p2p;
 pub mod server;
 
 use hmac::{Hmac, Mac};
@@ -403,6 +405,8 @@ pub struct RemoteConfig {
     pub listen: String,
     /// Answer discovery broadcasts on the local network (UDP, same port).
     pub discovery: bool,
+    /// Reachable from outside the LAN through iroh (`p2p.rs`), by paired controllers only.
+    pub p2p: bool,
     /// ASICs this agent watches and controls as a gateway, configured by the user.
     pub asics: Vec<crate::asic::AsicEntry>,
 }
@@ -413,6 +417,7 @@ impl Default for RemoteConfig {
             enabled: false,
             listen: format!("0.0.0.0:{PORT}"),
             discovery: true,
+            p2p: true,
             asics: Vec::new(),
         }
     }
@@ -437,6 +442,8 @@ pub struct TrustedController {
     pub fingerprint: String,
     pub name: String,
     pub paired_at: i64,
+    /// Its iroh id, registered over the LAN (`p2p` command): only these may connect p2p.
+    pub p2p: String,
 }
 
 pub fn controllers(data_dir: &Path) -> Vec<TrustedController> {
@@ -552,6 +559,7 @@ mod tests {
                     fingerprint: fp.into(),
                     name: name.into(),
                     paired_at: 1,
+                    ..Default::default()
                 },
             )
             .unwrap();

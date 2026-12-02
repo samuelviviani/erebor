@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
-import { api, errorText, fleet, own, setTarget, type AppConfig, type AppInfo, type FleetEvent, type FleetList, type Status } from "./api";
+import { api, errorText, fleet, own, setTarget, statusOf, type AppConfig, type AppInfo, type FleetEvent, type FleetList, type Preset, type Status } from "./api";
 
 export type Page =
   | "dashboard"
@@ -49,15 +49,50 @@ export interface Sample {
   /** Marks the time a computer was not shown: a break in the lines, not a joined slope. */
   gap?: true;
 }
+/** The share of the processor or card a mode uses (engine `Performance::limits`). */
+export const shareOf = (preset: Preset, custom: number) =>
+  preset === "custom" ? custom : { eco: 25, balanced: 50, performance: 100 }[preset];
+/** What the miner is launched with (engine `Performance::launch`): only a change here restarts it. */
+const launch = (p: AppConfig["performance"]) =>
+  JSON.stringify([shareOf(p.preset, p.customThreadsPercent), shareOf(p.gpuPreset, p.customGpuPercent), p.gpuPowerLimitW]);
+
 /** 2 s polling → 5 minutes of history. */
 export const HISTORY = 150;
 
 /**
- * Each computer's readings, kept while another one is shown: back on it, its charts go
- * on from where they were (what is older than the charts' span is dropped), with a break
- * for the time it wasn't read.
+ * Each computer's readings, kept while another one is shown and still read in the
+ * background (`readKept`): back on it, its charts have no hole. What is older than the
+ * charts' span is dropped; a break only for a time it could not be read (offline).
  */
 const kept = new Map<string, Sample[]>();
+const reading = new Set<string>();
+/** Computers shown before go on being sampled, every 2 s like the shown one. */
+function readKept() {
+  const shown = useApp.getState().target ?? "local";
+  for (const key of kept.keys()) {
+    if (key === shown || reading.has(key)) continue;
+    reading.add(key);
+    statusOf(key === "local" ? null : key)
+      .then((st) => {
+        if ((useApp.getState().target ?? "local") === key) return; // shown meanwhile
+        kept.set(key, [...(kept.get(key) ?? []), toSample(st)].slice(-HISTORY));
+      })
+      .catch(() => {})
+      .finally(() => reading.delete(key));
+  }
+}
+function toSample(status: Status): Sample {
+  const h = status.hardware;
+  return {
+    ts: Date.now(),
+    cpu: h.cpuUsage,
+    cpuTemp: h.cpuTempC,
+    cpuPower: h.powerW,
+    power: status.powerW ?? h.powerW,
+    hash: status.state === "running" ? (status.stats?.hashrate10s ?? null) : null,
+    gpus: h.gpus.map((g, i) => ({ util: g.utilPercent, temp: g.tempC, power: g.powerW, hash: status.gpus[i]?.hashrate ?? null })),
+  };
+}
 function resume(list: Sample[] | undefined): Sample[] {
   const now = Date.now();
   const recent = (list ?? []).filter((x) => x.ts >= now - HISTORY * 2000);
@@ -92,6 +127,24 @@ interface AppStore {
   setGuide: (open: boolean) => void;
   /** Open a page; `anchor`: the id of the part to show first (it scrolls there). */
   setPage: (p: Page, anchor?: string) => void;
+  /**
+   * Settings edited on a settings page and not applied yet (`own`: this computer's app
+   * settings, whichever computer is shown). The unsaved bar applies or resets them; while
+   * they differ from what is saved, leaving the page is held and the bar nudged.
+   */
+  draft: { config: AppConfig; own: boolean } | null;
+  nudge: number;
+  edit: (config: AppConfig, own?: boolean) => void;
+  applyDraft: () => Promise<void>;
+  resetDraft: () => void;
+  /**
+   * A change that is a state of the app (language, theme, currency), applied at once
+   * like before; an open draft gets it too, so applying the draft doesn't undo it.
+   */
+  saveNow: (change: (c: AppConfig) => AppConfig, own?: boolean) => Promise<void>;
+  /** Edits outside the config held for the same bar (`useHeld`): the login item, device settings. */
+  side: Record<string, { apply: () => Promise<void>; reset: () => void }>;
+  setSide: (key: string, entry: { apply: () => Promise<void>; reset: () => void } | null) => void;
   /** Part of the page to scroll to once it opens (cleared by the page). */
   anchor: string | null;
   /** Computer the pages show: null = this one, else a device id. Remembered per viewer. */
@@ -164,6 +217,52 @@ function view(c: AppConfig): AppConfig {
   return { ...c, language: o.language, theme: o.theme };
 }
 
+/** The settings being edited, while they differ from what is saved. */
+export function unsaved(s: Pick<AppStore, "draft" | "config" | "ownConfig" | "target">) {
+  const d = s.draft;
+  const base = d?.own && s.target != null ? s.ownConfig : s.config;
+  return d && base && JSON.stringify(d.config) !== JSON.stringify(base) ? d : null;
+}
+
+/** Anything edited and not applied: the config draft or an edit outside it. */
+export const anyUnsaved = (s: AppStore) => !!unsaved(s) || Object.keys(s.side).length > 0;
+
+/**
+ * A setting outside the config (login item, device settings) edited like the config:
+ * held for the unsaved bar until Save applies it. Returns the value to show and the
+ * setter. `apply` gets the edited value and the saved one (to send only what changed).
+ */
+export function useHeld<T>(key: string, saved: T | null, apply: (value: T, saved: T) => Promise<unknown>) {
+  const [value, setValue] = useState<T | null>(null);
+  const setSide = useApp((s) => s.setSide);
+  useEffect(() => {
+    const dirty = value != null && saved != null && JSON.stringify(value) !== JSON.stringify(saved);
+    setSide(key, dirty ? { apply: async () => void (await apply(value, saved)), reset: () => setValue(null) } : null);
+  }, [key, value, saved, setSide]);
+  useEffect(() => () => setSide(key, null), [key, setSide]);
+  // Applied (the saved value caught up) or reset: show the saved one again.
+  useEffect(() => {
+    if (value != null && JSON.stringify(value) === JSON.stringify(saved)) setValue(null);
+  }, [value, saved]);
+  return [value ?? saved, setValue] as const;
+}
+
+/** Fields of `next` that differ from `saved`: an edit sends only what it changed. */
+export function changed<T extends object>(next: T, saved: T): Partial<T> {
+  return Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(saved[k as keyof T]))) as Partial<T>;
+}
+
+/** Settings edited on this page: they are shown while being edited (see `draft`). */
+export const useEdited = (own = false) => useApp((s) => (s.draft?.own === own ? s.draft.config : null));
+
+/** Unsaved settings hold navigation: the bar shakes instead (like Discord). */
+function held() {
+  const s = useApp.getState();
+  if (!anyUnsaved(s)) return false;
+  useApp.setState({ nudge: Date.now() });
+  return true;
+}
+
 export const useApp = create<AppStore>((set, get) => ({
   page: "dashboard",
   info: null,
@@ -177,13 +276,46 @@ export const useApp = create<AppStore>((set, get) => ({
   restartUntil: 0,
   guide: false,
   setGuide: (guide) => set({ guide }),
-  setPage: (page, anchor) => set({ page, anchor: anchor ?? null }),
+  setPage: (page, anchor) => held() || set({ page, anchor: anchor ?? null }),
+  draft: null,
+  nudge: 0,
+  edit: (config, own = false) => set({ draft: { config, own } }),
+  applyDraft: async () => {
+    const d = get().draft;
+    if (d && unsaved(get())) await (d.own ? get().saveOwnConfig(d.config) : get().saveConfig(d.config));
+    set({ draft: null });
+    // One after the other: edits of the same settings (device statistics, alert limits)
+    // each merge their own fields onto what the one before saved.
+    for (const e of Object.values(get().side)) await e.apply();
+    set({ side: {} });
+  },
+  resetDraft: () => {
+    Object.values(get().side).forEach((e) => e.reset());
+    set({ draft: null, side: {} });
+  },
+  side: {},
+  setSide: (key, entry) =>
+    set((s) => {
+      const side = { ...s.side };
+      if (entry) side[key] = entry;
+      else delete side[key];
+      return { side };
+    }),
+  saveNow: async (change, own = false) => {
+    const s = get();
+    const base = own && s.target != null ? s.ownConfig : s.config;
+    if (!base) return;
+    await (own ? s.saveOwnConfig(change(base)) : s.saveConfig(change(base)));
+    const d = get().draft;
+    if (d?.own === own) set({ draft: { own, config: change(d.config) } });
+  },
   anchor: null,
   deviceId: null,
   target: null,
   ownConfig: null,
   ownInfo: null,
   selectDevice: async (id) => {
+    if (held()) return;
     const s = get();
     if (s.target === id) return;
     // Leaving this computer: keep its config for language, theme and version.
@@ -223,7 +355,7 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   setupLocal: false,
   setSetupLocal: (setupLocal) => set({ setupLocal }),
-  openDevice: (deviceId) => set({ deviceId, page: "device" }),
+  openDevice: (deviceId) => held() || set({ deviceId, page: "device" }),
   fleet: null,
   events: [],
   seenTs: readSeen(),
@@ -268,23 +400,14 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
   refreshStatus: async () => {
+    readKept();
     try {
       const prev = get().status;
       const target = get().target;
       const status = await api.getStatus();
       // A reply for the computer shown before a switch.
       if (get().target !== target) return;
-      const h = status.hardware;
-      const sample: Sample = {
-        ts: Date.now(),
-        cpu: h.cpuUsage,
-        cpuTemp: h.cpuTempC,
-        cpuPower: h.powerW,
-        power: status.powerW ?? h.powerW,
-        hash: status.state === "running" ? (status.stats?.hashrate10s ?? null) : null,
-        gpus: h.gpus.map((g, i) => ({ util: g.utilPercent, temp: g.tempC, power: g.powerW, hash: status.gpus[i]?.hashrate ?? null })),
-      };
-      set({ status, history: [...get().history, sample].slice(-HISTORY) });
+      set({ status, history: [...get().history, toSample(status)].slice(-HISTORY) });
       // Jobs (install, benchmark) change protected config fields in the backend.
       if (status.job?.done && prev?.job && !prev.job.done) set({ config: view(await api.getConfig()) });
     } catch {
@@ -297,7 +420,8 @@ export const useApp = create<AppStore>((set, get) => ({
       const prev = get().config;
       const active = get().status?.state === "running" || get().status?.state === "paused";
       const same = (k: keyof AppConfig) => JSON.stringify(prev?.[k]) === JSON.stringify(next[k]);
-      if (active && prev?.demoMode === next.demoMode && !(["wallet", "coin", "pool", "performance"] as const).every(same)) set({ restartUntil: Date.now() + 30_000 });
+      const relaunch = !(["wallet", "coin", "pool"] as const).every(same) || (!!prev && launch(prev.performance) !== launch(next.performance));
+      if (active && prev?.demoMode === next.demoMode && relaunch) set({ restartUntil: Date.now() + 30_000 });
       // Another computer keeps its own language and theme.
       const send = get().target != null && remoteUi ? { ...next, ...remoteUi } : next;
       const saved = view(await api.updateConfig(send));

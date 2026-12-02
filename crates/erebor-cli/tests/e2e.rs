@@ -275,6 +275,7 @@ fn agent_setup_starts_a_stopped_agent_and_returns_a_code() {
         enabled: false,
         listen: "127.0.0.1:0".into(),
         discovery: false,
+        p2p: false,
         asics: vec![],
     };
     cfg.save(dir).unwrap();

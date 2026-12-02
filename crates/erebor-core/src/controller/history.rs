@@ -216,8 +216,6 @@ impl Fleet {
     }
 
     pub(super) fn check_alerts(&self, rows: &[DeviceRow]) {
-        let s = self.settings();
-        let cd = s.cooldown_minutes * 60;
         let mine = env!("CARGO_PKG_VERSION");
         let mut prev = self.prev.lock().unwrap_or_else(|p| p.into_inner());
         for r in rows {
@@ -225,6 +223,9 @@ impl Fleet {
                 .get(&r.id)
                 .copied()
                 .unwrap_or((r.conn, r.mining, 0.0, 0.0));
+            // Its own thresholds (none known yet while it has never answered: the defaults).
+            let s = r.alerts.clone().unwrap_or_default();
+            let cd = s.cooldown_minutes * 60;
             if pc == Conn::Online && r.conn != Conn::Online && r.conn != Conn::Connecting {
                 self.alert(&r.id, "warning", "device_offline", r.error.clone(), cd);
             }
@@ -243,12 +244,7 @@ impl Fleet {
             } else if pm == Mining::Mining && r.mining == Mining::Idle && r.conn == Conn::Online {
                 self.alert(&r.id, "warning", "miner_stopped", None, cd);
             }
-            let limit = if r.kind == DeviceKind::Asic {
-                s.asic_max_temp_c
-            } else {
-                s.max_temp_c
-            };
-            if let Some(t) = r.temp_c.filter(|t| *t >= limit) {
+            if let Some(t) = r.temp_c.filter(|t| r.max_temp_c.is_some_and(|m| *t >= m)) {
                 self.alert(
                     &r.id,
                     "warning",

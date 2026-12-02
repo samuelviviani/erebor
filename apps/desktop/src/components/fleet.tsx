@@ -255,7 +255,6 @@ export function ChartPanel({
   );
 }
 
-const CH = 200;
 const PAD = { l: 56, r: 8, t: 8, b: 22 };
 
 /** 1, 2 or 5 times a power of ten: round axis steps. */
@@ -269,7 +268,7 @@ export function niceStep(raw: number) {
  * Line over time with a light wash, round y ticks, time labels, and a crosshair that
  * snaps to the nearest reading (pointer or arrow keys). Plain SVG, measured width.
  */
-function TrendChart({ ts, values, fmt, label, long }: { ts: number[]; values: (number | null)[]; fmt: (v: number) => string; label: string; long: boolean }) {
+export function TrendChart({ ts, values, fmt, label, long, tone = "text-accent", height: CH = 200 }: { ts: number[]; values: (number | null)[]; fmt: (v: number) => string; label: string; long: boolean; tone?: string; height?: number }) {
   const lang = useLang();
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(640);
@@ -287,8 +286,10 @@ function TrendChart({ ts, values, fmt, label, long }: { ts: number[]; values: (n
   const bot = Math.floor(Math.min(...nums, 0) / step) * step;
   const ticks: number[] = [];
   for (let v = bot; v <= top + step / 2; v += step) ticks.push(v);
+  // Room for the longest y label ("30.00 TH/s" needs more than "120 W").
+  const pl = Math.max(PAD.l, 14 + 6.5 * Math.max(...ticks.map((v) => fmt(v).length)));
   const [t0, t1] = [ts[0], ts[ts.length - 1]];
-  const x = (t: number) => PAD.l + ((t - t0) / (t1 - t0 || 1)) * (w - PAD.l - PAD.r);
+  const x = (t: number) => pl + ((t - t0) / (t1 - t0 || 1)) * (w - pl - PAD.r);
   const y = (v: number) => PAD.t + (1 - (v - bot) / (top - bot)) * (CH - PAD.t - PAD.b);
   // Contiguous runs: a gap in the data is a gap in the line.
   const runs: [number, number][][] = [[]];
@@ -335,8 +336,8 @@ function TrendChart({ ts, values, fmt, label, long }: { ts: number[]; values: (n
       >
         {ticks.map((v) => (
           <g key={v}>
-            <line x1={PAD.l} x2={w - PAD.r} y1={y(v)} y2={y(v)} stroke="var(--border)" />
-            <text x={PAD.l - 8} y={y(v)} dy="0.32em" textAnchor="end" className="num fill-faint text-2xs">
+            <line x1={pl} x2={w - PAD.r} y1={y(v)} y2={y(v)} stroke="var(--border)" />
+            <text x={pl - 8} y={y(v)} dy="0.32em" textAnchor="end" className="num fill-faint text-2xs">
               {fmt(v)}
             </text>
           </g>
@@ -346,7 +347,7 @@ function TrendChart({ ts, values, fmt, label, long }: { ts: number[]; values: (n
             {when(s, xFmt)}
           </text>
         ))}
-        <g className="text-accent">
+        <g className={tone}>
           <path d={area} fill="currentColor" opacity={0.1} />
           <path d={line} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {hover != null && hv != null && (
@@ -361,7 +362,7 @@ function TrendChart({ ts, values, fmt, label, long }: { ts: number[]; values: (n
         <div
           role="status"
           className="pointer-events-none absolute top-0 -translate-x-1/2 rounded-xl border border-line bg-surface px-3 py-1.5 text-center shadow-[var(--shadow-lg)]"
-          style={{ left: Math.min(Math.max(x(ts[hover]), PAD.l + 50), w - 60) }}
+          style={{ left: Math.min(Math.max(x(ts[hover]), pl + 50), w - 60) }}
         >
           <div className="num text-sm font-semibold text-fg">{fmt(hv)}</div>
           <div className="num text-2xs text-faint">{when(ts[hover], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
@@ -391,25 +392,9 @@ export function Strip({ figures }: { figures: Figure[] }) {
   );
 }
 
-/** Alert limits from the device settings (the same ones that raise notifications). */
-export type Limits = { maxTempC: number; asicMaxTempC: number; rejectedPercent: number };
-
-export function useLimits() {
-  const [l, setL] = useState<Limits | null>(null);
-  useEffect(() => {
-    fleet
-      .settings()
-      .then((s) => setL({ maxTempC: s.maxTempC, asicMaxTempC: s.asicMaxTempC, rejectedPercent: s.rejectedPercent }))
-      .catch(() => {});
-  }, []);
-  return l;
-}
-
-export const tempLimit = (r: Pick<DeviceRow, "kind">, l: Limits | null) => (l ? (r.kind === "asic" ? l.asicMaxTempC : l.maxTempC) : null);
-
-/** Colour of a temperature: red at the alert limit, amber in the 10 °C before it. */
-export function tempTone(r: Pick<DeviceRow, "kind" | "tempC">, l: Limits | null) {
-  const max = tempLimit(r, l) ?? 85;
+/** Colour of a temperature: red at the device's alert limit, amber in the 10 °C before it. */
+export function tempTone(r: Pick<DeviceRow, "tempC" | "maxTempC">) {
+  const max = r.maxTempC ?? 85;
   if (r.tempC == null) return undefined;
   return r.tempC >= max ? "text-danger" : r.tempC >= max - 10 ? "text-warn" : undefined;
 }
@@ -424,14 +409,14 @@ export function useIssue() {
   const t = useT();
   const lang = useLang();
   const ago = useAgo();
-  return (r: DeviceRow, l: Limits | null): Issue | null => {
+  return (r: DeviceRow): Issue | null => {
     if (r.conn !== "online") return { level: "err", text: r.conn === "offline" ? t("fleet.why.offline", { ago: ago(r.lastSeen) }) : t(`fleet.conn.${r.conn}`) };
     if (r.mining === "error") return { level: "err", text: r.error ? translateError(lang, r.error) : t("fleet.mining.error") };
-    const max = tempLimit(r, l);
+    const max = r.maxTempC;
     if (r.tempC != null && max != null && r.tempC >= max) return { level: "warn", text: t("fleet.why.hot", { t: Math.round(r.tempC), max }) };
     if (r.error) return { level: "warn", text: translateError(lang, r.error) };
     const shares = r.accepted + r.rejected;
-    if (l && shares >= 20 && (r.rejected / shares) * 100 >= l.rejectedPercent)
+    if (r.alerts && shares >= 20 && (r.rejected / shares) * 100 >= r.alerts.rejectedPercent)
       return { level: "warn", text: t("fleet.why.rejected", { p: Math.round((r.rejected / shares) * 100) }) };
     if (r.netDay != null && r.netDay < 0 && r.mining === "mining") return { level: "warn", text: t("fleet.why.loss", { v: money(r.netDay, r.currency, lang) }) };
     return null;

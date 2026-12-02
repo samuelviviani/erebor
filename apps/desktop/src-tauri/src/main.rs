@@ -18,6 +18,7 @@ use erebor_core::rpc::{self, Shared};
 use erebor_core::sim::Hub;
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, State};
 
@@ -63,6 +64,25 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
+/// The launch hand-off: the main window says it has loaded its data, the launch window
+/// that it has no update to apply. Once both have (either order) the launch window
+/// closes, and its closing shows the main window (`setup`), already filled in.
+#[tauri::command]
+fn launch_ready(app: tauri::AppHandle, window: tauri::Window) {
+    static MAIN: AtomicBool = AtomicBool::new(false);
+    static SPLASH: AtomicBool = AtomicBool::new(false);
+    match window.label() {
+        "main" => MAIN.store(true, Ordering::SeqCst),
+        "splash" => SPLASH.store(true, Ordering::SeqCst),
+        _ => return,
+    }
+    if MAIN.load(Ordering::SeqCst) && SPLASH.load(Ordering::SeqCst) {
+        if let Some(s) = app.get_webview_window("splash") {
+            let _ = s.close();
+        }
+    }
+}
+
 /// The three modes the tray offers (custom stays in the app).
 const MODES: [&str; 3] = ["eco", "balanced", "performance"];
 
@@ -85,6 +105,9 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
     // Read-only lines and the items whose text follows the state.
     let state_line = item("state", l("Mining inattivo", "Not mining"), false)?;
     let fleet_line = item("fleet", String::new(), false)?;
+    // Like the macOS panel, where there is no panel (Linux tray icons get no clicks): the
+    // estimate for the day, then one line per device.
+    let money_line = item("money", String::new(), false)?;
     let toggle = item("toggle", l("Avvia il mining", "Start mining"), true)?;
     let names = [
         ("Eco", "Eco"),
@@ -122,6 +145,7 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
             &mode,
             &PredefinedMenuItem::separator(app)?,
             &item("open", l("Apri Erebor", "Open Erebor"), true)?,
+            &item("settings", l("Impostazioni app", "App settings"), true)?,
             &item("quit", l("Esci da Erebor", "Quit Erebor"), true)?,
         ],
     )?;
@@ -162,6 +186,15 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
         let id = ev.id().as_ref().to_string();
         match id.as_str() {
             "open" => show_main(app),
+            "settings" => {
+                show_main(app);
+                let _ = tauri::Emitter::emit_to(
+                    app,
+                    "main",
+                    "navigate",
+                    serde_json::json!({ "page": "settings", "id": null }),
+                );
+            }
             "quit" => app.exit(0),
             _ => {
                 let st = st.clone();
@@ -191,8 +224,10 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
     };
     // The speed beside the icon in the macOS menu bar (and in the tooltip elsewhere),
     // so a glance is enough to know it is mining; the menu lines follow the state.
+    let handle = app.handle().clone();
     std::thread::spawn(move || {
         let mut fleet_shown = false;
+        let mut device_lines: Vec<tauri::menu::MenuItem<tauri::Wry>> = Vec::new();
         loop {
             let s = rpc_call(&live, "get_status", Value::Null).unwrap_or_default();
             let c = rpc_call(&live, "get_config", Value::Null).unwrap_or_default();
@@ -268,10 +303,85 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
             if others != fleet_shown {
                 fleet_shown = others;
                 let _ = if others {
-                    menu.insert(&fleet_line, 1)
+                    menu.insert(&fleet_line, 1).and(menu.insert(&money_line, 2))
                 } else {
-                    menu.remove(&fleet_line)
+                    menu.remove(&fleet_line).and(menu.remove(&money_line))
                 };
+            }
+            // The day's estimate (net when the electricity is known), the speed and draw.
+            let m = &o["money"][0];
+            let (net, rev) = (m["netDay"].as_f64(), m["revenueDay"].as_f64());
+            let cur = if m["currency"] == "USD" { "$" } else { "€" };
+            let mut parts = Vec::new();
+            if let Some(v) = net.or(rev) {
+                let what = if net.is_some() {
+                    l("Netto 24h", "Net 24h")
+                } else {
+                    l("Ricavo 24h", "Revenue 24h")
+                };
+                parts.push(format!("{what}: {v:.2} {cur}"));
+            }
+            if let [h] = o["hashrate"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default()
+            {
+                if let Some(v) = h["hashrate"].as_f64() {
+                    parts.push(hashrate(v));
+                }
+            }
+            if let Some(w) = o["powerW"].as_f64().filter(|w| *w > 0.0) {
+                parts.push(format!("{w:.0} W"));
+            }
+            let _ = money_line.set_text(parts.join(" · "));
+            // One line per device: name, speed or state, hottest sensor.
+            let rows: Vec<String> = if others {
+                f["devices"]
+                    .as_array()
+                    .map(|d| {
+                        d.iter()
+                            .map(|r| {
+                                let name = r["name"].as_str().unwrap_or("?");
+                                let what = if r["conn"] != "online" {
+                                    l("non raggiungibile", "unreachable")
+                                } else if let Some(h) = r["hashrate"].as_f64().filter(|h| *h > 0.0)
+                                {
+                                    hashrate(h)
+                                } else {
+                                    l("fermo", "stopped")
+                                };
+                                match r["tempC"].as_f64() {
+                                    Some(t) if r["conn"] == "online" => {
+                                        format!("   {name} — {what} · {t:.0} °C")
+                                    }
+                                    _ => format!("   {name} — {what}"),
+                                }
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            if rows.len() != device_lines.len() {
+                for d in device_lines.drain(..) {
+                    let _ = menu.remove(&d);
+                }
+                for (i, _) in rows.iter().enumerate() {
+                    if let Ok(d) = tauri::menu::MenuItem::with_id(
+                        &handle,
+                        format!("device_{i}"),
+                        "",
+                        false,
+                        None::<&str>,
+                    ) {
+                        let _ = menu.insert(&d, 3 + i);
+                        device_lines.push(d);
+                    }
+                }
+            }
+            for (d, text) in device_lines.iter().zip(&rows) {
+                let _ = d.set_text(text);
             }
             std::thread::sleep(std::time::Duration::from_secs(5));
         }
@@ -537,15 +647,18 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         // Position is remembered between launches (the menu bar panel hangs under its
-        // icon instead). Size is not: macOS restores it past the minimum, so a window
-        // once shrunk opened squashed; it always opens at the size in tauri.conf.json.
+        // icon instead, the launch window opens centred). Size is not: macOS restores it
+        // past the minimum, so a window once shrunk opened squashed; it always opens at
+        // the size in tauri.conf.json. Visibility neither: the launch window shows the
+        // main one.
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(
                     tauri_plugin_window_state::StateFlags::all()
-                        - tauri_plugin_window_state::StateFlags::SIZE,
+                        - tauri_plugin_window_state::StateFlags::SIZE
+                        - tauri_plugin_window_state::StateFlags::VISIBLE,
                 )
-                .with_denylist(&["tray"])
+                .with_denylist(&["tray", "splash"])
                 .build(),
         )
         .setup(|app| {
@@ -613,6 +726,17 @@ fn main() {
             if let Some(w) = app.get_webview_window("main") {
                 fit_to_screen(&w);
             }
+            // The launch window (src/Splash.tsx) checks for an update while the main one
+            // loads hidden, then closes (`launch_ready`): the main window shows then, also
+            // when it is closed by hand, so Erebor never starts with no window in sight.
+            if let Some(splash) = app.get_webview_window("splash") {
+                let h = app.handle().clone();
+                splash.on_window_event(move |ev| {
+                    if let tauri::WindowEvent::Destroyed = ev {
+                        show_main(&h);
+                    }
+                });
+            }
             notifier(app.handle().clone(), st.clone(), dir.clone());
             // Like a chat app: closing the window keeps Erebor (and mining) running in
             // the tray; "Quit" there exits. Without a tray (Linux without an indicator
@@ -637,6 +761,7 @@ fn main() {
             call,
             login_item,
             set_login_item,
+            launch_ready,
             panel::panel
         ])
         .build(tauri::generate_context!())

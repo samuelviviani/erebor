@@ -18,7 +18,7 @@ import { Button, Switch as Sw } from "../components/ui";
 import { api, errorText, type AppConfig, type HardwareInfo } from "../lib/api";
 import { bytes, hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
-import { useApp, type Sample } from "../lib/store";
+import { type Sample, useApp, useEdited } from "../lib/store";
 
 /**
  * The machine: live charts of every chip, the safety limits and the graphics card.
@@ -26,19 +26,15 @@ import { useApp, type Sample } from "../lib/store";
  */
 export default function Computer() {
   const t = useT();
-  const { config, saveConfig, toast } = useApp();
-  const c = config!;
+  const { config } = useApp();
+  const edit = useApp((s) => s.edit);
+  const c = useEdited() ?? config!;
   const [hw, setHw] = useState<HardwareInfo | null>(null);
   useEffect(() => {
     api.detectHardware().then(setHw).catch(() => {});
   }, []);
-  const save = async (next: AppConfig) => {
-    try {
-      await saveConfig(next);
-    } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
-    }
-  };
+  // Edits wait in the draft until the unsaved bar applies them.
+  const save = async (next: AppConfig) => edit(next);
   const temp = (d: number) =>
     save({
       ...c,

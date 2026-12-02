@@ -16,10 +16,15 @@ impl Fleet {
             .map(|d| {
                 let l = live.get(&d.id).cloned().unwrap_or_default();
                 let group = d.group.and_then(|g| groups.get(&g));
-                let price = d
-                    .energy_price
-                    .or(group.and_then(|g| g.energy_price))
-                    .or(settings.energy_price);
+                // ASICs have no settings of their own: their price is set here. A computer's
+                // comes from its own Energy settings (with it, its Home and this row agree).
+                let asic_price = [
+                    (d.energy_price, "device"),
+                    (group.and_then(|g| g.energy_price), "group"),
+                    (settings.energy_price, "fleet"),
+                ]
+                .into_iter()
+                .find_map(|(p, from)| p.map(|p| (p, from)));
                 let mut row = DeviceRow {
                     id: d.id.clone(),
                     kind: d.kind,
@@ -40,11 +45,15 @@ impl Fleet {
                     pool: None,
                     hashrate: None,
                     temp_c: None,
+                    max_temp_c: None,
+                    alerts: None,
                     power_w: None,
                     power_measured: false,
                     revenue_day: None,
                     cost_day: None,
                     net_day: None,
+                    energy_price: None,
+                    price_from: None,
                     currency: settings.currency.clone(),
                     accepted: 0,
                     rejected: 0,
@@ -196,6 +205,10 @@ impl Fleet {
                         row.revenue_day = e.value_per_day.filter(|_| s.is_active());
                         row.cost_day = e.energy_cost_per_day.filter(|_| s.is_active());
                     }
+                    row.energy_price = s.energy_price;
+                    row.max_temp_c = s.max_temp_c;
+                    row.alerts = s.alerts.clone();
+                    row.price_from = row.energy_price.map(|_| "computer".into());
                     let online = row.conn == Conn::Online;
                     let cap = |ok: bool, reason: &str| Capability {
                         supported: ok && online,
@@ -251,18 +264,25 @@ impl Fleet {
                         },
                     };
                 }
-                // A price set in Erebor (device, group or global) wins over the agent's own.
-                if let (Some(p), Some(w)) = (price, row.power_w) {
-                    if row.mining == Mining::Mining {
-                        row.cost_day = Some(w * 24.0 / 1000.0 * p);
-                        row.currency = settings.currency.clone();
+                if d.kind == DeviceKind::Asic {
+                    let a = d.alerts.clone().unwrap_or_default();
+                    row.max_temp_c = Some(a.max_temp_c.unwrap_or(90.0));
+                    row.alerts = Some(a);
+                    if let Some((p, from)) = asic_price {
+                        row.energy_price = Some(p);
+                        row.price_from = Some(from.into());
+                        if let (Some(w), Mining::Mining) = (row.power_w, row.mining) {
+                            row.cost_day = Some(w * 24.0 / 1000.0 * p);
+                            row.currency = settings.currency.clone();
+                        }
                     }
                 }
-                row.net_day = row
-                    .revenue_day
-                    .zip(row.cost_day)
-                    .map(|(r, c)| r - c)
-                    .or(row.revenue_day.filter(|_| row.power_w.is_none()));
+                // No energy cost known (no price set, or no power reading): the revenue,
+                // marked in the table as "energy not counted". Watts alone are not a cost.
+                row.net_day = match row.cost_day {
+                    Some(c) => row.revenue_day.map(|r| r - c),
+                    None => row.revenue_day,
+                };
                 if let Some((m, at)) = l.pending {
                     if now - at < 60 {
                         row.mining = m;

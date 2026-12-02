@@ -12,6 +12,7 @@ pub mod earnings;
 pub mod energy;
 pub mod engine;
 pub mod fleet;
+pub mod gpu_power;
 pub mod hardware;
 pub mod install;
 pub mod ipc;

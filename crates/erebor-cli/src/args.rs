@@ -102,6 +102,12 @@ pub(crate) enum Cmd {
     },
     /// Demo mode: a simulated miner, no CPU/GPU mining, no network.
     Demo { state: OnOff },
+    /// The graphics cards' power limit: `gpu allow` lets Erebor set it (Linux, asks the
+    /// administrator password once).
+    Gpu {
+        #[command(subcommand)]
+        cmd: GpuCmd,
+    },
     /// Miner programs (pinned releases, SHA-256 verified).
     Miner {
         #[command(subcommand)]
@@ -276,4 +282,11 @@ pub(crate) enum DeviceCmd {
 pub(crate) enum OnOff {
     On,
     Off,
+}
+
+#[derive(Subcommand, Debug)]
+pub(crate) enum GpuCmd {
+    /// Let Erebor set the NVIDIA power limit itself: installs a root helper that can only
+    /// do that, and a sudoers rule for it (asks the administrator password once).
+    Allow,
 }

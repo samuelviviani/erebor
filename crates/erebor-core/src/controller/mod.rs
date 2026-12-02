@@ -92,6 +92,9 @@ pub struct DeviceRec {
     pub tags: Vec<String>,
     /// Price per kWh for this device (overrides the group's and the global one).
     pub energy_price: Option<f64>,
+    /// An ASIC's alert thresholds (a computer keeps its own in its config).
+    #[serde(default)]
+    pub alerts: Option<crate::config::Alerts>,
     pub added_at: i64,
     pub last_seen: Option<i64>,
 }
@@ -142,11 +145,20 @@ pub struct DeviceRow {
     pub pool: Option<String>,
     pub hashrate: Option<f64>,
     pub temp_c: Option<f32>,
+    /// Temperature it is warned at, and its other alert thresholds: each device's own.
+    pub max_temp_c: Option<f32>,
+    pub alerts: Option<crate::config::Alerts>,
     pub power_w: Option<f64>,
     pub power_measured: bool,
     pub revenue_day: Option<f64>,
     pub cost_day: Option<f64>,
+    /// Revenue minus energy cost; just the revenue while `cost_day` is unknown.
     pub net_day: Option<f64>,
+    /// Electricity price per kWh behind `cost_day`, and where it is set: "computer" (its own
+    /// Energy settings, the only price a computer has), or for an ASIC "device", "group",
+    /// "fleet". `null`: none set.
+    pub energy_price: Option<f64>,
+    pub price_from: Option<String>,
     pub currency: String,
     pub accepted: u64,
     pub rejected: u64,
@@ -159,16 +171,8 @@ pub struct DeviceRow {
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub currency: String,
-    /// Price per kWh for every device without its own or its group's. `None`: each
-    /// computer's own setting (what its agent reports).
+    /// Price per kWh for every ASIC without its own or its group's (computers have theirs).
     pub energy_price: Option<f64>,
-    pub max_temp_c: f32,
-    pub asic_max_temp_c: f32,
-    /// Alert when the hashrate falls this far below its recent average (percent).
-    pub hashrate_drop_percent: f64,
-    pub power_rise_percent: f64,
-    pub rejected_percent: f64,
-    pub cooldown_minutes: i64,
     pub retention_days: i64,
     pub discovery: bool,
 }
@@ -178,12 +182,6 @@ impl Default for Settings {
         Self {
             currency: "EUR".into(),
             energy_price: None,
-            max_temp_c: 85.0,
-            asic_max_temp_c: 90.0,
-            hashrate_drop_percent: 30.0,
-            power_rise_percent: 50.0,
-            rejected_percent: 5.0,
-            cooldown_minutes: 30,
             retention_days: 30,
             discovery: true,
         }
@@ -286,6 +284,10 @@ const MIGRATIONS: &[&str] = &[
         code TEXT NOT NULL, detail TEXT);
      CREATE INDEX events_ts ON events(ts);
      CREATE TABLE settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);",
+    // The agent's iroh id (`remote::p2p`), learned over the LAN.
+    "ALTER TABLE devices ADD COLUMN p2p TEXT;",
+    // An ASIC's alert thresholds (JSON `config::Alerts`).
+    "ALTER TABLE devices ADD COLUMN alerts TEXT;",
 ];
 
 fn open_db(path: &Path) -> rusqlite::Result<Connection> {
@@ -369,6 +371,8 @@ pub struct Fleet {
     alerted: Mutex<HashMap<(String, String), i64>>,
     prev: Mutex<HashMap<String, (Conn, Mining, f64, f64)>>,
     stopped: AtomicBool,
+    /// Agents last reached through p2p (away from their LAN): tried that way first.
+    away: Mutex<std::collections::HashSet<String>>,
     /// This computer is set up for mining: only then is it listed among the devices
     /// (someone who only manages other machines doesn't want an idle "this PC" row).
     local_mining: AtomicBool,
@@ -390,6 +394,7 @@ impl Fleet {
             alerted: Mutex::new(HashMap::new()),
             prev: Mutex::new(HashMap::new()),
             stopped: AtomicBool::new(false),
+            away: Mutex::new(Default::default()),
             local_mining: AtomicBool::new(false),
         });
         if f.local.is_some() {
@@ -427,10 +432,7 @@ impl Fleet {
     }
 
     pub fn set_settings(&self, s: &Settings) -> Result<(), String> {
-        if s.retention_days < 1
-            || s.cooldown_minutes < 0
-            || s.energy_price.is_some_and(|p| !(0.0..100.0).contains(&p))
-        {
+        if s.retention_days < 1 || s.energy_price.is_some_and(|p| !(0.0..100.0).contains(&p)) {
             return Err("invalid_settings".into());
         }
         let v = serde_json::to_string(s).map_err(|e| e.to_string())?;

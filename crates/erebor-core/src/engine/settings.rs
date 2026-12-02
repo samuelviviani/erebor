@@ -39,7 +39,7 @@ impl Engine {
             && (new.wallet != self.config.wallet
                 || new.coin != self.config.coin
                 || new.pool != self.config.pool
-                || new.performance != self.config.performance);
+                || new.performance.launch() != self.config.performance.launch());
         if new.demo_mode != self.config.demo_mode {
             self.stop("mode_changed");
             self.persist_ledger();

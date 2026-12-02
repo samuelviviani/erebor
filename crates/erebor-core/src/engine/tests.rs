@@ -1064,3 +1064,122 @@ fn assert_no_user_fee(e: &Engine, user: &str) {
         None => assert!(!builtin),
     }
 }
+
+#[test]
+fn another_miner_and_a_capped_card_are_shown_and_said_once_a_run() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _s) = engine(d.path(), false);
+    e.has_gpu = true;
+    e.gpu_platform = true;
+    e.config.srbminer.path = Some("/mock/srbminer".into());
+    let mut c = e.config().clone();
+    c.coin = "PRL".into();
+    e.update_config(c).unwrap();
+    e.others_source = |_| vec!["SRBMiner-MULTI (25826)".into()];
+    e.start(false).unwrap();
+    // Held at 160 W of a stock 200 W by something outside Erebor.
+    e.live.gpus = vec![crate::hardware::GpuLive {
+        power_limit_w: Some(160.0),
+        power_stock_w: Some(200.0),
+        ..Default::default()
+    }];
+    e.check_outside();
+    assert_eq!(
+        e.status().outside.other_miners,
+        vec!["SRBMiner-MULTI (25826)".to_string()]
+    );
+    assert_eq!(e.status().outside.gpu_power_capped, Some((160.0, 200.0)));
+    let said = |e: &Engine, code: &str| e.alerts.iter().filter(|a| a.code == code).count();
+    assert_eq!(
+        (said(&e, "other_miner"), said(&e, "gpu_power_capped")),
+        (1, 1)
+    );
+    // Polled again a minute later: still shown, not said twice.
+    e.outside_at = None;
+    e.check_outside();
+    assert_eq!(
+        (said(&e, "other_miner"), said(&e, "gpu_power_capped")),
+        (1, 1)
+    );
+    // A limit Erebor set itself (efficiency search) is not someone else's.
+    e.config.performance.gpu_power_limit_w = Some(160);
+    e.outside_at = None;
+    e.check_outside();
+    assert_eq!(e.status().outside.gpu_power_capped, None);
+    assert_eq!(e.status().outside.gpu_limit_ignored, None);
+    // Erebor's limit that the driver didn't apply (the miner runs without admin rights).
+    e.config.performance.gpu_power_limit_w = Some(120);
+    e.outside_at = None;
+    e.check_outside();
+    assert_eq!(e.status().outside.gpu_limit_ignored, Some((120.0, 160.0)));
+    assert_eq!(said(&e, "gpu_limit_ignored"), 1);
+    // Lower than Erebor's too (a boot script's 160 W against the 180 W set here).
+    e.config.performance.gpu_power_limit_w = Some(180);
+    e.outside_at = None;
+    e.check_outside();
+    assert_eq!(e.status().outside.gpu_limit_ignored, Some((180.0, 160.0)));
+    // Applied by hand at Erebor's value: nothing to say.
+    e.live.gpus[0].power_limit_w = Some(180.0);
+    e.outside_at = None;
+    e.check_outside();
+    assert_eq!(e.status().outside.gpu_limit_ignored, None);
+    // Stopped: nothing to show.
+    e.stop("user");
+    e.check_outside();
+    assert_eq!(e.status().outside, Outside::default());
+}
+
+#[test]
+fn picking_custom_at_the_same_share_keeps_the_miner_running() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, s) = engine(d.path(), false);
+    let mut c = e.config().clone();
+    c.performance.preset = crate::config::Preset::Performance;
+    e.update_config(c).unwrap();
+    e.start(false).unwrap();
+    let starts = s.starts.load(Ordering::SeqCst);
+    let mut c = e.config().clone();
+    c.performance.preset = crate::config::Preset::Custom;
+    c.performance.custom_threads_percent = 100;
+    e.update_config(c.clone()).unwrap();
+    assert_eq!(
+        s.starts.load(Ordering::SeqCst),
+        starts,
+        "same share: no restart"
+    );
+    c.performance.custom_threads_percent = 70;
+    e.update_config(c).unwrap();
+    assert_eq!(
+        s.starts.load(Ordering::SeqCst),
+        starts + 1,
+        "new share: restarted"
+    );
+}
+
+#[test]
+fn a_power_limit_is_set_through_the_driver_and_stock_comes_back_when_the_run_ends() {
+    use std::sync::Mutex as M;
+    static CALLS: M<Vec<Option<u32>>> = M::new(Vec::new());
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _s) = engine(d.path(), false);
+    e.has_gpu = true;
+    e.gpu_platform = true;
+    e.config.srbminer.path = Some("/mock/srbminer".into());
+    e.power_setter = |w| {
+        CALLS.lock().unwrap().push(w);
+        Ok(())
+    };
+    let mut c = e.config().clone();
+    c.coin = "PRL".into();
+    c.performance.gpu_power_limit_w = Some(180);
+    e.update_config(c).unwrap();
+    e.start(false).unwrap();
+    assert_eq!(*CALLS.lock().unwrap(), vec![Some(180)]);
+    e.stop("user");
+    assert_eq!(*CALLS.lock().unwrap(), vec![Some(180), None]);
+    // Not allowed (no helper): the run goes on, nothing to restore at the end.
+    e.power_setter = |_| Err("gpu_power_not_allowed".into());
+    e.start(false).unwrap();
+    e.stop("user");
+    assert_eq!(CALLS.lock().unwrap().len(), 2);
+}

@@ -13,7 +13,7 @@ impl Fleet {
             }
         }
         let Ok(mut st) = db.prepare(
-            "SELECT id, kind, name, address, fingerprint, gateway, group_id, energy_price, added_at, last_seen
+            "SELECT id, kind, name, address, fingerprint, gateway, group_id, energy_price, added_at, last_seen, alerts
              FROM devices ORDER BY CASE kind WHEN 'local_pc' THEN 0 ELSE 1 END, name COLLATE NOCASE",
         ) else {
             return vec![];
@@ -31,6 +31,9 @@ impl Fleet {
                 energy_price: r.get(7)?,
                 added_at: r.get(8)?,
                 last_seen: r.get(9)?,
+                alerts: r
+                    .get::<_, Option<String>>(10)?
+                    .and_then(|s| serde_json::from_str(&s).ok()),
                 tags: vec![],
             })
         });
@@ -74,7 +77,8 @@ impl Fleet {
         Ok(())
     }
 
-    /// Pair with an agent and add it. `kind`: how it is shown (remote PC, server, rig).
+    /// Pair with an agent and add it. `address` empty: found by its code alone, from
+    /// anywhere (p2p). `kind`: how it is shown (remote PC, server, rig).
     pub fn add_agent(
         &self,
         address: &str,
@@ -82,7 +86,13 @@ impl Fleet {
         kind: Option<DeviceKind>,
     ) -> Result<DeviceRec, String> {
         let me = crate::fleet::device(&self.data_dir)?.name;
-        let p = client::pair(&self.identity, address, code, &me)?;
+        let (p, mut l) = client::pair_link(&self.identity, &self.data_dir, address, code, &me)?;
+        // Swap iroh ids now, so it is reachable from anywhere from the first minute.
+        let peer = remote::p2p::id(&self.data_dir)
+            .ok()
+            .and_then(|mine| l.call("p2p", &json!({ "id": mine })).ok())
+            .and_then(|r| r["id"].as_str().map(str::to_string))
+            .filter(|id| remote::p2p::valid_id(id));
         let mut d = DeviceRec {
             id: format!("agent:{}", p.device.id),
             kind: kind
@@ -95,11 +105,12 @@ impl Fleet {
             group: None,
             tags: vec![],
             energy_price: None,
+            alerts: None,
             added_at: crate::now_unix(),
             last_seen: Some(crate::now_unix()),
         };
         if kind.is_none() {
-            if let Ok(info) = self.agent_call(&d, "device", &Value::Null) {
+            if let Ok(info) = l.call("device", &Value::Null) {
                 let hw = &info["hardware"];
                 let gpu_count = hw["gpus"].as_array().map_or(0, Vec::len);
                 let os = hw["osName"].as_str().unwrap_or("").to_lowercase();
@@ -116,7 +127,7 @@ impl Fleet {
         let updated = self
             .db()
             .execute(
-                "UPDATE devices SET address = ?2, fingerprint = ?3 WHERE id = ?1",
+                "UPDATE devices SET address = ?2, fingerprint = ?3, p2p = NULL WHERE id = ?1",
                 params![d.id, d.address, d.fingerprint],
             )
             .map_err(db_err)?;
@@ -125,6 +136,10 @@ impl Fleet {
         } else {
             self.event(Some(&d.id), "info", "device_repaired", None);
         }
+        let _ = self.db().execute(
+            "UPDATE devices SET p2p = ?2 WHERE id = ?1",
+            params![d.id, peer],
+        );
         self.device(&d.id)
     }
 
@@ -188,6 +203,7 @@ impl Fleet {
             group: None,
             tags: vec![],
             energy_price: None,
+            alerts: None,
             added_at: crate::now_unix(),
             last_seen: st.as_ref().filter(|s| s.online).map(|s| s.checked_at),
         };
@@ -274,10 +290,31 @@ impl Fleet {
             return Err("invalid_price".into());
         }
         let d = self.device(id)?;
+        // A computer's price lives in its own Energy settings (one price, one truth).
+        if d.kind != DeviceKind::Asic {
+            return Err("price_in_computer_energy".into());
+        }
         self.db()
             .execute(
                 "UPDATE devices SET energy_price = ?2 WHERE id = ?1",
                 params![d.id, price],
+            )
+            .map(|_| ())
+            .map_err(db_err)
+    }
+
+    /// An ASIC's alert thresholds (a computer's are in its own config).
+    pub fn set_alerts(&self, id: &str, a: &crate::config::Alerts) -> Result<(), String> {
+        a.validate()?;
+        let d = self.device(id)?;
+        if d.kind != DeviceKind::Asic {
+            return Err("alerts_in_computer_settings".into());
+        }
+        let v = serde_json::to_string(a).map_err(|e| e.to_string())?;
+        self.db()
+            .execute(
+                "UPDATE devices SET alerts = ?2 WHERE id = ?1",
+                params![d.id, v],
             )
             .map(|_| ())
             .map_err(db_err)
@@ -557,6 +594,7 @@ impl Fleet {
                 group: None,
                 tags: vec![],
                 energy_price: d["energyPrice"].as_f64(),
+                alerts: serde_json::from_value(d["alerts"].clone()).ok(),
                 added_at: crate::now_unix(),
                 last_seen: None,
             };
@@ -570,6 +608,9 @@ impl Fleet {
             let tags: Vec<String> = serde_json::from_value(d["tags"].clone()).unwrap_or_default();
             let _ = self.tag(std::slice::from_ref(&rec.id), &tags, true);
             let _ = self.set_energy_price(&rec.id, rec.energy_price);
+            if let Some(a) = &rec.alerts {
+                let _ = self.set_alerts(&rec.id, a);
+            }
         }
         Ok(json!({"added": added}))
     }

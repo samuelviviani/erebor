@@ -60,15 +60,42 @@ export function PowerKnob({
         lg ? "size-[84px]" : "size-9",
       )}
     >
-      {/* The ring: a turning arc while mining, a still outline otherwise. */}
+      {/* Mining: a solid green arc runs round a faint green ring and a pulse ripples out
+          (flat colours, no gradient); red to stop on hover. Still: a plain outline. */}
+      {running && (
+        <>
+          <span
+            aria-hidden
+            className="absolute inset-0 rounded-full border-2 border-go group-hover:border-stop motion-safe:animate-[ripple_2.4s_var(--ease)_infinite]"
+          />
+          <svg
+            aria-hidden
+            viewBox="0 0 100 100"
+            className="absolute inset-0 size-full text-go transition-colors duration-300 group-hover:text-stop motion-safe:animate-[spin_2.4s_linear_infinite]"
+          >
+            <circle cx="50" cy="50" r="47" fill="none" stroke="currentColor" strokeOpacity={0.22} strokeWidth={lg ? 4.5 : 7} />
+            <circle
+              cx="50"
+              cy="50"
+              r="47"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={lg ? 4.5 : 7}
+              strokeLinecap="round"
+              strokeDasharray="74 222"
+              className="motion-reduce:[stroke-dasharray:none]"
+            />
+          </svg>
+        </>
+      )}
       <span
         aria-hidden
         className={cx(
           "absolute inset-0 rounded-full transition-colors duration-300",
           running
-            ? "bg-[conic-gradient(from_0deg,transparent_0deg,var(--go)_300deg,transparent_360deg)] motion-safe:animate-[spin_4s_linear_infinite] group-hover:bg-[conic-gradient(var(--stop),var(--stop))]"
+            ? "hidden"
             : busy
-              ? "bg-[conic-gradient(from_0deg,transparent_0deg,var(--fg)_200deg,transparent_360deg)] opacity-40 motion-safe:animate-spin"
+              ? "bg-fg opacity-30 motion-safe:animate-pulse"
               : paused
                 ? "bg-warn/70"
                 : "bg-line-strong group-hover:bg-go group-disabled:bg-line",
@@ -76,8 +103,9 @@ export function PowerKnob({
       />
       <span
         className={cx(
-          "absolute flex items-center justify-center rounded-full bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.12)] transition-colors duration-200",
-          lg ? "inset-[3px]" : "inset-[2px]",
+          "absolute flex items-center justify-center rounded-full bg-surface transition-colors duration-200",
+          // Inside the arc while mining, so it is seen whole.
+          lg ? (running ? "inset-[5px]" : "inset-[3px]") : running ? "inset-[3px]" : "inset-[2px]",
           running
             ? "text-go group-hover:text-stop"
             : paused

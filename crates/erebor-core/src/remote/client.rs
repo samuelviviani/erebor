@@ -48,8 +48,13 @@ impl Link {
     /// refused (`fingerprint_mismatch`).
     pub fn connect(id: &Identity, addr: &str, pin: Option<&str>) -> Result<Self, String> {
         let sa = resolve(addr)?;
-        let mut tcp = TcpStream::connect_timeout(&sa, CONNECT_TIMEOUT)
+        let tcp = TcpStream::connect_timeout(&sa, CONNECT_TIMEOUT)
             .map_err(|_| "unreachable".to_string())?;
+        Self::over(id, tcp, pin)
+    }
+
+    /// The same session over an already connected stream (a p2p tunnel, `p2p::dial`).
+    pub fn over(id: &Identity, mut tcp: TcpStream, pin: Option<&str>) -> Result<Self, String> {
         let _ = tcp.set_read_timeout(Some(CONNECT_TIMEOUT));
         let _ = tcp.set_write_timeout(Some(CONNECT_TIMEOUT));
         let _ = tcp.set_nodelay(true);
@@ -174,11 +179,27 @@ pub fn pair(
     code: &str,
     controller_name: &str,
 ) -> Result<Paired, String> {
+    pair_link(id, Path::new(""), addr, code, controller_name).map(|(p, _)| p)
+}
+
+/// `pair`, where an empty `addr` means: find the agent by its code alone, wherever it is
+/// (`p2p::pairing_id`). Returns the link too, already trusted, for the first calls.
+pub fn pair_link(
+    id: &Identity,
+    data_dir: &Path,
+    addr: &str,
+    code: &str,
+    controller_name: &str,
+) -> Result<(Paired, Link), String> {
     let code = normalize_code(code);
     if code.len() != 12 {
         return Err("pairing_code_invalid".into());
     }
-    let mut link = Link::connect(id, addr, None)?;
+    let mut link = if addr.trim().is_empty() {
+        by_code(id, data_dir, &code)?
+    } else {
+        Link::connect(id, addr, None)?
+    };
     let mine = proof(&code, "controller", &link.agent_fp, &id.fingerprint);
     let r = link
         .call("pair", &json!({"name": controller_name, "proof": mine}))
@@ -190,11 +211,28 @@ pub fn pair(
     ) {
         return Err("pairing_agent_proof_invalid".into());
     }
-    Ok(Paired {
+    let paired = Paired {
         fingerprint: link.agent_fp.clone(),
         device: serde_json::from_value(r["device"].clone()).map_err(|_| "bad_response")?,
         agent_version: link.hello["agentVersion"].as_str().unwrap_or("").into(),
-    })
+    };
+    Ok((paired, link))
+}
+
+/// The agent showing `code`. Its pairing endpoint is published a few seconds after the code
+/// appears, so keep trying for a while. A mistyped code reaches nobody (no attempt spent).
+fn by_code(id: &Identity, data_dir: &Path, code: &str) -> Result<Link, String> {
+    let peer = p2p::pairing_id(code);
+    let t = Instant::now();
+    loop {
+        match p2p::dial(data_dir, &peer) {
+            Ok(s) => return Link::over(id, s, None),
+            Err(_) if t.elapsed() < Duration::from_secs(6) => {
+                std::thread::sleep(Duration::from_secs(2))
+            }
+            Err(_) => return Err("pairing_not_found".into()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
