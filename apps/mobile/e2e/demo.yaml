@@ -1,0 +1,22 @@
+# Demo → dashboard → device → stop/start. Needs a development build installed on a
+# simulator/emulator: `maestro test e2e/demo.yaml` (see README).
+appId: org.erebor.mobile
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: welcome-demo
+- assertVisible:
+    id: home-net
+- tapOn:
+    id: "device-Rig 4×3070"
+- tapOn:
+    id: detail-stop
+- tapOn: "Confirm|Conferma"
+- assertVisible:
+    id: detail-start
+- tapOn:
+    id: detail-start
+- tapOn: "Confirm|Conferma"
+- assertVisible:
+    id: detail-stop
