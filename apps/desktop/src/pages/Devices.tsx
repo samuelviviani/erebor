@@ -1,10 +1,21 @@
-import { ArrowDown, ArrowUp, ChevronDown, Pencil, Play, Plus, RotateCcw, Search, SlidersHorizontal, Square, Tag, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, Pencil, Play, Plus, RotateCcw, Search, SlidersHorizontal, Square, Tag, Trash2, X } from "lucide-react";
+import { Skeleton } from "../components/shadcn/skeleton";
 import { useMemo, useRef, useState } from "react";
 import { AddDevice } from "../components/AddDevice";
 import { ConnBadge, DeviceIcon, GroupPicker, HistoryChart, More, kindLabel, MiningBadge, ResultsModal, SimBadge, Strip, tempTone, useAgo, useFleetPolling, useIssue, useLang, watts, type Issue } from "../components/fleet";
 import { PageTitle } from "../components/Layout";
 import { PowerKnob } from "../components/MinerStatus";
-import { Button, compactInput, ConfirmDialog, cx, Empty, Segmented } from "../components/ui";
+import { ButtonGroup } from "../components/shadcn/button-group";
+import { Checkbox } from "../components/shadcn/checkbox";
+import {
+  ContextMenu,
+  ContextMenuCheckboxItem,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "../components/shadcn/context-menu";
+import { Button, Card, ConfirmDialog, cx, Empty, Input, Segmented, Select, Tip } from "../components/ui";
 import { ChangeSettings } from "../components/ChangeSettings";
 import { errorText, fleet, type DeviceGroup, type DeviceRow, type OpResult } from "../lib/api";
 import { hashrate, money } from "../lib/format";
@@ -133,7 +144,7 @@ export default function Devices() {
     return (
       <div>
         <PageTitle>{t("fleet.title")}</PageTitle>
-        <div className="skeleton h-24 w-full" />
+        <Skeleton className="h-24 w-full" />
       </div>
     );
   }
@@ -152,7 +163,7 @@ export default function Devices() {
     <div>
       <PageTitle
         action={
-          <Button variant="primary" onClick={() => setAdding(true)}>
+          <Button variant="default" onClick={() => setAdding(true)}>
             <Plus /> {t("fleet.add.title")}
           </Button>
         }
@@ -161,9 +172,9 @@ export default function Devices() {
             <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <FleetState issues={[...issues.values()]} total={o.total} onShow={many ? () => setFilter("problems") : undefined} />
               {o.simulated > 0 && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-faint" title={t("fleet.simulated.notice", { n: o.simulated })}>
+                <Tip content={t("fleet.simulated.notice", { n: o.simulated })}><span className="inline-flex items-center gap-1.5 text-xs text-faint">
                   <SimBadge /> {t("fleet.simulated.short", { n: o.simulated })}
-                </span>
+                </span></Tip>
               )}
             </span>
           )
@@ -214,27 +225,22 @@ export default function Devices() {
               {many && (
                 <label className="relative min-w-48 flex-1">
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" aria-hidden />
-                  <input className={cx(compactInput, "w-full pl-9")} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("fleet.search")} aria-label={t("fleet.search")} />
+                  <Input className="w-full pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("fleet.search")} aria-label={t("fleet.search")} />
                 </label>
               )}
               {(data.groups.length > 0 || tags.length > 0) && (
-                <div className="relative">
-                  <select className={cx(compactInput, "min-w-40 appearance-none pr-9")} value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} aria-label={t("fleet.filter.group")}>
-                    <option value="">{t("fleet.filter.allGroups")}</option>
-                    <option value="none">{t("fleet.ungrouped")}</option>
-                    {data.groups.map((g) => (
-                      <option key={g.id} value={`g:${g.id}`}>
-                        {g.name}
-                      </option>
-                    ))}
-                    {tags.map((tg) => (
-                      <option key={tg} value={`t:${tg}`}>
-                        #{tg}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-faint" aria-hidden />
-                </div>
+                <Select
+                  className="min-w-40"
+                  value={groupFilter}
+                  onChange={setGroupFilter}
+                  label={t("fleet.filter.group")}
+                  items={[
+                    { value: "", label: t("fleet.filter.allGroups") },
+                    { value: "none", label: t("fleet.ungrouped") },
+                    ...data.groups.map((g) => ({ value: `g:${g.id}`, label: g.name })),
+                    ...tags.map((tg) => ({ value: `t:${tg}`, label: `#${tg}` })),
+                  ]}
+                />
               )}
               {/* Only the states some device is in. */}
               {many && (
@@ -272,7 +278,7 @@ export default function Devices() {
               <Button size="sm" disabled={busy} onClick={() => setChanging(ids)}>
                 <SlidersHorizontal /> {t("fleet.change")}
               </Button>
-              <GroupPicker className={cx(compactInput, "h-8 rounded-full border-line-strong bg-surface-2 px-3 text-xs")} onPick={(g) => run(async () => void (await fleet.assignGroup(ids, g)))} />
+              <GroupPicker className="h-8 rounded-full border-line-strong bg-surface-2 px-3 text-xs" onPick={(g) => run(async () => void (await fleet.assignGroup(ids, g)))} />
               <form
                 className="flex items-center gap-1"
                 onSubmit={(e) => {
@@ -281,7 +287,7 @@ export default function Devices() {
                   if (list.length) run(async () => (await fleet.tag(ids, list), setTagText("")));
                 }}
               >
-                <input className={cx(compactInput, "h-8 w-32 rounded-full border-line-strong bg-surface-2 px-3 text-xs")} value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder={t("fleet.tags.ph")} aria-label={t("fleet.tags.add")} />
+                <Input className="h-8 w-32 rounded-full border-line-strong bg-surface-2 px-3 text-xs" value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder={t("fleet.tags.ph")} aria-label={t("fleet.tags.add")} />
                 <Button size="sm" variant="ghost" type="submit" aria-label={t("fleet.tags.add")}>
                   <Tag />
                 </Button>
@@ -300,7 +306,7 @@ export default function Devices() {
             ) : (
               <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--highlight)]">
                 <div role="row" className={cx("grid items-center gap-2 border-b border-line px-3 py-2 text-2xs font-semibold tracking-wide text-faint uppercase", pick ? COLS_PICK : COLS)}>
-                  {pick && <input type="checkbox" checked={allShown} aria-label={t("fleet.selectAll")} onChange={() => setSelected(allShown ? new Set() : new Set(shown.map((r) => r.id)))} className="size-4 accent-[var(--accent)]" />}
+                  {pick && <Checkbox checked={allShown} aria-label={t("fleet.selectAll")} onCheckedChange={() => setSelected(allShown ? new Set() : new Set(shown.map((r) => r.id)))} />}
                   {(
                     [
                       ["name", "fleet.col.name", ""],
@@ -407,7 +413,14 @@ function TableRow({ r, checked, onCheck, onOpen, issues, power }: { r: DeviceRow
   const cap = mining ? r.actions.stop : r.actions.start;
   // Under the state: why it needs looking at, else what it mines or when it was last heard.
   const why = issue?.text ?? (r.conn !== "online" ? `${t("fleet.col.seen")} ${ago(r.lastSeen)}` : mining ? r.coin : null);
+  const toggle = async () => {
+    setBusy(true);
+    await power(r, mining ? "stop" : "start");
+    setBusy(false);
+  };
   return (
+    <ContextMenu>
+    <ContextMenuTrigger asChild>
     <div
       role="row"
       style={{ height: ROW_H }}
@@ -418,14 +431,14 @@ function TableRow({ r, checked, onCheck, onOpen, issues, power }: { r: DeviceRow
       )}
       onClick={onOpen}
     >
-      {checked != null && <input type="checkbox" checked={checked} onChange={onCheck} onClick={(e) => e.stopPropagation()} aria-label={t("fleet.select", { name: r.name })} className="size-4 accent-[var(--accent)]" />}
+      {checked != null && <Checkbox checked={checked} onCheckedChange={onCheck} onClick={(e) => e.stopPropagation()} aria-label={t("fleet.select", { name: r.name })} />}
       <div className="flex min-w-0 items-center gap-2.5">
         <DeviceIcon row={r} className="size-4" />
         <div className="min-w-0">
           {/* The name gets the whole line; marks go on the line under it. */}
-          <button type="button" title={r.name} className="block max-w-full truncate text-left font-medium text-fg hover:underline" onClick={(e) => (e.stopPropagation(), onOpen())}>
+          <Tip content={r.name}><button type="button" className="block max-w-full truncate text-left font-medium text-fg hover:underline" onClick={(e) => (e.stopPropagation(), onOpen())}>
             {r.name}
-          </button>
+          </button></Tip>
           <div className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-faint">
             <span className="shrink-0">{kindLabel(t, r.kind)}</span>
             {r.simulated && <SimBadge />}
@@ -437,9 +450,9 @@ function TableRow({ r, checked, onCheck, onOpen, issues, power }: { r: DeviceRow
       <div className="min-w-0">
         <div className="flex">{r.conn === "online" ? <MiningBadge mining={r.mining} manageOnly={manageOnly} /> : <ConnBadge conn={r.conn} />}</div>
         {why && !manageOnly && (
-          <div title={why} className={cx("mt-1 truncate text-xs", issue ? (issue.level === "err" ? "text-danger" : "text-warn") : "text-faint")}>
+          <Tip content={why}><div className={cx("mt-1 truncate text-xs", issue ? (issue.level === "err" ? "text-danger" : "text-warn") : "text-faint")}>
             {why}
-          </div>
+          </div></Tip>
         )}
       </div>
       <div className="num text-right">
@@ -447,47 +460,71 @@ function TableRow({ r, checked, onCheck, onOpen, issues, power }: { r: DeviceRow
         {r.algo && r.hashrate != null && <div className="text-2xs text-faint">{r.algo}</div>}
       </div>
       <div className={cx("num text-right max-lg:hidden", tempTone(r))}>{r.tempC != null ? `${Math.round(r.tempC)}°` : "—"}</div>
-      <div className="num text-right" title={r.powerW != null ? t(r.powerMeasured ? "fleet.power.measured" : "fleet.power.estimated") : undefined}>
+      <Tip content={r.powerW != null ? t(r.powerMeasured ? "fleet.power.measured" : "fleet.power.estimated") : undefined}><div className="num text-right">
         {r.powerW != null ? watts(r.powerW) : "—"}
         {r.powerW != null && !r.powerMeasured && <span className="text-faint">*</span>}
-      </div>
-      <div
+      </div></Tip>
+      <Tip content={r.netDay != null && r.costDay == null ? t("fleet.net.noCost") : undefined}><div
         className={cx("num text-right max-lg:hidden", r.netDay != null && r.netDay < 0 && "text-danger")}
-        title={r.netDay != null && r.costDay == null ? t("fleet.net.noCost") : undefined}
+       
       >
         {r.netDay != null ? money(r.netDay, r.currency, lang) : "—"}
         {r.netDay != null && r.costDay == null && <span className="text-faint">*</span>}
-      </div>
+      </div></Tip>
       {/* Start or stop right here: the same power key as the top bar, shown on hover or
           keyboard focus (the place kept). */}
       <div className="flex justify-end">
         {cap.supported && !manageOnly && (
-          <button
+          <Tip content={t(mining ? "fleet.stop" : "fleet.start")}><button
             type="button"
             disabled={busy}
             aria-label={`${t(mining ? "fleet.stop" : "fleet.start")} ${r.name}`}
-            title={t(mining ? "fleet.stop" : "fleet.start")}
-            onClick={async (e) => {
+           
+            onClick={(e) => {
               e.stopPropagation();
-              setBusy(true);
-              await power(r, mining ? "stop" : "start");
-              setBusy(false);
+              toggle();
             }}
             className="group press shrink-0 rounded-full opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 focus-visible:opacity-100 disabled:opacity-50"
           >
             <PowerKnob running={mining} paused={false} busy={busy} size="sm" />
-          </button>
+          </button></Tip>
         )}
       </div>
     </div>
+    </ContextMenuTrigger>
+    {/* Right click: the row's actions without hunting for the hover key. */}
+    <ContextMenuContent className="w-48 rounded-2xl p-1.5">
+      <ContextMenuItem onSelect={onOpen} className="gap-2.5 rounded-xl px-2.5 py-2">
+        <ExternalLink /> {t("fleet.open")}
+      </ContextMenuItem>
+      {checked != null && (
+        <ContextMenuCheckboxItem checked={checked} onCheckedChange={onCheck} className="rounded-xl py-2">
+          {t("fleet.select", { name: r.name })}
+        </ContextMenuCheckboxItem>
+      )}
+      {!manageOnly && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            disabled={busy || !cap.supported}
+            variant={mining ? "destructive" : "default"}
+            onSelect={toggle}
+            className="gap-2.5 rounded-xl px-2.5 py-2"
+          >
+            {mining ? <Square /> : <Play />} {t(mining ? "fleet.stop" : "fleet.start")}
+          </ContextMenuItem>
+        </>
+      )}
+    </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
 function DeviceTags({ tags }: { tags: string[] }) {
   if (tags.length === 0) return null;
-  return <span className="flex min-w-0 items-center gap-1 overflow-hidden" title={tags.join(", ")}>
+  return <Tip content={tags.join(", ")}><span className="flex min-w-0 items-center gap-1 overflow-hidden">
     {tags.map((tag) => <span key={tag} className="shrink-0 rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-muted">#{tag}</span>)}
-  </span>;
+  </span></Tip>;
 }
 
 /** One line under the title: all fine, or how many devices to check (a click filters them). */
@@ -546,7 +583,7 @@ function GroupBar({ g, members, onGone }: { g: DeviceGroup; members: DeviceRow[]
     if (v !== g.energyPrice && (v == null || Number.isFinite(v))) wrap(fleet.saveGroup({ ...g, energyPrice: v }));
   };
   return (
-    <div className="panel mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3">
+    <Card className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3">
       <div className="min-w-0 flex-1">
         {renaming ? (
           <form
@@ -556,8 +593,8 @@ function GroupBar({ g, members, onGone }: { g: DeviceGroup; members: DeviceRow[]
               if (name.trim()) wrap(fleet.saveGroup({ ...g, name: name.trim() })).then(() => setRenaming(false));
             }}
           >
-            <input autoFocus className={cx(compactInput, "h-8 w-48")} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setRenaming(false)} aria-label={t("fleet.groups.name")} />
-            <Button size="sm" type="submit" variant="primary">
+            <Input autoFocus className="h-8 w-48" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setRenaming(false)} aria-label={t("fleet.groups.name")} />
+            <Button size="sm" type="submit" variant="default">
               {t("save")}
             </Button>
           </form>
@@ -568,23 +605,26 @@ function GroupBar({ g, members, onGone }: { g: DeviceGroup; members: DeviceRow[]
       </div>
       <label className="flex items-center gap-2 text-xs text-muted">
         {t("fleet.groups.price")}
-        <input
-          className={cx(compactInput, "num h-8 w-24")}
+        <Input
+          className="num h-8 w-24"
           inputMode="decimal"
           value={price}
           onChange={(e) => setPrice(e.target.value)}
           onBlur={savePrice}
           onKeyDown={(e) => e.key === "Enter" && savePrice()}
           placeholder="—"
-        />
+ />
       </label>
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="go" disabled={!ids.length} onClick={() => wrap(fleet.mining(ids, "start"))}>
-          <Play /> {t("fleet.groups.startAllShort")}
-        </Button>
-        <Button size="sm" disabled={!ids.length} onClick={() => setConfirm("stop")}>
-          <Square /> {t("fleet.groups.stopAllShort")}
-        </Button>
+        {/* Start and stop the whole group: one control in two halves. */}
+        <ButtonGroup>
+          <Button size="sm" variant="go" disabled={!ids.length} onClick={() => wrap(fleet.mining(ids, "start"))}>
+            <Play /> {t("fleet.groups.startAllShort")}
+          </Button>
+          <Button size="sm" disabled={!ids.length} onClick={() => setConfirm("stop")}>
+            <Square /> {t("fleet.groups.stopAllShort")}
+          </Button>
+        </ButtonGroup>
         <More
           items={[
             { label: t("fleet.groups.rename"), icon: <Pencil />, onClick: () => setRenaming(true) },
@@ -608,6 +648,6 @@ function GroupBar({ g, members, onGone }: { g: DeviceGroup; members: DeviceRow[]
           else wrap(fleet.deleteGroup(g.id)).then(onGone);
         }}
       />
-    </div>
+    </Card>
   );
 }

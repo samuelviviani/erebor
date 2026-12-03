@@ -1,4 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
+import { Skeleton } from "./components/shadcn/skeleton";
 import { Component, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Layout, Logo } from "./components/Layout";
 import { Button } from "./components/ui";
@@ -15,7 +16,6 @@ import Devices from "./pages/Devices";
 import Earnings from "./pages/Earnings";
 import Energy from "./pages/Energy";
 import Onboarding from "./pages/Onboarding";
-import Notifications from "./pages/Notifications";
 import Settings from "./pages/Settings";
 import ComputerSettings from "./pages/ComputerSettings";
 
@@ -29,7 +29,6 @@ const PAGES = {
   computerSettings: ComputerSettings,
   devices: Devices,
   device: DeviceDetail,
-  notifications: Notifications,
 };
 /** This computer's mining pages: they need its setup (onboarding) first. */
 const LOCAL_PAGES = ["dashboard", "stats", "coins", "energy", "computer", "computerSettings"];
@@ -97,7 +96,7 @@ export default function App() {
   if (!config) {
     return (
       <div className="flex h-full items-center justify-center">
-        <div className="skeleton h-8 w-40" />
+        <Skeleton className="h-8 w-40" />
       </div>
     );
   }
@@ -109,7 +108,7 @@ export default function App() {
   return (
     <Layout>
       <PageBoundary key={page}>
-        <Suspense fallback={<div className="skeleton h-8 w-40" />}>
+        <Suspense fallback={<Skeleton className="h-8 w-40" />}>
           <Page />
         </Suspense>
       </PageBoundary>

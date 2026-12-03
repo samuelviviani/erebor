@@ -1,8 +1,9 @@
 import { CircleCheck, Clock, Download, Gauge } from "lucide-react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/shadcn/table";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChartPanel, type Metric } from "../components/fleet";
 import { PageTitle } from "../components/Layout";
-import { Button, cx, Segmented } from "../components/ui";
+import { Card, Button, cx, Segmented } from "../components/ui";
 import { api, errorText, type StatsReport } from "../lib/api";
 import { btc, dateTime, duration, hashrate, money } from "../lib/format";
 import { translateError, useLocale, useT } from "../lib/i18n";
@@ -121,12 +122,12 @@ export default function Earnings() {
       <Segmented label={t("earn.period")} value={range} onChange={setRange} options={RANGES.map((x) => ({ value: x.key, label: t(`earn.range.${x.key}`) }))} />
 
       {!e || e.miningSecs <= 0 ? (
-        <section className="panel p-5">
+        <Card className="p-5">
           <p className="py-6 text-center text-sm text-faint">{t("earn.empty")}</p>
-        </section>
+        </Card>
       ) : (
         <>
-          <section className="panel p-6">
+          <Card className="p-6">
             {/* The sum people care about, written out: mined − electricity = what is left. */}
             <div className="flex flex-wrap items-stretch gap-x-5 gap-y-4">
               <Term label={t("earn.mined")} value={e.netValue != null ? fmt(e.netValue) : btc(e.netBtc)} sub={e.netValue == null ? t("earn.noPrice") : e.netBtc > 0 ? btc(e.netBtc) : undefined} />
@@ -160,72 +161,72 @@ export default function Earnings() {
               />
             </dl>
             {!e.complete && <p className="mt-4 text-xs text-faint">{t("earn.incomplete")}</p>}
-          </section>
+          </Card>
 
           <ChartPanel key={range} metrics={metrics} label={t("earn.period")} long={secs > 86_400} note={t("earn.chart.note")} />
         </>
       )}
 
       {months.length > 0 && (
-        <section className="panel overflow-x-auto p-5">
+        <Card className="overflow-x-auto p-5">
           <h2 className="mb-3 text-base font-semibold">{t("earn.months")}</h2>
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-faint">
-              <tr>
-                <th className="py-2 font-normal">{t("earn.month")}</th>
-                <th className="py-2 text-right font-normal">{t("earn.time")}</th>
-                <th className="py-2 text-right font-normal">{t("earn.mined")}</th>
-                <th className="py-2 text-right font-normal">{t("earn.power")}</th>
-                <th className="py-2 text-right font-normal">{t("earn.net")}</th>
-              </tr>
-            </thead>
-            <tbody className="num">
+          <Table>
+            <TableHeader className="text-xs [&_th]:text-faint">
+              <TableRow>
+                <TableHead className="py-2 font-normal">{t("earn.month")}</TableHead>
+                <TableHead className="py-2 text-right font-normal">{t("earn.time")}</TableHead>
+                <TableHead className="py-2 text-right font-normal">{t("earn.mined")}</TableHead>
+                <TableHead className="py-2 text-right font-normal">{t("earn.power")}</TableHead>
+                <TableHead className="py-2 text-right font-normal">{t("earn.net")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="num">
               {months.map(({ start, r: m }) => (
-                <tr key={start} className="border-t border-line">
-                  <td className="py-2 capitalize">{new Date(start * 1000).toLocaleDateString(locale, { month: "long", year: "numeric" })}</td>
-                  <td className="py-2 text-right">{duration(m.earnings.miningSecs)}</td>
-                  <td className="py-2 text-right">
+                <TableRow key={start}>
+                  <TableCell className="py-2 capitalize">{new Date(start * 1000).toLocaleDateString(locale, { month: "long", year: "numeric" })}</TableCell>
+                  <TableCell className="py-2 text-right">{duration(m.earnings.miningSecs)}</TableCell>
+                  <TableCell className="py-2 text-right">
                     {btc(m.earnings.netBtc)}
                     {m.earnings.netValue != null && <span className="block text-2xs text-faint">{money(m.earnings.netValue, cur, locale)}</span>}
-                  </td>
-                  <td className="py-2 text-right">{money(m.earnings.energyCost, cur, locale)}</td>
-                  <td className={m.earnings.netProfit != null && m.earnings.netProfit < 0 ? "py-2 text-right text-stop" : "py-2 text-right"}>
+                  </TableCell>
+                  <TableCell className="py-2 text-right">{money(m.earnings.energyCost, cur, locale)}</TableCell>
+                  <TableCell className={m.earnings.netProfit != null && m.earnings.netProfit < 0 ? "py-2 text-right text-stop" : "py-2 text-right"}>
                     {money(m.earnings.netProfit, cur, locale)}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           <p className="mt-3 text-xs text-faint">{t("earn.months.hint")}</p>
-        </section>
+        </Card>
       )}
 
       {r && r.sessions.length > 0 && (
-        <section className="panel overflow-x-auto p-5">
+        <Card className="overflow-x-auto p-5">
           <h2 className="mb-3 text-base font-semibold">{t("earn.sessions")}</h2>
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-faint">
-              <tr>
-                <th className="py-2 font-normal">{t("earn.session.start")}</th>
-                <th className="py-2 font-normal">{t("earn.session.length")}</th>
-                <th className="py-2 font-normal">{t("earn.session.miner")}</th>
-                <th className="py-2 text-right font-normal">{t("earn.session.end")}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader className="text-xs [&_th]:text-faint">
+              <TableRow>
+                <TableHead className="py-2 font-normal">{t("earn.session.start")}</TableHead>
+                <TableHead className="py-2 font-normal">{t("earn.session.length")}</TableHead>
+                <TableHead className="py-2 font-normal">{t("earn.session.miner")}</TableHead>
+                <TableHead className="py-2 text-right font-normal">{t("earn.session.end")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {r.sessions.slice(0, 20).map((s) => (
-                <tr key={s.id} className="border-t border-line">
-                  <td className="num py-2">{dateTime(s.started, locale)}</td>
-                  <td className="num py-2">{s.ended ? duration(s.ended - s.started) : <span className="text-go">{t("earn.running")}</span>}</td>
-                  <td className="py-2 text-muted">{s.miner}</td>
-                  <td className="py-2 text-right text-faint">
+                <TableRow key={s.id}>
+                  <TableCell className="num py-2">{dateTime(s.started, locale)}</TableCell>
+                  <TableCell className="num py-2">{s.ended ? duration(s.ended - s.started) : <span className="text-go">{t("earn.running")}</span>}</TableCell>
+                  <TableCell className="py-2 text-muted">{s.miner}</TableCell>
+                  <TableCell className="py-2 text-right text-faint">
                     {s.endReason ? (t(`earn.end.${s.endReason}`) === `earn.end.${s.endReason}` ? s.endReason.replaceAll("_", " ") : t(`earn.end.${s.endReason}`)) : "—"}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </section>
+            </TableBody>
+          </Table>
+        </Card>
       )}
     </div>
   );

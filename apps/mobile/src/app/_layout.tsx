@@ -7,6 +7,8 @@ import { fleet } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { sharePushToken } from "@/lib/push";
 import { useApp } from "@/lib/store";
+import { Screens } from "@/components/Screens";
+import { MenuRoot } from "@/components/Sheet";
 import { useColors, useScheme } from "@/lib/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -58,23 +60,15 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="welcome" />
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen
-          name="pair"
-          options={{
-            presentation: "modal",
-            headerShown: true,
-            title: t("pair.title"),
-            headerStyle: { backgroundColor: c.bg },
-            headerTintColor: c.accent,
-            headerTitleStyle: { color: c.fg },
-            contentStyle: { backgroundColor: c.bg },
-          }}
-        />
-      </Stack>
+      <MenuRoot>
+      <Screens>
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="welcome" options={{ headerShown: false }} />
+        {/* No large title: with the round header buttons it left an empty band above the content. */}
+        <Stack.Screen name="home/index" options={{ title: "Erebor" }} />
+        <Stack.Screen name="pair" options={{ presentation: "modal", title: t("pair.title") }} />
+      </Screens>
+      </MenuRoot>
     </ThemeProvider>
   );
 }

@@ -65,7 +65,7 @@ More: [CLI](CLI.md) · [Agent](AGENT.md) · [TUI](TUI.md)
 │ wallet    address validation (Kryptex, Monero, Bitcoin, …)    │
 │ config    JSON config, validation, atomic writes              │
 │ autostart start at login (LaunchAgent / XDG / Run key)        │
-│ notify    texts for system notifications and Telegram         │
+│ notify    texts for system notifications and phone pushes     │
 └───────────────────────────────────────────────────────────────┘
 ```
 

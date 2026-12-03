@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+- The desktop app's controls are rebuilt on one component set (shadcn/ui): selectors, menus, dialogs, charts and tooltips look and behave the same everywhere.
+- Notifications open in a panel above their sidebar entry instead of a page; each can be deleted, or all at once.
+- The temperature in Earnings is the mining part's (the graphics card for a GPU coin), no longer always the processor's. Samples recorded before keep the processor's reading.
+- Telegram notifications are removed: problems reach you as desktop notifications and on paired phones.
+
 ## [0.2.1] - 2026-12-02
 
 - Devices outside your home network: a computer paired with this one stays reachable from anywhere, with no VPN, port forwarding or server of ours (direct encrypted connection, relayed when the networks don't allow it; the relay sees only ciphertext).

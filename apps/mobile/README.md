@@ -13,13 +13,14 @@ in demo mode to `src/lib/demo.ts`.
 
 | Path | Holds |
 |---|---|
-| `src/app/` | Screens (Expo Router): `welcome`, `pair` (modal), `(tabs)/home` (overview → `[id]` detail), `(tabs)/alerts`, `(tabs)/settings` |
+| `src/app/` | Screens (Expo Router), one stack: `welcome`, `pair` (modal), `home` (overview; settings and alerts from its header) → `home/[id]` (device) → `coin`, `wallet`, `hardware`, `energy`, `earnings`, `logs`, `settings` |
 | `src/lib/api.ts` | Types (mirror of the serde structs, like `apps/desktop/src/lib/api.ts`) and the `fleet` calls |
 | `src/lib/demo.ts` | Simulated devices answering the same commands (App Store review, tests, Expo Go) |
 | `src/lib/store.ts` | State, 5 s refresh while the app is open, preferences |
+| `src/lib/live.ts` | Polling while a screen is focused, a computer's status and config (`fleet_engine`, `fleet_config`) |
 | `src/lib/command.ts` | Confirmation → Face ID / fingerprint → haptics for commands that change a computer |
 | `src/lib/i18n.ts` | English and Italian text (same keys, type-checked) |
-| `src/components/` | UI primitives, the SVG chart, the per-tab native stack |
+| `src/components/` | UI primitives, the SVG chart, the mode selector, coin logos (from `apps/desktop/public/coins`), icons from Lucide like the desktop |
 | `e2e/demo.yaml` | Maestro flow: demo → dashboard → device → stop/start |
 
 ## Try it on your iPhone (Expo Go)
@@ -36,8 +37,7 @@ Expo Go can't load native code, so pairing real computers needs a development bu
 works in Expo Go.
 
 Browser preview (no phone needed): `pnpm --filter @erebor/mobile web`, then
-http://localhost:8081. Tabs render as a top bar there; on the phone they are the native
-tab bar.
+http://localhost:8081.
 
 ## Checks
 

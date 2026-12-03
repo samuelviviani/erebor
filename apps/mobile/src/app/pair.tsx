@@ -11,6 +11,7 @@ import { errorText, useLang, useT } from "@/lib/i18n";
 import { sharePushToken } from "@/lib/push";
 import { useApp } from "@/lib/store";
 import { radius, space, useColors } from "@/lib/theme";
+import { Camera, Link, ScanQrCode, Sparkles } from "lucide-react-native";
 
 export default function Pair() {
   const t = useT();
@@ -65,6 +66,7 @@ export default function Pair() {
             <Txt tone="warn">{t(expoGo ? "pair.expo_go" : "pair.unavailable")}</Txt>
             <Button
               kind="secondary"
+              icon={Sparkles}
               title={t("welcome.demo")}
               onPress={async () => {
                 await setMode("demo");
@@ -94,11 +96,11 @@ export default function Pair() {
               ) : (
                 <View style={[styles.camera, styles.center, { backgroundColor: c.surface, borderColor: c.border }]}>
                   <Txt tone="muted" style={{ textAlign: "center" }}>{t("pair.camera")}</Txt>
-                  <Button kind="secondary" title={t("pair.camera_allow")} onPress={requestPermission} />
+                  <Button kind="secondary" icon={Camera} title={t("pair.camera_allow")} onPress={requestPermission} />
                 </View>
               )
             ) : (
-              <Button testID="pair-scan" kind="secondary" title={t("pair.scan")} onPress={() => setScanning(true)} />
+              <Button testID="pair-scan" kind="secondary" icon={ScanQrCode} title={t("pair.scan")} onPress={() => setScanning(true)} />
             )}
 
             <View style={{ gap: space.sm }}>
@@ -123,7 +125,7 @@ export default function Pair() {
               {error ? <Txt testID="pair-error" tone="danger" size={14}>{error}</Txt> : null}
             </View>
 
-            <Button testID="pair-submit" title={t("pair.submit")} busy={busy} disabled={!code} onPress={() => submit(text)} />
+            <Button testID="pair-submit" icon={Link} title={t("pair.submit")} busy={busy} disabled={!code} onPress={() => submit(text)} />
           </>
         )}
       </ScrollView>

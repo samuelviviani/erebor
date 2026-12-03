@@ -1,4 +1,4 @@
-import type { AppConfig, FleetList, OpResult } from "./api";
+import type { AppConfig, FleetList, HardwareInfo, OpResult } from "./api";
 import { demoCall, resetDemo } from "./demo";
 
 beforeEach(resetDemo);
@@ -36,4 +36,11 @@ test("pairing needs a valid code", async () => {
   const n = (await list()).devices.length;
   await demoCall("fleet_add_agent", { code: "ABCD-EFGH-JKMN" });
   expect((await list()).devices.length).toBe(n + 1);
+});
+
+test("a simulated computer tells what it is made of", async () => {
+  resetDemo();
+  const hw = (await demoCall("fleet_engine", { id: "agent:rig", cmd: "detect_hardware", args: null })) as HardwareInfo;
+  expect(hw.cpuBrand).toBe("AMD Ryzen 5 5600");
+  expect(hw.gpus).toHaveLength(4);
 });

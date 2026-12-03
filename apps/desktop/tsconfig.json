@@ -12,6 +12,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "noEmit": true,
+    "paths": { "@/*": ["./src/*"] },
     "types": ["vitest/globals", "@testing-library/jest-dom"]
   },
   "include": ["src", "vite.config.ts"]

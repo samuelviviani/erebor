@@ -1,8 +1,10 @@
 import { ShieldAlert, ShieldCheck, Timer } from "lucide-react";
+import { ScrollArea } from "./shadcn/scroll-area";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./shadcn/collapsible";
 import { useEffect, useRef, useState } from "react";
 import { Group, Item, Sub } from "./rows";
 import { DefenderConsent, JobProgress, PoolForm, useMiner } from "./shared";
-import { Badge, Button, ConfirmDialog, Explain } from "./ui";
+import { Badge, Button, ConfirmDialog, Explain, Tip } from "./ui";
 import { api, errorText, type AppConfig, type MinerKind } from "../lib/api";
 import { dateTime, hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
@@ -46,11 +48,11 @@ function MinerRow({ kind }: { kind: MinerKind }) {
               <>
                 <span className="num text-faint">{m.version}</span>
                 {m.verified ? (
-                  <Badge tone="ok">
+                  <Badge variant="success">
                     <ShieldCheck /> {t("mining.verified.short")}
                   </Badge>
                 ) : (
-                  <Badge tone="warn">
+                  <Badge variant="warning">
                     <ShieldAlert /> {t("mining.unverified.short")}
                   </Badge>
                 )}
@@ -60,9 +62,9 @@ function MinerRow({ kind }: { kind: MinerKind }) {
             )}
           </span>
           {m.path ? (
-            <span className="mt-0.5 block truncate font-mono text-xs text-faint" title={m.path}>
+            <Tip content={m.path}><span className="mt-0.5 block truncate font-mono text-xs text-faint">
               {m.path}
-            </span>
+            </span></Tip>
           ) : (
             !pinned && (
               <span className="mt-0.5 block text-xs text-faint">
@@ -78,15 +80,15 @@ function MinerRow({ kind }: { kind: MinerKind }) {
             </Button>
           )}
           {pinned && (!m.path || outdated || !m.verified) && (
-            <Button
+            <Tip content={t("mining.install.tip", { v: pinnedVersion })}><Button
               size="sm"
-              variant={m.path && !outdated ? "secondary" : "primary"}
+              variant={m.path && !outdated ? "outline" : "default"}
               onClick={install}
               disabled={busy}
-              title={t("mining.install.tip", { v: pinnedVersion })}
+             
             >
               {outdated ? t("mining.update.short", { v: pinnedVersion }) : t("mining.install.short")}
-            </Button>
+            </Button></Tip>
           )}
         </span>
       </div>
@@ -123,7 +125,7 @@ function PoolGroup() {
           <Explain term="pool" align="left" />
         </h2>
         {changed && (
-          <Button size="sm" variant="primary" onClick={() => setConfirm(true)}>
+          <Button size="sm" variant="default" onClick={() => setConfirm(true)}>
             {t("wallet.save")}
           </Button>
         )}
@@ -198,7 +200,7 @@ function MinerLog() {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
-  const ref = useRef<HTMLPreElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const load = () => api.getLogs().then(setLogs).catch(() => {});
@@ -207,32 +209,33 @@ function MinerLog() {
     return () => clearInterval(id);
   }, [open]);
   useEffect(() => {
-    const el = ref.current;
+    // The scrolling element is ScrollArea's viewport, inside the root the ref holds.
+    const el = ref.current?.querySelector<HTMLElement>("[data-slot=scroll-area-viewport]");
     if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80)
       el.scrollTop = el.scrollHeight;
   }, [logs]);
   return (
-    <details
+    <Collapsible
       className="group/log rounded-2xl border border-line bg-surface shadow-[var(--highlight)]"
-      onToggle={(e) => setOpen(e.currentTarget.open)}
+      onOpenChange={setOpen}
     >
-      <summary className="flex min-h-12 cursor-default list-none items-center justify-between gap-3 px-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+      <CollapsibleTrigger className="w-full text-left flex min-h-12 cursor-default items-center justify-between gap-3 px-4 text-sm font-semibold">
         {t("mining.logs")}
-        <span className="text-xs font-normal text-faint group-open/log:hidden">{t("mining.logs.show")}</span>
-      </summary>
+        <span className="text-xs font-normal text-faint group-data-[state=open]/log:hidden">{t("mining.logs.show")}</span>
+      </CollapsibleTrigger>
+<CollapsibleContent>
       <div className="border-t border-line p-3">
         {logs.length === 0 ? (
           <p className="px-1 py-4 text-center text-sm text-faint">{t("mining.logs.empty")}</p>
         ) : (
-          <pre
-            ref={ref}
-            className="max-h-80 overflow-auto rounded-lg bg-bg p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted"
-            aria-live="off"
-          >
-            {logs.slice(-300).join("\n")}
-          </pre>
+          <ScrollArea ref={ref} className="rounded-lg bg-bg [&>[data-slot=scroll-area-viewport]]:max-h-80">
+            <pre className="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted" aria-live="off">
+              {logs.slice(-300).join("\n")}
+            </pre>
+          </ScrollArea>
         )}
       </div>
-    </details>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

@@ -1,10 +1,11 @@
 import { Trash2 } from "lucide-react";
+import { Tip } from "./ui";
 import { useEffect, useState } from "react";
 import { api, errorText, fleet, type MiningProfile, type OpResult, type PoolInfo } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { useLang } from "./fleet";
-import { Button, cx, Field, inputClass, Modal, Toggle } from "./ui";
+import  { Button, Field, Input, Modal, Select, Toggle } from "./ui";
 
 /**
  * "Change settings…" for one device or a selection: the fields of a mining setup, applied
@@ -54,7 +55,7 @@ export function ChangeSettings({ ids, label, onClose, onDone }: { ids: string[];
           <Button variant="ghost" onClick={onClose}>
             {t("cancel")}
           </Button>
-          <Button variant="primary" loading={busy} disabled={empty || (save && !name.trim())} onClick={apply}>
+          <Button variant="default" loading={busy} disabled={empty || (save && !name.trim())} onClick={apply}>
             {t("fleet.profiles.applyTo", { n: ids.length })}
           </Button>
         </>
@@ -64,29 +65,22 @@ export function ChangeSettings({ ids, label, onClose, onDone }: { ids: string[];
         {profiles.length > 0 && (
           <div className="flex items-end gap-2">
             <Field label={t("fleet.change.from")}>
-              <select
-                className={inputClass}
-                value={from?.id ?? ""}
-                onChange={(e) => {
-                  const p = profiles.find((x) => String(x.id) === e.target.value) ?? null;
+              <Select
+                value={from ? String(from.id) : ""}
+                onChange={(v) => {
+                  const p = profiles.find((x) => String(x.id) === v) ?? null;
                   setFrom(p);
                   setName(p?.name ?? "");
                   setSeed(seed + 1);
                 }}
-              >
-                <option value="">{t("fleet.change.fromNone")}</option>
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                items={[{ value: "", label: t("fleet.change.fromNone") }, ...profiles.map((p) => ({ value: String(p.id), label: p.name }))]}
+              />
             </Field>
             {from && (
-              <Button
+              <Tip content={t("fleet.profiles.delete")}><Button
                 variant="ghost"
                 aria-label={t("fleet.profiles.delete")}
-                title={t("fleet.profiles.delete")}
+               
                 onClick={() =>
                   fleet
                     .deleteProfile(from.id)
@@ -95,7 +89,7 @@ export function ChangeSettings({ ids, label, onClose, onDone }: { ids: string[];
                 }
               >
                 <Trash2 />
-              </Button>
+              </Button></Tip>
             )}
           </div>
         )}
@@ -104,7 +98,7 @@ export function ChangeSettings({ ids, label, onClose, onDone }: { ids: string[];
           <Toggle checked={save} onChange={setSave} label={t("fleet.change.save")} description={t("fleet.change.save.hint")} />
           {save && (
             <Field label={t("fleet.profiles.name")}>
-              <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("fleet.profiles.name.ph")} />
+              <Input  value={name} onChange={(e) => setName(e.target.value)} placeholder={t("fleet.profiles.name.ph")} />
             </Field>
           )}
           <p className="text-xs text-faint">{t("fleet.profiles.applyNote")}</p>
@@ -155,55 +149,52 @@ export function Fields({ p, onChange }: { p: MiningProfile | null; onChange: (d:
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("fleet.coin")} hint={t("fleet.profiles.coin.hint")}>
-          <input className={inputClass} value={coin} onChange={(e) => setCoin(e.target.value)} placeholder="AUTO, XMR, RVN…" spellCheck={false} />
+          <Input  value={coin} onChange={(e) => setCoin(e.target.value)} placeholder="AUTO, XMR, RVN…" spellCheck={false} />
         </Field>
         <Field label={t("fleet.pool")}>
-          <select className={inputClass} value={pool} onChange={(e) => setPool(e.target.value)}>
-            <option value="">{t("fleet.profiles.keep")}</option>
-            {catalog.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={pool}
+            onChange={setPool}
+            items={[{ value: "", label: t("fleet.profiles.keep") }, ...catalog.map((x) => ({ value: x.id, label: x.name }))]}
+          />
         </Field>
       </div>
       <Field label={t("fleet.wallet")} hint={t("fleet.wallet.hint")}>
-        <input className={cx(inputClass, "num")} value={wallet} onChange={(e) => setWallet(e.target.value)} spellCheck={false} autoComplete="off" />
+        <Input className="num" value={wallet} onChange={(e) => setWallet(e.target.value)} spellCheck={false} autoComplete="off" />
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label={t("fleet.worker")} hint={t("fleet.profiles.worker.hint")}>
-          <input className={inputClass} value={worker} onChange={(e) => setWorker(e.target.value)} placeholder="{device}" spellCheck={false} />
+          <Input  value={worker} onChange={(e) => setWorker(e.target.value)} placeholder="{device}" spellCheck={false} />
         </Field>
         <Field label={t("fleet.preset")}>
-          <select className={inputClass} value={preset} onChange={(e) => setPreset(e.target.value)}>
-            <option value="">{t("fleet.profiles.keep")}</option>
-            {(["eco", "balanced", "performance"] as const).map((x) => (
-              <option key={x} value={x}>
-                {t(`hw.mode.${x}`)}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={preset}
+            onChange={setPreset}
+            items={[
+              { value: "", label: t("fleet.profiles.keep") },
+              ...(["eco", "balanced", "performance"] as const).map((x) => ({ value: x, label: t(`hw.mode.${x}`) })),
+            ]}
+          />
         </Field>
         <Field label={t("hw.maxTemp")}>
-          <input className={inputClass} inputMode="numeric" value={maxTemp} onChange={(e) => setMaxTemp(e.target.value.replace(/\D/g, ""))} placeholder="85" />
+          <Input  inputMode="numeric" value={maxTemp} onChange={(e) => setMaxTemp(e.target.value.replace(/\D/g, ""))} placeholder="85" />
         </Field>
       </div>
       <Toggle checked={autoRestart} onChange={setAutoRestart} label={t("fleet.profiles.autoRestart")} />
       <Toggle checked={start} onChange={setStart} label={t("fleet.profiles.start")} description={t("fleet.profiles.start.hint")} />
       <h3 className="pt-2 text-sm font-semibold text-fg">{t("fleet.profiles.asics")}</h3>
       <Field label={t("fleet.asic.url")}>
-        <input className={inputClass} value={asicUrl} onChange={(e) => setAsicUrl(e.target.value)} placeholder="stratum+tcp://pool.example:3333" spellCheck={false} />
+        <Input  value={asicUrl} onChange={(e) => setAsicUrl(e.target.value)} placeholder="stratum+tcp://pool.example:3333" spellCheck={false} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label={t("fleet.asic.user")}>
-          <input className={inputClass} value={asicUser} onChange={(e) => setAsicUser(e.target.value)} placeholder="bc1q….{device}" spellCheck={false} />
+          <Input  value={asicUser} onChange={(e) => setAsicUser(e.target.value)} placeholder="bc1q….{device}" spellCheck={false} />
         </Field>
         <Field label={t("fleet.asic.password")}>
-          <input className={inputClass} value={asicPass} onChange={(e) => setAsicPass(e.target.value)} placeholder="x" />
+          <Input  value={asicPass} onChange={(e) => setAsicPass(e.target.value)} placeholder="x" />
         </Field>
         <Field label={t("fleet.profiles.algo")}>
-          <input className={inputClass} value={algo} onChange={(e) => setAlgo(e.target.value)} placeholder="sha256d" spellCheck={false} />
+          <Input  value={algo} onChange={(e) => setAlgo(e.target.value)} placeholder="sha256d" spellCheck={false} />
         </Field>
       </div>
     </div>

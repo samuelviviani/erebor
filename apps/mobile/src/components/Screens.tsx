@@ -1,13 +1,13 @@
 import { Stack } from "expo-router";
+import type { ReactNode } from "react";
 import { useColors } from "@/lib/theme";
 
-/** Each tab is a stack with native headers (large titles on iOS). */
-export default function TabStack() {
+/** The app's one navigation stack, with native headers (large title on the overview). */
+export function Screens({ children }: { children?: ReactNode }) {
   const c = useColors();
   return (
     <Stack
       screenOptions={{
-        headerLargeTitle: true,
         headerLargeTitleShadowVisible: false,
         headerShadowVisible: false,
         headerStyle: { backgroundColor: c.bg },
@@ -15,7 +15,8 @@ export default function TabStack() {
         headerTitleStyle: { color: c.fg },
         headerLargeTitleStyle: { color: c.fg },
         contentStyle: { backgroundColor: c.bg },
-      }}
-    />
+      }}>
+      {children}
+    </Stack>
   );
 }

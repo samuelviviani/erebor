@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast as sonner } from "sonner";
 import { create } from "zustand";
 import { api, errorText, fleet, own, setTarget, statusOf, type AppConfig, type AppInfo, type FleetEvent, type FleetList, type Preset, type Status } from "./api";
 
@@ -11,8 +12,7 @@ export type Page =
   | "settings"
   | "computerSettings"
   | "devices"
-  | "device"
-  | "notifications";
+  | "device";
 
 /** Whether a computer mines or only manages the others (mirror of `AppConfig::mines_here`). */
 export function minesHere(c: AppConfig | null | undefined) {
@@ -101,13 +101,7 @@ function resume(list: Sample[] | undefined): Sample[] {
   return [...recent, { ts: now, gap: true, cpu: 0, cpuTemp: null, cpuPower: null, power: null, hash: null, gpus: [] }];
 }
 
-export interface Toast {
-  id: number;
-  level: "info" | "warning" | "error";
-  text: string;
-  /** Same message repeated: shown once with "×count". */
-  count: number;
-}
+export type ToastLevel = "info" | "warning" | "error";
 
 interface AppStore {
   page: Page;
@@ -115,7 +109,6 @@ interface AppStore {
   config: AppConfig | null;
   status: Status | null;
   loadError: string | null;
-  toasts: Toast[];
   history: Sample[];
   /** Coin being switched to (the miner restarts), for the status line. */
   coinBusy: string | null;
@@ -170,16 +163,18 @@ interface AppStore {
   /** Notifications up to this time (unix s) have been seen; remembered per viewer. */
   seenTs: number;
   markSeen: () => void;
+  /** Notifications deleted from the list: one by one (`noteId`), or all up to `before`. */
+  hiddenNotes: HiddenNotes;
+  hideNote: (id: string) => void;
+  clearNotes: () => void;
   init: () => Promise<void>;
   refreshStatus: () => Promise<void>;
   /** Persist a modified config; returns the saved config or throws an error string. */
   saveConfig: (next: AppConfig) => Promise<AppConfig>;
   exitDemo: () => Promise<void>;
   setConfig: (c: AppConfig) => void;
-  toast: (level: Toast["level"], text: string) => void;
-  dismissToast: (id: number) => void;
-  /** Pause auto-dismiss while the pointer is on the notifications. */
-  holdToasts: (hold: boolean) => void;
+  /** A Sonner toast; the same message again updates it with "×count" instead of stacking. */
+  toast: (level: ToastLevel, text: string) => void;
 }
 
 const TARGET_KEY = "erebor.target";
@@ -193,6 +188,29 @@ function readTarget() {
 /** The shown computer's own language and theme, kept while the UI uses this one's. */
 let remoteUi: Pick<AppConfig, "language" | "theme"> | null = null;
 
+export interface HiddenNotes {
+  before: number;
+  ids: string[];
+}
+const HIDDEN_KEY = "erebor.notificationsHidden";
+function readHidden(): HiddenNotes {
+  try {
+    const v = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "null");
+    if (v && typeof v.before === "number" && Array.isArray(v.ids)) return v;
+  } catch {
+    /* none saved, or unreadable */
+  }
+  return { before: 0, ids: [] };
+}
+/** Deleting is per viewer, like "seen": the history itself stays with each engine. */
+function saveHidden(h: HiddenNotes) {
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(h));
+  } catch {
+    /* per-viewer convenience only */
+  }
+}
+
 function readSeen() {
   try {
     return Number(localStorage.getItem("erebor.notificationsSeen")) || 0;
@@ -201,13 +219,10 @@ function readSeen() {
   }
 }
 
-let toastSeq = 0;
 const TOAST_MS = { info: 3500, warning: 6000, error: 8000 } as const;
-const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
-function scheduleToast(id: number, ms: number) {
-  clearTimeout(toastTimers.get(id));
-  toastTimers.set(id, setTimeout(() => useApp.getState().dismissToast(id), ms));
-}
+const TOAST_SHOW = { info: sonner.success, warning: sonner.warning, error: sonner.error };
+/** How many times each shown toast has repeated (its Sonner id is level + text). */
+const toastCounts = new Map<string, number>();
 
 /** Another computer's config, shown in this computer's language and theme. */
 function view(c: AppConfig): AppConfig {
@@ -269,7 +284,6 @@ export const useApp = create<AppStore>((set, get) => ({
   config: null,
   status: null,
   loadError: null,
-  toasts: [],
   history: [],
   coinBusy: null,
   setCoinBusy: (coinBusy) => set({ coinBusy }),
@@ -359,6 +373,19 @@ export const useApp = create<AppStore>((set, get) => ({
   fleet: null,
   events: [],
   seenTs: readSeen(),
+  hiddenNotes: readHidden(),
+  hideNote: (id) => {
+    const h = get().hiddenNotes;
+    // ponytail: last 500 ids only; "Delete all" covers anything older.
+    const next = { before: h.before, ids: [...h.ids, id].slice(-500) };
+    set({ hiddenNotes: next });
+    saveHidden(next);
+  },
+  clearNotes: () => {
+    const next = { before: Math.floor(Date.now() / 1000), ids: [] };
+    set({ hiddenNotes: next });
+    saveHidden(next);
+  },
   markSeen: () => {
     const seenTs = Math.floor(Date.now() / 1000);
     set({ seenTs });
@@ -446,22 +473,16 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   setConfig: (config) => set({ config: view(config) }),
   toast: (level, text) => {
-    const list = get().toasts;
-    const same = list.find((t) => t.level === level && t.text === text);
-    const next = same ? { ...same, count: same.count + 1 } : { id: ++toastSeq, level, text, count: 1 };
-    set({ toasts: [...list.filter((t) => t !== same), next].slice(-5) });
-    scheduleToast(next.id, TOAST_MS[level]);
-  },
-  dismissToast: (id) => {
-    clearTimeout(toastTimers.get(id));
-    toastTimers.delete(id);
-    set({ toasts: get().toasts.filter((t) => t.id !== id) });
-  },
-  holdToasts: (hold) => {
-    for (const t of get().toasts) {
-      if (hold) clearTimeout(toastTimers.get(t.id));
-      else scheduleToast(t.id, 2500);
-    }
+    const id = `${level}:${text}`;
+    const count = (toastCounts.get(id) ?? 0) + 1;
+    toastCounts.set(id, count);
+    const gone = () => toastCounts.delete(id);
+    TOAST_SHOW[level](count > 1 ? `${text} ×${count}` : text, {
+      id,
+      duration: TOAST_MS[level],
+      onDismiss: gone,
+      onAutoClose: gone,
+    });
   },
 }));
 

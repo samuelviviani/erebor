@@ -21,15 +21,7 @@ import {
 import { hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp, useRemote } from "../lib/store";
-import {
-  Badge,
-  Button,
-  Field,
-  inputClass,
-  Notice,
-  Progress,
-  Toggle,
-} from "./ui";
+import { Badge, Button, Field, Input, Notice, Progress, Tip, Toggle } from "./ui";
 
 /** Kryptex sign-in: after login it shows the account's real BTC balance. */
 export const KRYPTEX_LOGIN = "https://www.kryptex.com/login";
@@ -122,14 +114,14 @@ export function WalletInput({
       }
     >
       {/* One line: what matters is the validation below, not reading 95 characters. */}
-      <input
+      <Input
         value={value}
         onChange={(e) => onChange(e.target.value.trim())}
         spellCheck={false}
         autoComplete="off"
         placeholder={placeholder ?? "krx… / bc1… / 4…"}
         aria-invalid={state ? !state.ok : undefined}
-        className={`${inputClass} font-mono text-xs`}
+        className="font-mono text-xs"
       />
     </Field>
   );
@@ -206,19 +198,17 @@ export function PoolForm({
       {custom && (
         <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
           <Field label={t("onb.pool.host")}>
-            <input
-              className={inputClass}
+            <Input
               value={pool.host}
               onChange={(e) =>
                 onChange({ ...pool, host: e.target.value.trim() })
               }
               placeholder="pool.example.org"
               spellCheck={false}
-            />
+ />
           </Field>
           <Field label={t("onb.pool.port")}>
-            <input
-              className={inputClass}
+            <Input
               type="number"
               min={1}
               max={65535}
@@ -232,7 +222,7 @@ export function PoolForm({
                   ),
                 })
               }
-            />
+ />
           </Field>
         </div>
       )}
@@ -285,7 +275,7 @@ export function JobProgress() {
             `${(job.value / 1e6).toFixed(1)} MB`}
         </span>
       </div>
-      <Progress value={job.progress} />
+      <Progress value={Math.max(3, Math.round(job.progress * 100))} className="bar-live h-1.5 bg-surface-3" />
       {job.error && (
         <p className="text-xs text-danger">{translateError(lang, job.error)}</p>
       )}
@@ -335,7 +325,7 @@ export function DefenderConsent({ onSkip }: { onSkip?: () => void }) {
       </p>
       <p className="mt-1 text-muted">{t("defender.body")}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button variant="primary" onClick={allow} loading={busy}>
+        <Button variant="default" onClick={allow} loading={busy}>
           <ShieldCheck className="size-4" /> {t("defender.allow")}
         </Button>
         {onSkip && (
@@ -407,20 +397,20 @@ export function MinerSetup({ kind = "xmrig" }: { kind?: MinerKind }) {
             {label} {m.version}
           </span>
           {m.verified ? (
-            <Badge tone="ok">
+            <Badge variant="success">
               <ShieldCheck className="size-3.5" /> {t("mining.verified")}
             </Badge>
           ) : (
-            <Badge tone="warn">
+            <Badge variant="warning">
               <ShieldAlert className="size-3.5" /> {t("mining.unverified")}
             </Badge>
           )}
-          <span
+          <Tip content={m.path}><span
             className="w-full truncate font-mono text-xs text-faint"
-            title={m.path}
+           
           >
             {m.path}
-          </span>
+          </span></Tip>
         </div>
       ) : (
         <p className="text-sm text-muted">{t("mining.notConfigured")}</p>
@@ -431,17 +421,17 @@ export function MinerSetup({ kind = "xmrig" }: { kind?: MinerKind }) {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button
-          variant={m.path && !outdated ? "secondary" : "primary"}
+        <Tip content={t("mining.install.tip", { v: pinnedVersion })}><Button
+          variant={m.path && !outdated ? "outline" : "default"}
           onClick={install}
           disabled={!pinned || busy}
-          title={t("mining.install.tip", { v: pinnedVersion })}
+         
         >
           <Download className="size-4" />{" "}
           {outdated
             ? t("mining.update", { m: label, v: pinnedVersion })
             : t("mining.install", { m: label })}
-        </Button>
+        </Button></Tip>
         {select && (
           <Button onClick={select} disabled={busy}>
             <FolderOpen className="size-4" /> {t("mining.select", { m: label })}

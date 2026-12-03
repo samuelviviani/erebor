@@ -8,6 +8,7 @@
     "expo-constants": "58.0.16",
     "expo-dev-client": "58.0.22",
     "expo-font": "58.0.12",
+    "expo-glass-effect": "58.0.6",
     "expo-haptics": "58.0.8",
     "expo-linking": "58.0.17",
     "expo-local-authentication": "58.0.3",
@@ -16,8 +17,8 @@
     "expo-secure-store": "58.0.3",
     "expo-splash-screen": "58.0.15",
     "expo-status-bar": "58.0.5",
-    "expo-symbols": "58.0.5",
     "expo-system-ui": "58.0.7",
+    "lucide-react-native": "1.73.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
@@ -54,6 +55,11 @@
     "testPathIgnorePatterns": [
       "/node_modules/",
       "/e2e/"
-    ]
+    ],
+    "moduleNameMapper": {
+      "^react-native-reanimated$": "<rootDir>/jest/reanimated.js",
+      "^react-native-reanimated/mock$": "<rootDir>/jest/reanimated-mock.js",
+      "^lucide-react-native$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js"
+    }
   }
 }

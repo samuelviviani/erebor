@@ -5,7 +5,7 @@ import { hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { CoinIcon } from "./CoinIcon";
-import { cx } from "./ui";
+import { cx, Tip } from "./ui";
 
 type Phase = "running" | "paused" | "error" | "stopped";
 
@@ -164,12 +164,12 @@ export function StatusBar({ control = true }: { control?: boolean }) {
       {/* The power key from Home, small, at the far right: it shows the state and is the
           switch on every page, and the text beside it never moves. */}
       {status && control && (
-        <button
+        <Tip content={active ? t("dash.stop.long") : t("dash.start.long")}><button
           type="button"
           onClick={toggle}
           disabled={busy || (!active && !!status.startBlocker)}
           aria-label={active ? t("dash.stop.long") : t("dash.start.long")}
-          title={active ? t("dash.stop.long") : t("dash.start.long")}
+         
           className="group press shrink-0 rounded-full disabled:opacity-50"
         >
           <PowerKnob
@@ -178,7 +178,7 @@ export function StatusBar({ control = true }: { control?: boolean }) {
             busy={busy || phase.busy}
             size="sm"
           />
-        </button>
+        </button></Tip>
       )}
     </div>
   );

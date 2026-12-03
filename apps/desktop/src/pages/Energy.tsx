@@ -2,18 +2,8 @@ import { CalendarClock, Clock, MousePointer2, Plus, TrendingDown, X, Zap } from 
 import { DayPlan } from "../components/DayPlan";
 import { Heating, SolarRows, ThermostatRows } from "../components/EnergySensors";
 import { PageTitle } from "../components/Layout";
-import {
-  compact,
-  DAYS,
-  Group,
-  Item,
-  NumberField,
-  Sub,
-  SubField,
-  Toggles,
-  type Props,
-} from "../components/rows";
-import { Button, cx, Switch as Sw } from "../components/ui";
+import { DAYS, Group, Item, NumberField, type Props, Sub, SubField, Toggles } from "../components/rows";
+import { Button, cx, Input, Switch as Sw } from "../components/ui";
 import { type AppConfig, type PriceBand } from "../lib/api";
 import { minutesToTime, timeToMinutes } from "../lib/format";
 import { useT } from "../lib/i18n";
@@ -64,9 +54,9 @@ export default function Energy() {
             hint={t("settings.stopUnprofitable.hint")}
           >
             <Sw
-              label={t("settings.stopUnprofitable")}
+              aria-label={t("settings.stopUnprofitable")}
               checked={c.energy.stopIfUnprofitable}
-              onChange={(stopIfUnprofitable) =>
+              onCheckedChange={(stopIfUnprofitable) =>
                 save({ ...c, energy: { ...c.energy, stopIfUnprofitable } })
               }
             />
@@ -91,9 +81,9 @@ export default function Energy() {
           )}
           <Item icon={<CalendarClock />} tone="orange" label={t("settings.schedule")} hint={t("settings.schedule.desc")}>
             <Sw
-              label={t("settings.schedule")}
+              aria-label={t("settings.schedule")}
               checked={c.schedule.enabled}
-              onChange={(enabled) =>
+              onCheckedChange={(enabled) =>
                 save({ ...c, schedule: { ...c.schedule, enabled } })
               }
             />
@@ -155,21 +145,21 @@ function TimeRange({
   return (
     <span className="inline-flex flex-wrap items-center gap-2 text-muted">
       {t("settings.schedule.from")}
-      <input
+      <Input
         type="time"
         aria-label={t("settings.schedule.from")}
-        className={compact}
+        className="w-auto"
         defaultValue={minutesToTime(start)}
         onBlur={(e) => onStart(timeToMinutes(e.target.value))}
-      />
+ />
       {t("settings.schedule.to")}
-      <input
+      <Input
         type="time"
         aria-label={t("settings.schedule.to")}
-        className={compact}
+        className="w-auto"
         defaultValue={minutesToTime(end)}
         onBlur={(e) => onEnd(timeToMinutes(e.target.value))}
-      />
+ />
     </span>
   );
 }
@@ -190,9 +180,9 @@ function IdleRow({ c, save }: Props) {
         hint={t("settings.idle.hint")}
       >
         <Sw
-          label={t("settings.idle")}
+          aria-label={t("settings.idle")}
           checked={on}
-          onChange={(v) => set(v ? 5 : null)}
+          onCheckedChange={(v) => set(v ? 5 : null)}
         />
       </Item>
       {on && (

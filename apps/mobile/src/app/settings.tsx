@@ -2,7 +2,8 @@ import Constants from "expo-constants";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, Switch, View } from "react-native";
-import { Dot, Row, Section, Segmented, stateTone, Txt } from "@/components/ui";
+import { Bell, BellRing, KeyRound, LogOut, Monitor, Moon, ScanFace, Smartphone, Sun } from "lucide-react-native";
+import { Row, Section, Segmented, SwitchRow, Txt } from "@/components/ui";
 import { fleet } from "@/lib/api";
 import { errorText, useLang, useT } from "@/lib/i18n";
 import { disablePush, enablePush } from "@/lib/push";
@@ -29,7 +30,7 @@ export default function Settings() {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-      <Stack.Screen options={{ title: t("tab.settings") }} />
+      <Stack.Screen options={{ title: t("settings.title") }} />
 
       <Section title={t("settings.language")}>
         <View style={styles.pad}>
@@ -37,9 +38,9 @@ export default function Settings() {
             value={prefs.lang}
             onChange={(lang) => setPrefs({ lang })}
             options={[
-              { value: "system", label: t("settings.system") },
-              { value: "it", label: "Italiano" },
-              { value: "en", label: "English" },
+              { value: "system", label: t("settings.system"), icon: Smartphone },
+              { value: "it", label: "🇮🇹 Italiano" },
+              { value: "en", label: "🇬🇧 English" },
             ]}
           />
         </View>
@@ -51,25 +52,22 @@ export default function Settings() {
             value={prefs.theme}
             onChange={(theme) => setPrefs({ theme })}
             options={[
-              { value: "dark", label: t("settings.dark") },
-              { value: "light", label: t("settings.light") },
-              { value: "system", label: t("settings.system") },
+              { value: "dark", label: t("settings.dark"), icon: Moon },
+              { value: "light", label: t("settings.light"), icon: Sun },
+              { value: "system", label: t("settings.system"), icon: Monitor },
             ]}
           />
         </View>
       </Section>
 
       <Section title={t("settings.security")} footer={t("settings.biometric_hint")}>
-        <Row
-          label={t("settings.biometric")}
-          last
-          right={<Switch value={prefs.biometric} onValueChange={(biometric) => setPrefs({ biometric })} trackColor={{ true: c.go }} />}
-        />
+        <SwitchRow icon={{ icon: ScanFace, color: "green" }} label={t("settings.biometric")} last value={prefs.biometric} onChange={(biometric) => setPrefs({ biometric })} />
       </Section>
 
       {mode === "real" ? (
         <Section title={t("settings.notifications")} footer={t("settings.push_hint")}>
           <Row
+            icon={{ icon: Bell, color: "red" }}
             label={t("settings.push")}
             last={!prefs.pushToken || !tester}
             right={
@@ -83,27 +81,14 @@ export default function Settings() {
             }
           />
           {prefs.pushToken && tester ? (
-            <Row label={t("settings.push_test")} tone="accent" last onPress={() => tryIt(() => fleet.engine(tester.id, "test_notify"))} />
+            <Row icon={{ icon: BellRing, color: "blue" }} label={t("settings.push_test")} tone="accent" last onPress={() => tryIt(() => fleet.engine(tester.id, "test_notify"))} />
           ) : null}
         </Section>
       ) : null}
 
-      <Section title={t("settings.devices")}>
-        {(list?.devices ?? []).map((d) => (
-          <Row
-            key={d.id}
-            left={<Dot tone={stateTone(d)} />}
-            label={d.name}
-            chevron
-            onPress={() => router.push({ pathname: "/home/[id]", params: { id: d.id } })}
-          />
-        ))}
-        <Row label={t("welcome.pair")} tone="accent" last onPress={() => router.push("/pair")} />
-      </Section>
-
       {list?.identity && mode === "real" ? (
         <Section title={t("settings.identity")} footer={t("settings.identity_hint")}>
-          <Row label={<Txt style={{ fontFamily: "Menlo" }}>{list.identity}</Txt>} last />
+          <Row icon={{ icon: KeyRound, color: "gray" }} label={<Txt style={{ fontFamily: "Menlo" }}>{list.identity}</Txt>} last />
         </Section>
       ) : null}
 
@@ -111,6 +96,7 @@ export default function Settings() {
         <Section title={t("settings.demo")}>
           <Row
             testID="settings-exit-demo"
+            icon={{ icon: LogOut, color: "blue" }}
             label={t("settings.exit_demo")}
             tone="accent"
             last

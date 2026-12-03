@@ -72,9 +72,9 @@ export default function Computer() {
           </Item>
           <Item icon={<ShieldAlert />} tone="orange" label={t("hw.stopOnOverheat")}>
             <Sw
-              label={t("hw.stopOnOverheat")}
+              aria-label={t("hw.stopOnOverheat")}
               checked={c.safety.stopOnOverheat}
-              onChange={(stopOnOverheat) =>
+              onCheckedChange={(stopOnOverheat) =>
                 save({ ...c, safety: { ...c.safety, stopOnOverheat } })
               }
             />
@@ -86,9 +86,9 @@ export default function Computer() {
             hint={t("settings.autoRestart.desc")}
           >
             <Sw
-              label={t("settings.autoRestart")}
+              aria-label={t("settings.autoRestart")}
               checked={c.safety.autoRestart}
-              onChange={(autoRestart) =>
+              onCheckedChange={(autoRestart) =>
                 save({ ...c, safety: { ...c.safety, autoRestart } })
               }
             />

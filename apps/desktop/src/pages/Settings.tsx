@@ -1,7 +1,6 @@
 import {
   Bell,
   CalendarDays,
-  Send,
   Upload,
   Download,
   Languages,
@@ -14,21 +13,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageTitle } from "../components/Layout";
-import {
-  Group,
-  Item,
-  NumberField,
-  TextField,
-  type Props,
-} from "../components/rows";
-import {
-  Button,
-  compactInput,
-  cx,
-  Flag,
-  Segmented,
-  Switch as Sw,
-} from "../components/ui";
+import { Group, Item, NumberField, type Props } from "../components/rows";
+import { Button, Flag, Input, Segmented, Switch as Sw } from "../components/ui";
 import { api, errorText, fleet, inApp, local, own as ownApi, systemNotify, type AppConfig, type FleetSettings } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
 import { changed, minesHere, useApp, useEdited, useHeld, useRemote } from "../lib/store";
@@ -129,7 +115,7 @@ function LoginItem() {
   if (login == null || shown == null) return null;
   return (
     <Item icon={<LogIn />} tone="gray" label={t("startup.login")} hint={t("startup.login.desc")}>
-      <Sw label={t("startup.login")} checked={shown} onChange={setLogin} />
+      <Sw aria-label={t("startup.login")} checked={shown} onCheckedChange={setLogin} />
     </Item>
   );
 }
@@ -192,9 +178,9 @@ function DevicesGroup({ c, save }: Props) {
         hint={t(mines ? "fleet.local.on" : c.onboardingCompleted ? "fleet.local.off" : "fleet.local.body")}
       >
         <Sw
-          label={t("fleet.local.title")}
+          aria-label={t("fleet.local.title")}
           checked={mines}
-          onChange={async (on) => {
+          onCheckedChange={async (on) => {
             await save({ ...c, mineHere: on });
             if (on && !c.onboardingCompleted) setSetupLocal(true);
           }}
@@ -212,7 +198,7 @@ function DevicesGroup({ c, save }: Props) {
             <NumberField label={t("fleet.settings.retention")} value={s.retentionDays} suffix={t("fleet.settings.days")} onCommit={(v) => v != null && set({ ...s, retentionDays: Math.min(3650, Math.max(1, Math.round(v))) })} />
           </Item>
           <Item label={t("fleet.settings.discovery")} hint={t("fleet.settings.discovery.hint")}>
-            <Sw label={t("fleet.settings.discovery")} checked={s.discovery} onChange={(discovery) => set({ ...s, discovery })} />
+            <Sw aria-label={t("fleet.settings.discovery")} checked={s.discovery} onCheckedChange={(discovery) => set({ ...s, discovery })} />
           </Item>
         </>
       )}
@@ -241,9 +227,9 @@ const minutes = (v: string) => {
 
 /**
  * Where problems are pushed: system notifications (sent by this app's notifier, also from
- * the tray) and a Telegram bot for the phone. "Test" sends on every channel that is on.
- * Another computer shown: only its own Telegram bot and quiet hours (its engine sends
- * those); this app's notifications stay this computer's.
+ * the tray) and the phones paired with the computer. "Test" sends on every channel that
+ * is on. Another computer shown: only its quiet hours (its engine pushes to its phones);
+ * this app's notifications stay this computer's.
  */
 /** `own`: this app's notifications (system ones too); else another computer's own. */
 export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
@@ -252,29 +238,30 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
   const remote = !own;
   const n = c.notify;
   const set = (p: Partial<typeof n>) => save({ ...c, notify: { ...n, ...p } });
-  const telegram = !!(n.telegramToken && n.telegramChat);
   const test = async () => {
     try {
       const desktop = n.desktop && !remote;
-      if (!desktop && !telegram) throw "notify_not_configured";
       if (desktop) await systemNotify(t("notify.test.title"), t("notify.test.body"));
-      if (telegram) await (own ? ownApi : api).testNotify();
+      // Paired phones: no phone is only an error when nothing else was sent.
+      await (own ? ownApi : api).testNotify().catch((e) => {
+        if (!desktop || errorText(e) !== "notify_not_configured") throw e;
+      });
       toast("info", t("notify.sent"));
     } catch (e) {
       toast("error", translateError(c.language, errorText(e)));
     }
   };
   const time = (label: string, value: number, key: "quietStart" | "quietEnd") => (
-    <input
+    <Input
       type="time"
       aria-label={label}
-      className={cx(compactInput, "num w-28")}
+      className="num w-28"
       value={hhmm(value)}
       onChange={(e) => {
         const m = minutes(e.target.value);
         if (m != null) set({ [key]: m });
       }}
-    />
+ />
   );
   return (
     <Group
@@ -287,7 +274,7 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
     >
       {!remote && (
         <Item icon={<Bell />} tone="red" label={t("notify.desktop")} hint={t("notify.desktop.hint")}>
-          <Sw label={t("notify.desktop")} checked={n.desktop} onChange={(desktop) => set({ desktop })} />
+          <Sw aria-label={t("notify.desktop")} checked={n.desktop} onCheckedChange={(desktop) => set({ desktop })} />
         </Item>
       )}
       <Item icon={<Moon />} tone="indigo" label={t("notify.quiet")} hint={t("notify.quiet.hint")}>
@@ -299,31 +286,14 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
               {time(t("notify.quiet"), n.quietEnd, "quietEnd")}
             </>
           )}
-          <Sw label={t("notify.quiet")} checked={n.quiet} onChange={(quiet) => set({ quiet })} />
+          <Sw aria-label={t("notify.quiet")} checked={n.quiet} onCheckedChange={(quiet) => set({ quiet })} />
         </div>
       </Item>
       {!remote && (
         <Item icon={<CalendarDays />} tone="green" label={t("notify.monthly")} hint={t("notify.monthly.hint")}>
-          <Sw label={t("notify.monthly")} checked={n.monthlySummary} onChange={(monthlySummary) => set({ monthlySummary })} />
+          <Sw aria-label={t("notify.monthly")} checked={n.monthlySummary} onCheckedChange={(monthlySummary) => set({ monthlySummary })} />
         </Item>
       )}
-      <Item icon={<Send />} tone="blue" label="Telegram" hint={t("notify.hint")}>
-        <div className="flex gap-2">
-          <TextField
-            secret
-            label={t("notify.telegramToken")}
-            value={n.telegramToken}
-            placeholder={t("notify.telegramToken")}
-            onCommit={(telegramToken) => set({ telegramToken })}
-          />
-          <TextField
-            label={t("notify.telegramChat")}
-            value={n.telegramChat}
-            placeholder={t("notify.telegramChat")}
-            onCommit={(telegramChat) => set({ telegramChat })}
-          />
-        </div>
-      </Item>
     </Group>
   );
 }

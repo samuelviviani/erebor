@@ -232,8 +232,8 @@ pnpm --filter @erebor/desktop tauri dev   # full desktop app (needs Rust + Tauri
 pnpm check                                # typecheck, tests, fmt, clippy, cargo test, audits
 ```
 
-Open `http://localhost:1420/?demo&page=devices` for the demo data used in the screenshots
-above. Full guide in [DEVELOPMENT.md](DEVELOPMENT.md); please read
+Open `http://localhost:1420/?demo&devices&page=devices` for the demo data used in the screenshots
+above (`?demo` alone shows the website's set: one Antminer S21 Pro mining Bitcoin). Full guide in [DEVELOPMENT.md](DEVELOPMENT.md); please read
 [CONTRIBUTING.md](CONTRIBUTING.md) before a pull request.
 
 ## Documentation

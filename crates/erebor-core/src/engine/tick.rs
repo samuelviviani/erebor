@@ -156,7 +156,7 @@ impl Engine {
             self.acc.power_j += p * eff;
             self.acc.power_secs += eff;
         }
-        if let Some(t) = self.live.cpu_temp_c {
+        if let Some(t) = self.mining_temp(self.coin.device) {
             self.acc.temp_sum += t as f64;
             self.acc.temp_n += 1;
         }
@@ -345,6 +345,20 @@ impl Engine {
                 .filter_map(|g| g.power_w)
                 .fold(None, |a, w| Some(a.unwrap_or(0.0) + w)),
             Device::Cpu => self.live.power_w,
+        }
+    }
+
+    /// Temperature of the part that mines: the hottest card for a GPU coin, else the CPU.
+    /// Stored with each sample, so the history never shows an idle part's reading.
+    pub(super) fn mining_temp(&self, device: Device) -> Option<f32> {
+        match device {
+            Device::Gpu => self
+                .live
+                .gpus
+                .iter()
+                .filter_map(|g| g.temp_c)
+                .reduce(f32::max),
+            Device::Cpu => self.live.cpu_temp_c,
         }
     }
 

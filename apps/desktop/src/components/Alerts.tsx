@@ -29,6 +29,8 @@ export function eventText(t: ReturnType<typeof useT>, lang: "en" | "it", e: Flee
 
 export interface Note {
   key: string;
+  /** Unique across computers (ids are per engine): what deleting it remembers. */
+  id: string;
   ts: number;
   level: "info" | "warning" | "error";
   text: string;
@@ -48,20 +50,24 @@ export function useNotes(): Note[] {
   // The status (and its alerts) is the shown computer's.
   const shownName = useApp((s) => s.fleet?.devices.find((d) => d.id === (s.target ?? "local"))?.name);
   const events = useApp((s) => s.events);
+  const hidden = useApp((s) => s.hiddenNotes);
   return useMemo(() => {
     const here = shownName ?? t("switcher.thisComputer");
     const local = (alerts ?? []).flatMap((a) => {
       const text = alertText(lang, a);
-      return text ? [{ key: `a${a.id}`, ts: a.ts, level: a.level, text, source: here }] : [];
+      return text ? [{ key: `a${a.id}`, id: `a${a.id}@${a.ts}`, ts: a.ts, level: a.level, text, source: here }] : [];
     });
     const devices = events
       .filter((e) => e.deviceId !== "local")
       .flatMap((e) => {
         const text = eventText(t, lang, e);
-        return text ? [{ key: `e${e.id}`, ts: e.ts, level: e.level, text, source: e.deviceName ?? t("fleet.alerts.general") }] : [];
+        return text ? [{ key: `e${e.id}`, id: `e${e.id}@${e.ts}`, ts: e.ts, level: e.level, text, source: e.deviceName ?? t("fleet.alerts.general") }] : [];
       });
-    return [...local, ...devices].sort((a, b) => b.ts - a.ts);
-  }, [alerts, events, lang, t, shownName]);
+    const gone = new Set(hidden.ids);
+    return [...local, ...devices]
+      .filter((n) => n.ts > hidden.before && !gone.has(n.id))
+      .sort((a, b) => b.ts - a.ts);
+  }, [alerts, events, lang, t, shownName, hidden]);
 }
 
 /** Warnings and errors not seen yet: the badge in the sidebar. */

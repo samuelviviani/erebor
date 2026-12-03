@@ -1,6 +1,6 @@
 //! Notifications for problems that need the person (warnings and errors Erebor can't
 //! fix by itself): the texts, shared by the desktop app's system notifications and the
-//! Telegram bot the user may set up.
+//! pushes to paired phones.
 //! Outgoing only: nothing listens.
 
 use crate::config::Notify;
@@ -226,11 +226,6 @@ pub fn quiet_now(n: &Notify) -> bool {
     n.is_quiet((now.hour() * 60 + now.minute()) as u16)
 }
 
-/// Telegram is set up.
-pub fn has_telegram(n: &Notify) -> bool {
-    !n.telegram_token.is_empty() && !n.telegram_chat.is_empty()
-}
-
 /// The previous calendar month (local time): label `YYYY-MM`, its name in `lang`, and
 /// its start and end as unix seconds.
 pub fn last_month(lang: &str) -> (String, String, i64, i64) {
@@ -333,32 +328,9 @@ pub fn month_summary(
     Some(s)
 }
 
-/// Sends to every configured channel; the first error is returned.
-pub fn send(n: &Notify, title: &str, body: &str) -> Result<(), String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(10))
-        .build();
-    let mut result = Ok(());
-    let mut keep = |r: Result<ureq::Response, ureq::Error>| {
-        if let (Err(e), Ok(())) = (r, &result) {
-            result = Err(e.to_string());
-        }
-    };
-    if !n.telegram_token.is_empty() && !n.telegram_chat.is_empty() {
-        let url = format!(
-            "https://api.telegram.org/bot{}/sendMessage",
-            n.telegram_token
-        );
-        keep(agent.post(&url).send_json(serde_json::json!({
-            "chat_id": n.telegram_chat,
-            "text": format!("{title}\n{body}"),
-        })));
-    }
-    result
-}
-
 /// Push to phones through Expo's push service (it forwards to Apple/Google). Only the
-/// title and body travel: the same short texts as Telegram, no address or amount.
+/// title and body travel: the same short texts as the system notifications, no address or
+/// amount.
 pub fn expo(tokens: &[String], title: &str, body: &str) -> Result<(), String> {
     if tokens.is_empty() {
         return Ok(());

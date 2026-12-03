@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { useEffect, useState } from "react";
 import { Logo } from "./components/Layout";
+import { Progress } from "./components/shadcn/progress";
 import { checkWithin, download } from "./components/Updater";
 import { inApp, launchReady, own } from "./lib/api";
 import { useT } from "./lib/i18n";
@@ -90,15 +91,10 @@ export default function Splash() {
           <p className="text-sm font-medium">
             {t(line.key, { v: line.v ?? "" })}
           </p>
-          <div className="h-1 w-40 overflow-hidden rounded-full bg-surface-2">
-            <div
-              className="bar-live h-full rounded-full transition-[width] duration-300"
-              style={{
-                width:
-                  progress == null ? "100%" : `${Math.round(progress * 100)}%`,
-              }}
-            />
-          </div>
+          <Progress
+            value={progress == null ? 100 : Math.round(progress * 100)}
+            className="bar-live h-1 w-40 bg-surface-2"
+          />
         </div>
       </div>
     </div>

@@ -15,6 +15,7 @@ import {
   TriangleAlert,
   Wallet as WalletIcon,
 } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../components/shadcn/collapsible";
 import { useState, type ReactNode } from "react";
 import { CoinAdvice } from "../components/Advice";
 import { useCoinChange, useCoinOptions } from "../components/CoinChange";
@@ -32,15 +33,7 @@ import {
   type PayoutMode,
 } from "../components/PayoutChoice";
 import { KRYPTEX_LOGIN } from "../components/shared";
-import {
-  Badge,
-  Button,
-  cx,
-  Explain,
-  Modal,
-  Notice,
-  Segmented,
-} from "../components/ui";
+import { Badge, Button, cx, Explain, Modal, Notice, Segmented, Tip } from "../components/ui";
 import { errorText, openExternal, type CoinOption } from "../lib/api";
 import { hashrate, money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
@@ -178,18 +171,20 @@ export default function Coins() {
         {section("gpu")}
         {section("cpu")}
         {asic.length > 0 && (
-          <details className="group/asic">
-            <summary className="flex cursor-default list-none items-center gap-2 px-1 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-              <ChevronRight className="size-4 text-faint transition-transform duration-200 group-open/asic:rotate-90" aria-hidden />
+          <Collapsible className="group/asic">
+            <CollapsibleTrigger className="w-full text-left flex cursor-default items-center gap-2 px-1 text-sm font-semibold">
+              <ChevronRight className="size-4 text-faint transition-transform duration-200 group-data-[state=open]/asic:rotate-90" aria-hidden />
               <Server className="size-4 text-faint" aria-hidden />
               <span>{t("coins.asic")}</span>
               <span className="text-xs font-normal text-faint">{t("coins.asic.short")}</span>
-            </summary>
+            </CollapsibleTrigger>
+<CollapsibleContent>
             <p className="mt-3 mb-3 max-w-2xl px-1 text-xs leading-relaxed text-faint">
               {t("coins.asic.note")}
             </p>
             {table("asic", asic)}
-          </details>
+            </CollapsibleContent>
+          </Collapsible>
         )}
       </div>
 
@@ -293,10 +288,10 @@ function PayoutCard() {
             {c.wallet ? t(`payout.${mode}.short`) : t("wallet.none")}
           </span>
           {c.wallet && (
-            <button
+            <Tip content={c.wallet}><button
               type="button"
               onClick={copy}
-              title={c.wallet}
+             
               aria-label={`${t("wallet.copy")} ${c.wallet}`}
               className="flex min-w-0 items-center gap-1.5 rounded-full border border-line bg-bg/50 px-2.5 py-0.5 font-mono text-xs text-muted transition-colors hover:border-line-strong hover:text-fg"
             >
@@ -306,7 +301,7 @@ function PayoutCard() {
               ) : (
                 <Copy className="size-3.5 shrink-0" />
               )}
-            </button>
+            </button></Tip>
           )}
           <Explain
             term={
@@ -329,7 +324,7 @@ function PayoutCard() {
             <ExternalLink /> {t("wallet.balance")}
           </Button>
         )}
-        <Button size="sm" variant={c.wallet ? "secondary" : "primary"} onClick={startEdit}>
+        <Button size="sm" variant={c.wallet ? "outline" : "default"} onClick={startEdit}>
           {c.wallet ? t("wallet.change") : t("wallet.set")}
         </Button>
       </div>
@@ -346,7 +341,7 @@ function PayoutCard() {
               {t("confirm.cancel")}
             </Button>
             <Button
-              variant="primary"
+              variant="default"
               onClick={save}
               loading={saving}
               disabled={!valid || draft.trim() === c.wallet}
@@ -438,7 +433,7 @@ function Row({
               <span className="text-sm font-medium">{coin.name}</span>
             )}
             <span className="text-xs text-faint">{coin.id}</span>
-            {now && <Badge tone="ok">{t("coins.auto.now")}</Badge>}
+            {now && <Badge variant="success">{t("coins.auto.now")}</Badge>}
             {best && !now && !blocker && <Badge>{t("coins.auto.best")}</Badge>}
             {excluded && <Badge>{t("coins.excluded")}</Badge>}
           </div>
@@ -450,15 +445,15 @@ function Row({
       </div>
 
       {/* Paid to, or what is missing */}
-      <p
+      <Tip content={blocker ? t(`coin.blocker.${blocker}`) : destination}><p
         className={cx(
           "col-span-2 row-start-2 truncate text-xs sm:col-span-1 sm:row-start-auto sm:text-sm",
           blocker ? (fixable ? "text-warn" : "text-faint") : "text-muted",
         )}
-        title={blocker ? t(`coin.blocker.${blocker}`) : destination}
+       
       >
         {blocker ? t(`coin.blocker.${blocker}`) : destination}
-      </p>
+      </p></Tip>
 
       {/* Per day */}
       <div className="num hidden text-right sm:block">
@@ -472,26 +467,26 @@ function Row({
 
       {fixable ? (
         // Same footprint as the settings button: the column is only 2.25rem wide.
-        <button
+        <Tip content={t("coins.addWallet")}><button
           type="button"
           onClick={onOpen}
           aria-label={`${t("coins.addWallet")} ${coin.name}`}
-          title={t("coins.addWallet")}
+         
           className="relative z-10 row-start-1 flex size-9 shrink-0 items-center justify-center justify-self-end rounded-full border border-accent/40 bg-accent-soft text-accent transition-colors hover:bg-accent-solid hover:text-accent-fg sm:row-start-auto"
         >
           <Plus className="size-4" />
-        </button>
+        </button></Tip>
       ) : (
         // Also on coins this PC can't mine: the sheet lists what is missing.
-        <button
+        <Tip content={t("coins.settings", { c: coin.name })}><button
           type="button"
           onClick={onOpen}
           aria-label={t("coins.settings", { c: coin.name })}
-          title={t("coins.settings", { c: coin.name })}
+         
           className="relative z-10 row-start-1 flex size-9 shrink-0 items-center justify-center justify-self-end rounded-full text-faint transition-colors hover:bg-surface-3 hover:text-fg sm:row-start-auto"
         >
           {manual && selected ? <Check className="size-4 text-accent" /> : <Settings2 className="size-4" />}
-        </button>
+        </button></Tip>
       )}
     </div>
   );

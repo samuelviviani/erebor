@@ -1,9 +1,11 @@
 import { Leaf, Scale, SlidersHorizontal, Zap, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import type { Preset } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { shareOf } from "../lib/store";
-import { cx } from "./ui";
+import { Slider } from "./shadcn/slider";
+import { ToggleGroup, ToggleGroupItem } from "./shadcn/toggle-group";
+import { Card, cx, Tip } from "./ui";
 
 /** Each mode has its own colour: Eco green, Balanced blue, Performance orange. */
 export const MODES: Record<Preset, { icon: LucideIcon; color: string; text: string }> = {
@@ -53,7 +55,6 @@ export function ModeSelector({
   compact?: boolean;
 }) {
   const t = useT();
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const meter = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const [pending, setPending] = useState<number | null>(null);
@@ -69,11 +70,6 @@ export function ModeSelector({
   // The colour follows the share: a custom 90% looks like Performance, 30% like Eco.
   const color = shown === "custom" ? shareColor(share) : mode.color;
 
-  const move = (i: number) => {
-    const next = (i + n) % n;
-    refs.current[next]?.focus();
-    onChange(list[next]);
-  };
   const commit = (v: number) => {
     setDrag(null);
     if (!onCustom) return;
@@ -88,12 +84,8 @@ export function ModeSelector({
 
   const meterShown = !compact;
   const slider = compact && value === "custom" && onCustom;
-  const release = () => {
-    if (draft != null && draft !== customPercent) onCustom?.(draft);
-    setDraft(null);
-  };
   return (
-    <div className="panel overflow-hidden p-1.5">
+    <Card className="overflow-hidden p-1.5">
       {/* The meter */}
       {meterShown && (
       <div className="px-3 pt-3 pb-2">
@@ -153,7 +145,14 @@ export function ModeSelector({
 
       {/* The modes */}
       <div className={cx(compact && "flex items-center gap-3")}>
-      <div role="radiogroup" aria-labelledby={labelledBy} className={cx("relative grid gap-1", compact ? "min-w-0 flex-1" : "mt-1")} style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+      <ToggleGroup
+        type="single"
+        value={value}
+        onValueChange={(v) => v && onChange(v as Preset)}
+        aria-labelledby={labelledBy}
+        className={cx("relative grid w-auto gap-1", compact ? "min-w-0 flex-1" : "mt-1")}
+        style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
+      >
         {idx >= 0 && (
           <span
             aria-hidden
@@ -161,27 +160,15 @@ export function ModeSelector({
             style={{ width: `calc((100% - ${(n - 1) * 4}px) / ${n})`, transform: `translateX(calc(${idx} * (100% + 4px)))` }}
           />
         )}
-        {list.map((id, i) => {
+        {list.map((id) => {
           const on = value === id;
           const Icon = MODES[id].icon;
           return (
-            <button
-              key={id}
-              ref={(el) => {
-                refs.current[i] = el;
-              }}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              tabIndex={on || (idx < 0 && i === 0) ? 0 : -1}
-              onClick={() => onChange(id)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowRight" || e.key === "ArrowDown") (e.preventDefault(), move(i + 1));
-                if (e.key === "ArrowLeft" || e.key === "ArrowUp") (e.preventDefault(), move(i - 1));
-              }}
-              title={t(`hw.mode.${id}.desc`)}
+            <Tip key={id} content={t(`hw.mode.${id}.desc`)}>
+            <ToggleGroupItem
+              value={id}
               className={cx(
-                "relative z-10 flex min-w-0 items-center justify-center rounded-2xl px-1 text-xs font-medium transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none",
+                "relative z-10 flex h-auto min-w-0 items-center justify-center rounded-2xl! px-1 text-xs font-medium transition-colors duration-300 hover:bg-transparent data-[state=on]:bg-transparent",
                 compact ? "gap-1.5 py-2" : "flex-col gap-1 py-2.5",
                 on ? MODES[id].text : "text-muted hover:text-fg",
               )}
@@ -189,10 +176,11 @@ export function ModeSelector({
             >
               <Icon className="size-4" aria-hidden />
               <span className={cx("max-w-full truncate", !compact && "text-2xs")}>{t(`hw.mode.${id}`)}</span>
-            </button>
+            </ToggleGroupItem>
+            </Tip>
           );
         })}
-      </div>
+      </ToggleGroup>
       {compact && !slider && (
         <span className="num shrink-0 pr-3 text-xs text-muted">
           <span className="text-sm font-semibold transition-colors duration-300" style={{ color }}>{share}%</span> {unit}
@@ -200,25 +188,28 @@ export function ModeSelector({
       )}
       </div>
       {slider && (
-        <label className="mt-1.5 flex items-center gap-3 border-t border-line px-3 pt-3 pb-2">
+        <div className="mt-1.5 flex items-center gap-3 border-t border-line px-3 pt-3 pb-2">
           <span className="shrink-0 text-xs text-muted">{t("hw.mode.custom.share", { u: unit })}</span>
-          <input
-            type="range"
+          <Slider
             min={5}
             max={100}
             step={5}
-            value={draft ?? share}
-            onChange={(e) => setDraft(Number(e.target.value))}
-            onPointerUp={release}
-            onKeyUp={release}
+            value={[draft ?? share]}
+            onValueChange={([v]) => setDraft(v)}
+            onValueCommit={([v]) => {
+              if (v !== customPercent) onCustom?.(v);
+              setDraft(null);
+            }}
+            aria-label={t("hw.mode.custom.share", { u: unit })}
             className="min-w-0 flex-1"
-            style={{ accentColor: shareColor(draft ?? share) }}
+            // The filled track takes the share's colour, like the meter.
+            style={{ "--accent-solid": shareColor(draft ?? share) } as CSSProperties}
           />
           <span className="num w-10 shrink-0 text-right text-sm font-semibold" style={{ color: shareColor(draft ?? share) }}>
             {draft ?? share}%
           </span>
-        </label>
+        </div>
       )}
-    </div>
+    </Card>
   );
 }

@@ -11,6 +11,7 @@ import {
   Square,
   type LucideIcon,
 } from "lucide-react";
+import { Kbd } from "./components/shadcn/kbd";
 import {
   useCallback,
   useEffect,
@@ -19,7 +20,7 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from "react";
-import { cx } from "./components/ui";
+import { cx, Tip } from "./components/ui";
 import { MODES } from "./components/ModeSelector";
 import {
   api,
@@ -169,9 +170,9 @@ export default function TrayPanel() {
         <Pickaxe className="size-5" />
         <span className="text-base font-semibold">Erebor</span>
         {status?.demo && (
-          <span className="text-2xs text-faint" title={t("demo.short")}>
+          <Tip content={t("demo.short")}><span className="text-2xs text-faint">
             Demo
-          </span>
+          </span></Tip>
         )}
         <span className="ml-auto">
           {config && (
@@ -522,7 +523,7 @@ function Row({
 
 const Rule = () => <hr className="border-line" />;
 const Shortcut = ({ children }: { children: ReactNode }) => (
-  <kbd className="ml-auto font-sans text-xs text-faint">{children}</kbd>
+  <Kbd className="ml-auto bg-transparent text-faint">{children}</Kbd>
 );
 
 /** The menu bar glyph (brand/erebor-tray.svg): a pickaxe in two strokes. */

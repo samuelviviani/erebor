@@ -6,6 +6,7 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import { RadioGroup, RadioGroupCard } from "./shadcn/radio-group";
 import { useState } from "react";
 import { openExternal } from "../lib/api";
 import { useT } from "../lib/i18n";
@@ -116,8 +117,7 @@ export function PayoutChoice({
     <div className="space-y-5">
       {/* Step 1: what you want to receive */}
       {choosePays && (
-        <div
-          role="radiogroup"
+        <RadioGroup value={pays}
           aria-label={t("payout.pays.title")}
           className="grid grid-cols-2 gap-2"
         >
@@ -125,11 +125,8 @@ export function PayoutChoice({
             const on = pays === p;
             const Icon = p === "btc" ? Bitcoin : Coins;
             return (
-              <button
+              <RadioGroupCard value={p}
                 key={p}
-                type="button"
-                role="radio"
-                aria-checked={on}
                 onClick={() =>
                   !on && pick(METHODS.find((m) => m.pays === p)!.id)
                 }
@@ -159,10 +156,10 @@ export function PayoutChoice({
                 <span className="mt-1 block text-xs leading-relaxed text-muted">
                   {t(`payout.pays.${p}.desc`)}
                 </span>
-              </button>
+              </RadioGroupCard>
             );
           })}
-        </div>
+        </RadioGroup>
       )}
 
       {/* Step 2: which service */}
@@ -172,19 +169,15 @@ export function PayoutChoice({
             {t("payout.via")}
             <Explain term={pays === "btc" ? "btc" : "wallet"} align="left" />
           </p>
-          <div
-            role="radiogroup"
+          <RadioGroup value={mode}
             aria-label={t("payout.via")}
             className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface"
           >
             {methods.map(({ id, icon: Icon, recommended }) => {
               const on = mode === id;
               return (
-                <button
+                <RadioGroupCard value={id}
                   key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
                   onClick={() => pick(id)}
                   className={cx(
                     "flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors",
@@ -220,10 +213,10 @@ export function PayoutChoice({
                   >
                     {on && <Check className="size-3" />}
                   </span>
-                </button>
+                </RadioGroupCard>
               );
             })}
-          </div>
+          </RadioGroup>
           {pays === "coin" && (
             <p className="mt-2 text-xs leading-relaxed text-faint">
               {t("payout.coin.more")}
@@ -233,17 +226,13 @@ export function PayoutChoice({
       )}
 
       {mode === "convert" && (
-        <div
-          role="radiogroup"
+        <RadioGroup value={coin}
           aria-label={t("payout.convert.coin")}
           className="flex flex-wrap gap-2"
         >
           {CONVERT_COINS.map((c) => (
-            <button
+            <RadioGroupCard value={c}
               key={c}
-              type="button"
-              role="radio"
-              aria-checked={coin === c}
               onClick={() => coin !== c && pickCoin(c)}
               className={cx(
                 "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
@@ -253,9 +242,9 @@ export function PayoutChoice({
               )}
             >
               {t(`payout.convert.${c}`)}
-            </button>
+            </RadioGroupCard>
           ))}
-        </div>
+        </RadioGroup>
       )}
 
       <div>

@@ -1,9 +1,9 @@
 // The main flow on demo devices, through the real screens and router.
-import { fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
+import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { Alert } from "react-native";
-import TabStack from "@/components/TabStack";
-import Device from "./app/(tabs)/home/[id]";
-import Home from "./app/(tabs)/home/index";
+import { Screens } from "@/components/Screens";
+import Device from "./app/home/[id]/index";
+import Home from "./app/home/index";
 import { useApp } from "./lib/store";
 
 beforeEach(async () => {
@@ -13,7 +13,10 @@ beforeEach(async () => {
 });
 
 test("home lists the devices, the detail stops and starts mining", async () => {
-  await renderRouter({ "home/_layout": TabStack, "home/index": Home, "home/[id]": Device }, { initialUrl: "/home" });
+  await renderRouter({ _layout: () => <Screens />, "home/index": Home, "home/[id]/index": Device }, { initialUrl: "/home" });
+  // renderRouter turns on fake timers, but React schedules renders on the real ones it saw
+  // at load: with fake timers the screens never update after an async command.
+  jest.useRealTimers();
 
   expect(await screen.findByTestId("home-net")).toHaveTextContent(/€/);
   fireEvent.press(await screen.findByTestId("device-Rig 4×3070"));
@@ -23,5 +26,5 @@ test("home lists the devices, the detail stops and starts mining", async () => {
   expect(useApp.getState().list!.devices.find((d) => d.id === "agent:rig")!.mining).toBe("idle");
 
   fireEvent.press(screen.getByTestId("detail-start"));
-  await waitFor(() => expect(screen.getByTestId("detail-stop")).toBeTruthy());
+  expect(await screen.findByTestId("detail-stop")).toBeTruthy();
 });

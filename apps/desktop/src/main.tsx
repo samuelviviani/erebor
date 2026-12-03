@@ -19,8 +19,9 @@ async function boot() {
     const cfg = q.get("cfg");
     installMockBackend(
       demo ? { onboardingCompleted: true, demoMode: true, ...(cfg ? JSON.parse(cfg) : {}) } : undefined,
-      // Simulated remote devices and ASICs in the device list: in demo mode, or ?devices.
-      { devices: demo || q.has("devices") },
+      // ?demo: the site's screenshot set, one Antminer S21 Pro mining Bitcoin.
+      // ?devices: the full simulated fleet (offline server, losing rig, hot ASIC…).
+      { devices: q.has("devices") ? true : demo ? "asic" : false },
     );
     // ?page=energy opens a section directly (no tour), for screenshots.
     const page = q.get("page");

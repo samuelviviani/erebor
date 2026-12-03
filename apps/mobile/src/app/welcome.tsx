@@ -5,6 +5,7 @@ import { Button, Txt } from "@/components/ui";
 import { useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { space, useColors } from "@/lib/theme";
+import { ScanQrCode, Sparkles } from "lucide-react-native";
 
 export default function Welcome() {
   const t = useT();
@@ -20,10 +21,11 @@ export default function Welcome() {
         <Txt tone="muted" style={styles.center}>{t("welcome.body")}</Txt>
       </View>
       <View style={{ gap: space.md }}>
-        <Button testID="welcome-pair" title={t("welcome.pair")} onPress={() => router.push("/pair")} />
+        <Button testID="welcome-pair" icon={ScanQrCode} title={t("welcome.pair")} onPress={() => router.push("/pair")} />
         <Button
           testID="welcome-demo"
           kind="secondary"
+          icon={Sparkles}
           title={t("welcome.demo")}
           onPress={async () => {
             await setMode("demo");

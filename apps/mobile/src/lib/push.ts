@@ -1,5 +1,5 @@
 // Push notifications: each paired computer pushes its own problems to this phone through
-// Expo's push service (notify::expo in the core), the same short texts as Telegram, at
+// Expo's push service (notify::expo in the core), the same short texts as the desktop notifications, at
 // most once per problem every 10 minutes and never in its quiet hours. No server of ours.
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";

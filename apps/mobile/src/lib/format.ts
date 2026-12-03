@@ -54,3 +54,23 @@ export function pairingCode(input: string): string | null {
 }
 
 export const groupCode = (c: string) => c.match(/.{1,4}/g)?.join("-") ?? c;
+
+/** Hashrate per watt: what a machine gets out of each watt ("kH/W"). */
+export const efficiency = (h: number | null | undefined, w: number | null | undefined) =>
+  !ok(h) || !ok(w) || w <= 0 ? DASH : hashrate(h / w).replace("/s", "/W");
+
+export const kwh = (v: number | null | undefined) => (ok(v) ? `${v < 10 ? v.toFixed(2) : Math.round(v)} kWh` : DASH);
+
+export const btc = (v: number | null | undefined) => (ok(v) ? `${v.toFixed(8)} BTC` : DASH);
+
+/** Minutes from midnight as "HH:MM". */
+export const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/** A decimal typed with a comma or a point; null when empty, NaN when it isn't a number. */
+export function parseDecimal(s: string): number | null {
+  const t = s.trim().replace(",", ".");
+  return t === "" ? null : Number(t);
+}
+
+/** A long address shortened in the middle. */
+export const short = (a: string) => (a.length > 16 ? `${a.slice(0, 8)}…${a.slice(-6)}` : a);

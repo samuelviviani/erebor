@@ -1,6 +1,6 @@
 // Simulated device management for tests and the browser-only preview. Every device is
 // flagged `simulated`; nothing here talks to real hardware.
-import type { DeviceGroup, DeviceRow, FleetEvent, FleetSettings, MiningProfile, OpResult } from "../lib/api";
+import type { AsicStatus, DeviceGroup, DeviceRow, FleetEvent, FleetSettings, MiningProfile, OpResult } from "../lib/api";
 
 const cap = (supported: boolean, reason: string | null = null) => ({ supported, reason: supported ? null : reason });
 
@@ -50,13 +50,41 @@ function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kind">): D
   };
 }
 
-export function mockFleet(withDevices: boolean) {
+// The site's screenshots (?demo): one Antminer S21 Pro mining Bitcoin, as a miner already running ASICs
+// sees it. Rated hashrate and power; revenue from Bitcoin network data on 3 Dec 2026 (difficulty 145.09 T,
+// 3.159 BTC per block with fees, BTC €49,957), electricity not counted. Redo the sum when the data ages.
+const S21_PRO = { id: "asic:192.168.1.50:4028", hashrate: 234e12, powerW: 3510, revenueDay: 5.12 };
+
+export function mockFleet(withDevices: boolean | "asic") {
   let seq = 1;
   const events: FleetEvent[] = [];
   const ev = (deviceId: string | null, level: FleetEvent["level"], code: string, detail: string | null = null) =>
     events.unshift({ id: seq++, ts: Math.floor(Date.now() / 1000), deviceId, deviceName: devices.find((d) => d.id === deviceId)?.name ?? null, level, code, detail });
   let devices: DeviceRow[] = [row({ id: "local", name: "This PC", kind: "local_pc", simulated: false })];
-  if (withDevices) {
+  if (withDevices === "asic") {
+    devices = [
+      row({ id: "local", name: "This PC", kind: "local_pc", simulated: false, hardware: "Mac mini", os: "macOS 15", powerW: null, tempC: 44 }),
+      row({
+        id: S21_PRO.id,
+        name: "S21 Pro",
+        kind: "asic",
+        simulated: false,
+        address: "192.168.1.50:4028",
+        mining: "mining",
+        hardware: "Antminer S21 Pro",
+        version: null,
+        coin: "BTC",
+        pool: "stratum+tcp://btc.kryptex.network:7014",
+        hashrate: S21_PRO.hashrate,
+        tempC: 68,
+        powerW: S21_PRO.powerW,
+        revenueDay: S21_PRO.revenueDay,
+        netDay: S21_PRO.revenueDay,
+        accepted: 18342,
+        rejected: 9,
+      }),
+    ];
+  } else if (withDevices) {
     devices.push(
       row({ id: "agent:rig1", name: "sim-rig-1", kind: "gpu_rig", mining: "mining", hashrate: 2430, revenueDay: 0.31, costDay: 0.84, netDay: -0.53, energyPrice: 0.25, priceFrom: "computer" }),
       row({ id: "agent:pc2", name: "sim-pc-2", kind: "remote_pc" }),
@@ -80,7 +108,9 @@ export function mockFleet(withDevices: boolean) {
         const a = algos.get(d.algo) ?? { hashrate: 0, devices: 0 };
         algos.set(d.algo, { hashrate: a.hashrate + d.hashrate, devices: a.devices + 1 });
       }
-    const sum = (k: "revenueDay" | "costDay") => devices.reduce((s, d) => s + (d[k] ?? 0), 0);
+    // Like the engine: a total only when some device has that figure.
+    const sum = (k: "revenueDay" | "costDay") => (devices.some((d) => d[k] != null) ? devices.reduce((s, d) => s + (d[k] ?? 0), 0) : null);
+    const [revenueDay, costDay] = [sum("revenueDay"), sum("costDay")];
     const power = devices.filter((d) => d.powerW != null && d.conn === "online");
     return {
       total: devices.length,
@@ -92,7 +122,7 @@ export function mockFleet(withDevices: boolean) {
       powerMeasuredW: power.filter((d) => d.powerMeasured).reduce((s, d) => s + d.powerW!, 0),
       powerDevices: power.length,
       hashrate: [...algos].map(([algo, v]) => ({ algo, ...v })),
-      money: [{ currency: "EUR", revenueDay: sum("revenueDay"), costDay: sum("costDay"), netDay: sum("revenueDay") - sum("costDay") }],
+      money: [{ currency: "EUR", revenueDay, costDay, netDay: revenueDay != null && costDay != null ? revenueDay - costDay : null }],
     };
   };
 
@@ -181,9 +211,11 @@ export function mockFleet(withDevices: boolean) {
       case "fleet_set_config":
         return null;
       case "fleet_query":
+        if (a.cmd === "asic" && a.id === S21_PRO.id) return s21Status();
         return a.cmd === "logs" ? ["[sim] miner started"] : a.cmd === "coins" ? [] : null;
       case "fleet_history":
-        return { bucketSecs: 900, points: [], hashrate: {} };
+        // The whole fleet (id null) is the S21 alone in the screenshot set.
+        return a.id === S21_PRO.id || (a.id == null && withDevices === "asic") ? s21History(Number(a.rangeSecs)) : { bucketSecs: 900, points: [], hashrate: {} };
       case "fleet_events":
         return events.filter((e) => e.id > (a.sinceId ?? 0)).slice(0, a.limit ?? 200);
       case "fleet_settings":
@@ -198,5 +230,48 @@ export function mockFleet(withDevices: boolean) {
       default:
         throw `mock: unknown command ${cmd}`;
     }
+  };
+}
+
+const wave = (i: number, amp: number) => amp * (Math.sin(i / 3.7) * 0.6 + Math.sin(i / 1.3) * 0.4);
+
+function s21History(range: number) {
+  const n = 96;
+  const step = range / n;
+  const to = Math.floor(Date.now() / 1000);
+  const ts = Array.from({ length: n }, (_, i) => Math.round(to - range + i * step));
+  return {
+    bucketSecs: Math.round(step),
+    points: ts.map((t, i) => ({ ts: t, powerW: S21_PRO.powerW + wave(i, 25), tempMax: 68 + wave(i, 2), revenueDay: S21_PRO.revenueDay * (1 + wave(i, 0.01)), costDay: null })),
+    hashrate: { sha256d: ts.map((t, i) => ({ ts: t, hashrate: S21_PRO.hashrate * (1 + wave(i, 0.015)) })) },
+  };
+}
+
+function s21Status(): AsicStatus {
+  const board = (index: number, tempC: number) => ({ index, hashrate: S21_PRO.hashrate / 3, tempC, chipTempC: tempC + 8, chips: null });
+  return {
+    id: S21_PRO.id,
+    host: "192.168.1.50",
+    port: 4028,
+    name: "S21 Pro",
+    vendor: "antminer",
+    model: "Antminer S21 Pro",
+    firmware: null,
+    apiVersion: null,
+    simulated: false,
+    online: true,
+    error: null,
+    algo: "sha256d",
+    hashrate: S21_PRO.hashrate,
+    hashrateAvg: S21_PRO.hashrate,
+    accepted: 18342,
+    rejected: 9,
+    hardwareErrors: 0,
+    uptimeSecs: 9 * 86400 + 4 * 3600,
+    boards: [board(0, 66), board(1, 68), board(2, 67)],
+    fansRpm: [4320, 4380, 4290, 4350],
+    tempMaxC: 76,
+    powerW: S21_PRO.powerW,
+    pools: [{ index: 0, url: "stratum+tcp://btc.kryptex.network:7014", user: "krxexample.s21pro", status: "Alive", active: true, priority: 0, accepted: 18342, rejected: 9 }],
   };
 }

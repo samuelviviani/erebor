@@ -186,10 +186,8 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
             Ok(Value::Null)
         }
         "test_notify" => {
-            let (n, title, body) = lock(e).test_notify().map_err(err)?;
-            let phones = crate::remote::push_tokens(lock(e).data_dir());
-            crate::notify::send(&n, &title, &body)
-                .and(crate::notify::expo(&phones, &title, &body))
+            let (phones, title, body) = lock(e).test_notify().map_err(err)?;
+            crate::notify::expo(&phones, &title, &body)
                 .map(|_| Value::Null)
                 .map_err(err)
         }

@@ -68,7 +68,7 @@ own.
   `src/lib/i18n/` (`err.*`).
 - UI text: English is the default; add every key to both `i18n/en.ts` and `i18n/it.ts`
   (the `Record<Key, string>` type enforces it). Notification texts sent outside the app
-  (system notifications, Telegram) are in `crates/erebor-core/src/notify.rs`.
+  (system notifications, phone pushes) are in `crates/erebor-core/src/notify.rs`.
 - Shared types: change the Rust struct and the interface in `apps/desktop/src/lib/api.ts`
   together.
 - Code, comments and documentation are in English.

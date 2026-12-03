@@ -1,5 +1,5 @@
 import { Flame, SunMedium, Thermometer } from "lucide-react";
-import { Item, MONTHS, NumberField, Sub, SubField, TextField, Toggles, type Props } from "./rows";
+import { Item, MONTHS, NumberField, type Props, Sub, SubField, TextField, Toggles } from "./rows";
 import { cx, Switch as Sw } from "./ui";
 import { type Solar, type Thermostat } from "../lib/api";
 import { useT } from "../lib/i18n";
@@ -119,9 +119,9 @@ export function SolarRows({ c, save, cur }: Props & { cur: string }) {
         hint={t("energy.solar.hint")}
       >
         <Sw
-          label={t("energy.solar")}
+          aria-label={t("energy.solar")}
           checked={sol.enabled}
-          onChange={(enabled) =>
+          onCheckedChange={(enabled) =>
             set(
               enabled && !sol.url
                 ? { enabled, ...METERS[0].solar }
@@ -166,9 +166,9 @@ export function SolarRows({ c, save, cur }: Props & { cur: string }) {
           </SubField>
           <SubField label={t("energy.solar.sign")} hint={t("energy.solar.positive")}>
             <Sw
-              label={t("energy.solar.positive")}
+              aria-label={t("energy.solar.positive")}
               checked={sol.exportPositive}
-              onChange={(exportPositive) => set({ exportPositive })}
+              onCheckedChange={(exportPositive) => set({ exportPositive })}
             />
           </SubField>
           <Reading
@@ -201,9 +201,9 @@ export function Heating({ c, save }: Props) {
         hint={t("energy.heating.hint")}
       >
         <Sw
-          label={t("energy.heating")}
+          aria-label={t("energy.heating")}
           checked={on}
-          onChange={(v) =>
+          onCheckedChange={(v) =>
             save({
               ...c,
               energy: {
@@ -273,9 +273,9 @@ export function ThermostatRows({ c, save }: Props) {
         hint={t("energy.thermostat.hint")}
       >
         <Sw
-          label={t("energy.thermostat")}
+          aria-label={t("energy.thermostat")}
           checked={th.enabled}
-          onChange={(enabled) =>
+          onCheckedChange={(enabled) =>
             set(
               enabled && !th.url
                 ? {
