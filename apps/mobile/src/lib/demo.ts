@@ -285,6 +285,8 @@ export async function demoCall(cmd: string, a: Record<string, unknown>): Promise
         return { id, name: s.row.name, state: error ? "failed" : "completed", error };
       });
     }
+    case "fleet_push":
+      return [];
     case "fleet_query":
       if (a.cmd !== "telemetry") throw "unknown_command";
       return telemetry(find(a.id));

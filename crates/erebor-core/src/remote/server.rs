@@ -216,6 +216,7 @@ pub fn setup(engine: &Shared, server: &Mutex<Option<Server>>) -> Result<Value, S
     let port = server.addr.port();
     Ok(
         json!({"code": format_code(&pairing.code), "expiresAt": pairing.expires_at,
+        "qrSvg": super::pairing_qr(&pairing.code),
         "expiresInSecs": PAIRING_TTL_SECS, "listen": server.addr.to_string(),
         "addresses": fleet::primary_address().into_iter().map(|a| format!("{a}:{port}")).collect::<Vec<_>>(),
         "fingerprint": short_fp(&server.ctx.identity.fingerprint)}),
@@ -373,6 +374,7 @@ fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream, via: Op
 
 const MUTATING: &[&str] = &[
     "p2p",
+    "push.register",
     "mining.start",
     "mining.stop",
     "mining.restart",
@@ -529,6 +531,22 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
             }
             Ok(json!({"id": p2p::id(&ctx.data_dir)?,
                 "enabled": RemoteConfig::load(&ctx.data_dir).p2p}))
+        }
+        // A phone's push token, or null to stop pushes to it.
+        "push.register" => {
+            let token = match &args["token"] {
+                Value::Null => "",
+                v => v
+                    .as_str()
+                    .filter(|t| valid_push_token(t))
+                    .ok_or("invalid_push_token")?,
+            };
+            let mut c = ctx.trusted(controller_fp).ok_or("unauthorized")?;
+            if c.push != token {
+                c.push = token.into();
+                trust(&ctx.data_dir, c)?;
+            }
+            Ok(Value::Null)
         }
         "mining.status" => ctx.rpc("snapshot", &Value::Null),
         "mining.config" => ctx.rpc("get_config", &Value::Null),
@@ -701,6 +719,12 @@ fn stream(ctx: &Ctx, w: &mut impl Write, fp: &str, every: Duration) {
 mod tests {
     use super::client::{self, Link};
     use super::*;
+
+    #[test]
+    fn pairing_qr_is_an_svg() {
+        let svg = super::super::pairing_qr("ABCDEFGHJKMN").unwrap();
+        assert!(svg.contains("<svg") && svg.contains("#000000"));
+    }
     use crate::asic_sim::{SimAsic, SimKind};
     use crate::engine::{self, Engine};
 
@@ -715,6 +739,39 @@ mod tests {
             asics: vec![],
         };
         serve(Arc::new(Mutex::new(e)), &cfg).unwrap()
+    }
+
+    #[test]
+    fn a_paired_phone_registers_its_push_token() {
+        let (a, c) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let srv = demo_agent(a.path());
+        let addr = srv.addr.to_string();
+        let me = Identity::load_or_create(c.path()).unwrap();
+        let code = start_pairing(a.path()).unwrap().code;
+        let p = client::pair(&me, &addr, &code, "phone").unwrap();
+        let mut l = Link::connect(&me, &addr, Some(&p.fingerprint)).unwrap();
+
+        let token = "ExponentPushToken[xXx_123-abcDEF]";
+        l.call("push.register", &json!({ "token": token })).unwrap();
+        assert_eq!(push_tokens(a.path()), vec![token.to_string()]);
+        // Only Expo tokens: nothing else ever gets posted to Expo.
+        for bad in [
+            "https://evil.example",
+            "ExponentPushToken[]",
+            "ExponentPushToken[a b c d e f g h]",
+        ] {
+            assert_eq!(
+                l.call("push.register", &json!({ "token": bad })),
+                Err("invalid_push_token".into())
+            );
+        }
+        l.call("push.register", &json!({ "token": null })).unwrap();
+        assert!(push_tokens(a.path()).is_empty());
+
+        // Revoking the phone drops its token with it.
+        l.call("push.register", &json!({ "token": token })).unwrap();
+        l.call("unpair", &Value::Null).unwrap();
+        assert!(push_tokens(a.path()).is_empty());
     }
 
     #[test]

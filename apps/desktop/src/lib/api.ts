@@ -774,7 +774,8 @@ export interface AsicStatus {
 }
 
 export const fleet = {
-  pairThisComputer: () => call<{ code: string; expiresAt: number }>("desktop_pair"),
+  /** `qrSvg`: the code as a QR for Erebor Mobile (`erebor://pair?code=…`). */
+  pairThisComputer: () => call<{ code: string; expiresAt: number; qrSvg?: string | null }>("desktop_pair"),
   list: () => call<FleetList>("fleet_list"),
   refresh: () => call<void>("fleet_refresh"),
   /** `address` empty: the code alone finds the computer, from any network. */

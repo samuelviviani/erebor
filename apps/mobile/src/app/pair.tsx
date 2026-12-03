@@ -1,12 +1,14 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Button, Txt } from "@/components/ui";
 import { fleet, nativeAvailable, setDemo } from "@/lib/api";
 import { groupCode, pairingCode } from "@/lib/format";
 import { errorText, useLang, useT } from "@/lib/i18n";
+import { sharePushToken } from "@/lib/push";
 import { useApp } from "@/lib/store";
 import { radius, space, useColors } from "@/lib/theme";
 
@@ -15,15 +17,18 @@ export default function Pair() {
   const lang = useLang();
   const c = useColors();
   const { mode, setMode, refresh } = useApp();
-  const [text, setText] = useState("");
+  // Opened from the desktop's QR with the phone camera: erebor://pair?code=…
+  const { code: linked } = useLocalSearchParams<{ code?: string }>();
+  const [text, setText] = useState(() => groupCode(pairingCode(linked ?? "") ?? ""));
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const scanned = useRef(false);
 
-  // Expo Go has no Rust controller: only the demo can "pair".
+  // Expo Go has no Rust controller (and Android has none yet): only the demo can "pair".
   const blocked = mode !== "demo" && !nativeAvailable;
+  const expoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
   const code = pairingCode(text);
 
   const submit = async (value: string) => {
@@ -35,9 +40,13 @@ export default function Pair() {
       if (mode !== "demo") setDemo(false);
       await fleet.pair(c);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      if (mode !== "demo") await setMode("real");
+      if (mode !== "demo") {
+        await setMode("real");
+        sharePushToken();
+      }
       else await refresh();
-      router.dismissAll();
+      // Opened from the camera (erebor://pair?code=…) there's nothing below to dismiss.
+      if (router.canDismiss()) router.dismissAll();
       router.replace("/home");
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
@@ -52,7 +61,18 @@ export default function Pair() {
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {blocked ? (
-          <Txt tone="warn">{t("pair.expo_go")}</Txt>
+          <>
+            <Txt tone="warn">{t(expoGo ? "pair.expo_go" : "pair.unavailable")}</Txt>
+            <Button
+              kind="secondary"
+              title={t("welcome.demo")}
+              onPress={async () => {
+                await setMode("demo");
+                if (router.canDismiss()) router.dismissAll();
+                router.replace("/home");
+              }}
+            />
+          </>
         ) : (
           <>
             <Txt tone="muted">{t("pair.how")}</Txt>

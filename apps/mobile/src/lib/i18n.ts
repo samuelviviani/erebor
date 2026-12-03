@@ -91,13 +91,14 @@ const en = {
   "auth.prompt": "Confirm it's you",
 
   "pair.title": "Pair a computer",
-  "pair.how": "On that computer open Erebor → Devices → Add → Show code, or run “erebor-agent pair”. The code lasts 10 minutes.",
+  "pair.how": "On that computer open Erebor → Devices → Add device → Show code. On a server without a screen: “erebor agent setup”. The code lasts 10 minutes.",
   "pair.scan": "Scan the QR code",
   "pair.code": "Pairing code",
   "pair.submit": "Pair",
   "pair.camera": "Allow the camera to scan the code.",
   "pair.camera_allow": "Allow camera",
   "pair.expo_go": "Pairing real computers needs the installed Erebor app: Expo Go can only run the demo.",
+  "pair.unavailable": "This build can't pair real computers yet: try the demo.",
   "pair.done": "{name} paired",
 
   "alerts.empty": "No alerts",
@@ -129,6 +130,10 @@ const en = {
   "settings.security": "Security",
   "settings.biometric": "Face ID or fingerprint for commands",
   "settings.biometric_hint": "Asked before start, stop, power and price changes on real computers.",
+  "settings.notifications": "Notifications",
+  "settings.push": "Push notifications",
+  "settings.push_hint": "Each computer warns you about its own problems: too hot, mining stopped, slower than usual. At most once every 10 minutes per problem; quiet hours are set on each computer.",
+  "settings.push_test": "Send a test",
   "settings.devices": "Paired computers",
   "settings.identity": "This phone's identity",
   "settings.identity_hint": "The computer shows the same code in its list of controllers.",
@@ -149,6 +154,10 @@ const en = {
   "err.fingerprint_mismatch": "The computer's identity changed: pair it again.",
   "err.asic_no_stop_command": "ASICs can't be stopped remotely: restart works.",
   "err.auth_cancelled": "Not confirmed.",
+  "err.not_initialized": "The device controller didn't start: restart the app.",
+  "err.push_unconfigured": "This build has no EAS project id: run “eas init” (see the README).",
+  "err.push_denied": "Notifications are off for Erebor in the phone's Settings.",
+  "err.invalid_push_token": "The computer refused this phone's notification token.",
 };
 
 export type Key = keyof typeof en;
@@ -242,13 +251,14 @@ const it: Record<Key, string> = {
   "auth.prompt": "Conferma la tua identità",
 
   "pair.title": "Abbina un computer",
-  "pair.how": "Su quel computer apri Erebor → Dispositivi → Aggiungi → Mostra codice, oppure esegui “erebor-agent pair”. Il codice dura 10 minuti.",
+  "pair.how": "Su quel computer apri Erebor → Dispositivi → Aggiungi dispositivo → Mostra codice. Su un server senza schermo: “erebor agent setup”. Il codice dura 10 minuti.",
   "pair.scan": "Scansiona il QR",
   "pair.code": "Codice di abbinamento",
   "pair.submit": "Abbina",
   "pair.camera": "Consenti la fotocamera per scansionare il codice.",
   "pair.camera_allow": "Consenti fotocamera",
   "pair.expo_go": "Per abbinare computer veri serve l'app Erebor installata: Expo Go può eseguire solo la demo.",
+  "pair.unavailable": "Questa build non può ancora abbinare computer veri: prova la demo.",
   "pair.done": "{name} abbinato",
 
   "alerts.empty": "Nessun avviso",
@@ -280,6 +290,10 @@ const it: Record<Key, string> = {
   "settings.security": "Sicurezza",
   "settings.biometric": "Face ID o impronta per i comandi",
   "settings.biometric_hint": "Richiesti prima di avvio, arresto, cambi di potenza e di prezzo sui computer veri.",
+  "settings.notifications": "Notifiche",
+  "settings.push": "Notifiche push",
+  "settings.push_hint": "Ogni computer ti avvisa dei suoi problemi: troppo caldo, mining fermo, più lento del solito. Al massimo una volta ogni 10 minuti per problema; le ore di silenzio si impostano su ciascun computer.",
+  "settings.push_test": "Invia una prova",
   "settings.devices": "Computer abbinati",
   "settings.identity": "Identità di questo telefono",
   "settings.identity_hint": "Il computer mostra lo stesso codice nella sua lista dei controller.",
@@ -300,6 +314,10 @@ const it: Record<Key, string> = {
   "err.fingerprint_mismatch": "L'identità del computer è cambiata: abbinalo di nuovo.",
   "err.asic_no_stop_command": "Gli ASIC non si possono fermare da remoto: funziona il riavvio.",
   "err.auth_cancelled": "Non confermato.",
+  "err.not_initialized": "Il controller dei dispositivi non è partito: riavvia l'app.",
+  "err.push_unconfigured": "Questa build non ha l'id del progetto EAS: esegui “eas init” (vedi il README).",
+  "err.push_denied": "Le notifiche di Erebor sono disattivate nelle Impostazioni del telefono.",
+  "err.invalid_push_token": "Il computer ha rifiutato il token di notifica di questo telefono.",
 };
 
 export type Lang = "it" | "en";

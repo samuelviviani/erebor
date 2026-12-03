@@ -5,6 +5,7 @@ members = [
     "crates/erebor-agent",
     "crates/erebor-tui",
     "crates/erebor-cli",
+    "crates/erebor-mobile",
     "apps/desktop/src-tauri",
 ]
 

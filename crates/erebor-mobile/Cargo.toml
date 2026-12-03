@@ -1,0 +1,17 @@
+[package]
+name = "erebor-mobile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The device controller for Erebor Mobile, behind a C ABI the iOS/Android app calls"
+
+[lib]
+# staticlib: linked into the iOS app (xcframework); rlib: host tests.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+erebor-core = { path = "../erebor-core" }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

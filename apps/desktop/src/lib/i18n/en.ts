@@ -864,6 +864,7 @@ export const en: Record<Key, string> = {
   "fleet.add.own.ask": "Control this computer from another one?",
   "fleet.add.own.askHint": "Get a code to type on the other computer.",
   "fleet.add.own.action": "Show code",
+  "fleet.add.own.qr": "Scan it with the Erebor app on your phone",
   "fleet.add.own.label": "This computer's code",
   "fleet.add.own.expires": "Expires in {t} · single use",
   "fleet.add.own.expired": "Code expired",

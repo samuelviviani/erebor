@@ -51,7 +51,7 @@ struct AppInfo {
 }
 
 pub fn hostname() -> String {
-    sysinfo::System::host_name().unwrap_or_else(|| "Erebor".into())
+    crate::sys::System::host_name().unwrap_or_else(|| "Erebor".into())
 }
 
 fn app_info() -> AppInfo {
@@ -187,7 +187,9 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
         }
         "test_notify" => {
             let (n, title, body) = lock(e).test_notify().map_err(err)?;
+            let phones = crate::remote::push_tokens(lock(e).data_dir());
             crate::notify::send(&n, &title, &body)
+                .and(crate::notify::expo(&phones, &title, &body))
                 .map(|_| Value::Null)
                 .map_err(err)
         }

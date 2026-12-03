@@ -862,6 +862,7 @@ export const it = {
   "fleet.add.own.ask": "Vuoi controllare questo computer da un altro?",
   "fleet.add.own.askHint": "Genera un codice da scrivere sull'altro computer.",
   "fleet.add.own.action": "Mostra codice",
+  "fleet.add.own.qr": "Inquadralo con l'app Erebor sul telefono",
   "fleet.add.own.label": "Codice di questo computer",
   "fleet.add.own.expires": "Scade tra {t} · vale una volta",
   "fleet.add.own.expired": "Codice scaduto",

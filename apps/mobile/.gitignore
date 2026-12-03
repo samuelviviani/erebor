@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Rust controller built by modules/erebor-native/build-ios.sh
+modules/erebor-native/ios/EreborCore.xcframework

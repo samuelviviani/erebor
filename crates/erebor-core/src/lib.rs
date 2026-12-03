@@ -25,6 +25,12 @@ pub mod rpc;
 pub mod sim;
 pub mod srbminer;
 pub mod store;
+// `sysinfo` everywhere but iOS, where it doesn't build (the phone runs no engine).
+#[cfg(not(target_os = "ios"))]
+pub(crate) use ::sysinfo as sys;
+#[cfg(target_os = "ios")]
+#[path = "sys_ios.rs"]
+pub(crate) mod sys;
 pub mod update;
 pub mod wallet;
 pub mod xmrig;

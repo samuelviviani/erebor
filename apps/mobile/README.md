@@ -60,5 +60,21 @@ Needed for real pairing (the Rust controller) and push notifications.
   it, `npx expo run:ios --device` builds locally with a free Apple ID (Xcode must be
   installed, never opened; the build expires after 7 days and has no push).
 
+### Rust controller (iOS)
+
+`modules/erebor-native` wraps `crates/erebor-mobile` (the desktop's device controller behind
+three C functions) as an Expo module. `pnpm --filter @erebor/mobile build:rust-ios` builds
+`ios/EreborCore.xcframework` (needs Xcode for the iOS SDK and
+`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`); EAS does it by itself in the
+`eas-build-post-install` hook. Android has no native module yet: that build shows the demo only.
+
+### Push notifications
+
+Each paired computer pushes its own warnings through Expo's push service (`notify::expo`),
+so there is no Erebor server. Setup, once: `npx eas-cli@latest init` (writes the project id
+into `app.json`), then on iOS the Apple Developer Program for the push certificate. Turn it
+on in Settings → Notifications; quiet hours stay on each computer. A computer that is off
+when you turn it on gets the token at the next app start.
+
 App Store review: the reviewers can't pair a computer, so point them to **Try the demo**
 in the review notes.

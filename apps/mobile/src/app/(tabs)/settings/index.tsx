@@ -1,15 +1,31 @@
 import Constants from "expo-constants";
 import { router, Stack } from "expo-router";
-import { ScrollView, StyleSheet, Switch, View } from "react-native";
+import { useState } from "react";
+import { Alert, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { Dot, Row, Section, Segmented, stateTone, Txt } from "@/components/ui";
-import { useT } from "@/lib/i18n";
+import { fleet } from "@/lib/api";
+import { errorText, useLang, useT } from "@/lib/i18n";
+import { disablePush, enablePush } from "@/lib/push";
 import { useApp, type Prefs } from "@/lib/store";
 import { space, useColors } from "@/lib/theme";
 
 export default function Settings() {
   const t = useT();
   const c = useColors();
+  const lang = useLang();
   const { prefs, setPrefs, list, mode, setMode } = useApp();
+  const [pushBusy, setPushBusy] = useState(false);
+  const tryIt = async (f: () => Promise<unknown>) => {
+    setPushBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      Alert.alert(errorText(lang, e));
+    }
+    setPushBusy(false);
+  };
+  // The test goes out from a computer, the way a real problem would.
+  const tester = list?.devices.find((d) => d.conn === "online" && d.kind !== "asic");
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
@@ -50,6 +66,27 @@ export default function Settings() {
           right={<Switch value={prefs.biometric} onValueChange={(biometric) => setPrefs({ biometric })} trackColor={{ true: c.go }} />}
         />
       </Section>
+
+      {mode === "real" ? (
+        <Section title={t("settings.notifications")} footer={t("settings.push_hint")}>
+          <Row
+            label={t("settings.push")}
+            last={!prefs.pushToken || !tester}
+            right={
+              <Switch
+                testID="settings-push"
+                value={!!prefs.pushToken}
+                disabled={pushBusy}
+                onValueChange={(on) => tryIt(on ? enablePush : disablePush)}
+                trackColor={{ true: c.go }}
+              />
+            }
+          />
+          {prefs.pushToken && tester ? (
+            <Row label={t("settings.push_test")} tone="accent" last onPress={() => tryIt(() => fleet.engine(tester.id, "test_notify"))} />
+          ) : null}
+        </Section>
+      ) : null}
 
       <Section title={t("settings.devices")}>
         {(list?.devices ?? []).map((d) => (

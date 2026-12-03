@@ -3,7 +3,9 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { AppState } from "react-native";
+import { fleet } from "@/lib/api";
 import { useT } from "@/lib/i18n";
+import { sharePushToken } from "@/lib/push";
 import { useApp } from "@/lib/store";
 import { useColors, useScheme } from "@/lib/theme";
 
@@ -28,10 +30,15 @@ export default function RootLayout() {
     if (!mode) return;
     const { refresh } = useApp.getState();
     refresh();
+    // Computers that were off when push was turned on get the token now.
+    if (mode === "real") sharePushToken();
     let timer = setInterval(refresh, POLL_MS);
     const sub = AppState.addEventListener("change", (s) => {
       clearInterval(timer);
       if (s === "active") {
+        // iOS froze the connections while in the background: reconnect now, not at the
+        // next backoff step.
+        if (useApp.getState().mode === "real") fleet.refresh().catch(() => {});
         refresh();
         timer = setInterval(refresh, POLL_MS);
       }

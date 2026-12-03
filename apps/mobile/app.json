@@ -16,7 +16,8 @@
       },
       "infoPlist": {
         "NSFaceIDUsageDescription": "Erebor asks for Face ID before starting, stopping or changing the power of your computers.",
-        "NSCameraUsageDescription": "Erebor uses the camera only to scan the pairing code shown by your computer."
+        "NSCameraUsageDescription": "Erebor uses the camera only to scan the pairing code shown by your computer.",
+        "NSLocalNetworkUsageDescription": "Erebor connects directly to the computers you paired on your network."
       }
     },
     "android": {
@@ -57,7 +58,8 @@
           "faceIDPermission": "Erebor asks for Face ID before starting, stopping or changing the power of your computers."
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,

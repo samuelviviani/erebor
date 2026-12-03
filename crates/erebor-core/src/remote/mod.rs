@@ -341,6 +341,20 @@ pub fn normalize_code(c: &str) -> String {
         .collect()
 }
 
+/// The pairing code as a QR (SVG) for Erebor Mobile. It holds a link the phone camera
+/// opens in the app, with the code filled in: still nothing but the one-time code.
+pub fn pairing_qr(code: &str) -> Option<String> {
+    let link = format!("erebor://pair?code={}", format_code(code));
+    let qr = qrcode::QrCode::new(link.as_bytes()).ok()?;
+    Some(
+        qr.render::<qrcode::render::svg::Color>()
+            .min_dimensions(200, 200)
+            .dark_color(qrcode::render::svg::Color("#000000"))
+            .light_color(qrcode::render::svg::Color("#ffffff"))
+            .build(),
+    )
+}
+
 pub fn format_code(c: &str) -> String {
     c.as_bytes()
         .chunks(4)
@@ -444,6 +458,33 @@ pub struct TrustedController {
     pub paired_at: i64,
     /// Its iroh id, registered over the LAN (`p2p` command): only these may connect p2p.
     pub p2p: String,
+    /// Expo push token of a phone (`push.register`): this agent's problems go there too.
+    /// Revoking the controller drops it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub push: String,
+}
+
+/// Push tokens of the paired phones (`notify::expo`).
+pub fn push_tokens(data_dir: &Path) -> Vec<String> {
+    controllers(data_dir)
+        .into_iter()
+        .map(|c| c.push)
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+/// What Expo hands the app (`ExponentPushToken[…]`); anything else is refused, so the
+/// agent only ever posts tokens to Expo, never arbitrary text.
+pub fn valid_push_token(t: &str) -> bool {
+    let inner = t
+        .strip_prefix("ExponentPushToken[")
+        .or_else(|| t.strip_prefix("ExpoPushToken["))
+        .and_then(|r| r.strip_suffix(']'));
+    inner.is_some_and(|i| {
+        (8..=200).contains(&i.len())
+            && i.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
 }
 
 pub fn controllers(data_dir: &Path) -> Vec<TrustedController> {

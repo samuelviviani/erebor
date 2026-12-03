@@ -98,6 +98,9 @@ pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {
             .set_alerts(&arg::<String>(args, "id")?, &arg(args, "alerts")?)
             .map(|_| Value::Null),
         "fleet_mining" => Ok(json!(f.mining(&ids()?, &arg::<String>(args, "action")?))),
+        "fleet_push" => Ok(json!(
+            f.push_token(arg::<Option<String>>(args, "token")?.as_deref())
+        )),
         "fleet_apply" => {
             let p = match args.get("profile") {
                 Some(Value::Object(_)) => arg::<Profile>(args, "profile")?,

@@ -23,7 +23,7 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
   const { fleet: list, refreshFleet, toast } = useApp();
   const [mode, setMode] = useState<"computer" | "asic" | "own">("computer");
   const [code, setCode] = useState("");
-  const [own, setOwn] = useState<{ code: string; expiresAt: number } | null>(null);
+  const [own, setOwn] = useState<{ code: string; expiresAt: number; qrSvg?: string | null } | null>(null);
   const [now, setNow] = useState(() => Date.now() / 1000);
   const [copied, setCopied] = useState(false);
   const [address, setAddress] = useState("");
@@ -213,6 +213,16 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
         {mode === "own" && (
           <>
             <div className="rounded-2xl bg-surface-2 px-6 py-7 text-center">
+              {own?.qrSvg && !expired ? (
+                <figure className="mb-5 flex flex-col items-center gap-2">
+                  <img
+                    src={`data:image/svg+xml;utf8,${encodeURIComponent(own.qrSvg)}`}
+                    alt=""
+                    className="size-40 rounded-xl bg-white p-2"
+                  />
+                  <figcaption className="text-xs text-muted">{t("fleet.add.own.qr")}</figcaption>
+                </figure>
+              ) : null}
               <p className="text-xs font-medium text-faint">{t("fleet.add.own.label")}</p>
               <p
                 className={`num mt-2 text-3xl font-semibold tracking-[0.15em] select-all ${expired ? "text-faint line-through" : "text-fg"}`}

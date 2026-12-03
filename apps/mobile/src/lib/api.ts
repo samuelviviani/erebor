@@ -153,6 +153,10 @@ export const fleet = {
   telemetry: (id: string) => call("fleet_query", { id, cmd: "telemetry", args: null }) as Promise<Telemetry>,
   history: (id: string, rangeSecs: number) => call("fleet_history", { id, rangeSecs }) as Promise<FleetHistory>,
   events: (sinceId = 0) => call("fleet_events", { sinceId, limit: 200 }) as Promise<FleetEvent[]>,
+  /** This phone's Expo push token to every paired computer; null takes it back. */
+  push: (token: string | null) => call("fleet_push", { token }) as Promise<OpResult[]>,
+  /** An engine command on that computer (`REMOTE_ENGINE` in remote/server.rs). */
+  engine: (id: string, cmd: string, args: unknown = null) => call("fleet_engine", { id, cmd, args }),
   config: (id: string) => call("fleet_config", { id }) as Promise<AppConfig>,
   setConfig: (id: string, config: AppConfig) => call("fleet_set_config", { id, config }),
 };

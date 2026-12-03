@@ -45,10 +45,10 @@ export function ago(unix: number, now = Date.now() / 1000): string {
   return `${Math.round(s / 86400)} d`;
 }
 
-/** A pairing code from what was typed or scanned (`erebor://pair/ABCD-…` or the bare code),
+/** A pairing code from what was typed or scanned (`erebor://pair?code=ABCD-…`, the desktop's QR, or the bare code),
  * normalised like the agent does (Crockford base32: O→0, I/L→1). `null` if it isn't 12 symbols. */
 export function pairingCode(input: string): string | null {
-  const raw = input.trim().replace(/^erebor:\/\/pair\//i, "");
+  const raw = input.trim().replace(/^erebor:\/\/pair(\/|\?code=)/i, "");
   const c = raw.toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
   return /^[0-9A-HJKMNP-TV-Z]{12}$/.test(c) ? c : null;
 }

@@ -357,6 +357,25 @@ pub fn send(n: &Notify, title: &str, body: &str) -> Result<(), String> {
     result
 }
 
+/// Push to phones through Expo's push service (it forwards to Apple/Google). Only the
+/// title and body travel: the same short texts as Telegram, no address or amount.
+pub fn expo(tokens: &[String], title: &str, body: &str) -> Result<(), String> {
+    if tokens.is_empty() {
+        return Ok(());
+    }
+    let msgs: Vec<_> = tokens
+        .iter()
+        .map(|to| serde_json::json!({"to": to, "title": title, "body": body, "sound": "default"}))
+        .collect();
+    ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .post("https://exp.host/--/api/v2/push/send")
+        .send_json(serde_json::Value::from(msgs))
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

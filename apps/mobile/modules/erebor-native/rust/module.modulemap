@@ -1,0 +1,4 @@
+module EreborCore {
+  header "erebor.h"
+  export *
+}

@@ -13,6 +13,8 @@ export interface Prefs {
   theme: "dark" | "light" | "system";
   /** Face ID / fingerprint before start, stop and power changes (real devices only). */
   biometric: boolean;
+  /** Expo push token handed to the paired computers; empty: no push. */
+  pushToken: string;
 }
 
 interface State {
@@ -32,7 +34,7 @@ interface State {
 }
 
 const KEY = "erebor.prefs";
-const DEFAULTS: Prefs = { lang: "system", theme: "dark", biometric: true };
+const DEFAULTS: Prefs = { lang: "system", theme: "dark", biometric: true, pushToken: "" };
 
 async function read(): Promise<{ mode?: Mode; prefs?: Partial<Prefs>; seenEvent?: number }> {
   try {

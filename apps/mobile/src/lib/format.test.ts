@@ -13,6 +13,7 @@ test("pairing codes are normalised like the agent does", () => {
   expect(pairingCode("abcd-efgh-jkmn")).toBe("ABCDEFGHJKMN");
   // Crockford base32: O→0, I/L→1, spaces and dashes ignored, QR link accepted.
   expect(pairingCode("O0Il 2345 6789")).toBe("001123456789");
+  expect(pairingCode("erebor://pair?code=ABCD-EFGH-JKMN")).toBe("ABCDEFGHJKMN");
   expect(pairingCode("erebor://pair/ABCD-EFGH-JKMN")).toBe("ABCDEFGHJKMN");
   expect(pairingCode("ABCD-EFGH")).toBeNull();
   expect(pairingCode("ABCD-EFGH-JKMU")).toBeNull(); // U isn't in the alphabet
