@@ -12,5 +12,8 @@ Pod::Spec.new do |s|
   s.source_files   = '*.swift'
   # Built by ../build-ios.sh; not in git.
   s.vendored_frameworks = 'EreborCore.xcframework'
+  # iroh (network watching, DNS) needs these from the system.
+  s.frameworks = 'SystemConfiguration'
+  s.libraries = 'resolv'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
 end
