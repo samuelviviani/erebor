@@ -25,9 +25,10 @@ in demo mode to `src/lib/demo.ts`.
 ## Try it on your iPhone (Expo Go)
 
 1. Install **Expo Go** from the App Store.
-2. From the repo root: `pnpm install`, then `pnpm --filter @erebor/mobile start`.
+2. From the repo root: `pnpm install`, then `pnpm --filter @erebor/mobile start --go`
+   (`--go`: without it the QR targets a development build).
 3. Scan the QR code in the terminal with the iPhone Camera app (same Wi-Fi as the Mac;
-   otherwise `pnpm --filter @erebor/mobile start --tunnel`).
+   otherwise add `--tunnel`).
 4. Tap **Try the demo**.
 
 Expo Go can't load native code, so pairing real computers needs a development build
