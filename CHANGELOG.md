@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+- A simpler sidebar: Home, Earnings, Coins and Computer under the picked computer, Devices above, and one Settings page (the computer's own settings and energy, then the app's) instead of Energy, Settings and App settings.
 - Energy curtailment for ASICs: they sleep (or go to low power) while a kWh costs more than a limit, and resume when it falls back.
 - Clicking a computer among the devices opens its Home; its name, removal and details moved to its Settings and Home.
 - ASIC control without custom firmware: Antminers through their web interface (restart, pools, sleep/wake, low power, locate LED) when the CGMiner API is read-only, and WhatsMiners through their API 2 (the same, after turning the API on). Start/Stop on an ASIC now wakes it or puts it to sleep; low/normal power for many machines at once. The farm's ASIC logins are set once (Settings → Devices, `erebor devices login`). Not yet verified on real machines.

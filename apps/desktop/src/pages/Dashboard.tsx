@@ -326,7 +326,7 @@ export default function Dashboard() {
                     <Tip content={t("energy.heating.credit.hint")}>
                       <button
                         type="button"
-                        onClick={() => setPage("energy")}
+                        onClick={() => setPage("settings")}
                         className="ml-1 text-accent hover:underline"
                       >
                         {t("home.heatCredit", { p: heat })}
@@ -344,7 +344,7 @@ export default function Dashboard() {
               !priced && (
                 <button
                   type="button"
-                  onClick={() => setPage("energy")}
+                  onClick={() => setPage("settings")}
                   className="inline-flex items-center gap-0.5 text-xs text-accent hover:underline"
                 >
                   {t("home.setPrice")}

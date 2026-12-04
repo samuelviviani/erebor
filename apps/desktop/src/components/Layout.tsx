@@ -40,9 +40,7 @@ import {
   Home,
   Plus,
   Settings as SettingsIcon,
-  SlidersHorizontal,
   type LucideIcon,
-  Zap,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -78,11 +76,9 @@ import { cx, Tip } from "./ui";
  */
 const NAV: { page: Page; icon: LucideIcon }[] = [
   { page: "dashboard", icon: Home },
+  { page: "stats", icon: ChartColumn },
   { page: "coins", icon: Coins },
   { page: "computer", icon: Cpu },
-  { page: "energy", icon: Zap },
-  { page: "stats", icon: ChartColumn },
-  { page: "computerSettings", icon: SlidersHorizontal },
 ];
 /** Pages about the app or every device, not the computer picked in the sidebar. */
 const APP_PAGES: Page[] = ["devices", "device", "settings"];
@@ -485,7 +481,7 @@ function BarComputer() {
   );
 }
 
-/** ⌘1…6 open the sections, ⌘, the settings (⌘. the notifications: `NotificationsMenu`) (Ctrl on Windows and Linux). */
+/** ⌘1…4 open the sections, ⌘, the settings (⌘. the notifications: `NotificationsMenu`) (Ctrl on Windows and Linux). */
 function useShortcuts() {
   const setPage = useApp((s) => s.setPage);
   const nav = useNav();

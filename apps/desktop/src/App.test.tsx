@@ -94,35 +94,25 @@ test("demo path: start and stop from the dashboard", async () => {
   expect(await screen.findByText("Mining inactive")).toBeInTheDocument();
 });
 
-test("app settings and the computer's own settings are apart; advanced miner tools folded away; energy and computer are their own sections", async () => {
+test("one settings page: the computer's own (with its energy), then the app's; advanced miner tools folded away", async () => {
   installMockBackend({ onboardingCompleted: true, demoMode: true });
   render(<App />);
   await screen.findByText("Per month (estimate)");
-  // ⌘, / Ctrl+, opens the app's settings like any desktop app: no mining in there.
+  // ⌘, / Ctrl+, opens the settings like any desktop app.
   fireEvent.keyDown(window, { key: ",", ctrlKey: true });
-  expect(await screen.findByRole("heading", { name: "App settings" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "App" })).toBeInTheDocument();
   expect(screen.getByText("Language")).toBeInTheDocument();
-  expect(screen.queryByText("Advanced options")).not.toBeInTheDocument();
-  // The computer's own settings are one of its sections, under Earnings.
-  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-  expect(await screen.findByRole("heading", { name: /^Settings( of .+)?$/ })).toBeInTheDocument();
-  expect(screen.queryByText("Language")).not.toBeInTheDocument();
+  expect(screen.getByText("Time bands")).toBeInTheDocument();
   expect(screen.queryByText("Erebor fee")).not.toBeInTheDocument();
-  expect(screen.queryByText("Time bands")).not.toBeInTheDocument();
   // Miners and pool are advanced: inside a closed disclosure.
   expect(screen.getByRole("button", { name: /Advanced options/ })).toHaveAttribute(
     "aria-expanded",
     "false",
   );
   expect(screen.queryByText("XMRig")).not.toBeInTheDocument();
-  // No remote access or node: those features are gone.
-  expect(screen.queryByText(/other devices/)).not.toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole("button", { name: "Energy" }));
-  expect(await screen.findByRole("heading", { name: /^Energy( of .+)?$/ })).toBeInTheDocument();
-  expect(screen.getByText("Time bands")).toBeInTheDocument();
-  // One price, no rules: every half hour is the same, so there is no day plan to show.
-  expect(screen.queryByRole("img", { name: "Today" })).not.toBeInTheDocument();
+  // Energy is no section of its own any more.
+  expect(screen.queryByRole("button", { name: "Energy" })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Computer" }));
   expect(await screen.findByText("GPU power limit")).toBeInTheDocument();

@@ -14,24 +14,20 @@ import Dashboard from "./pages/Dashboard";
 import DeviceDetail from "./pages/DeviceDetail";
 import Devices from "./pages/Devices";
 import Earnings from "./pages/Earnings";
-import Energy from "./pages/Energy";
 import Onboarding from "./pages/Onboarding";
 import Settings from "./pages/Settings";
-import ComputerSettings from "./pages/ComputerSettings";
 
 const PAGES = {
   dashboard: Dashboard,
   stats: Earnings,
   coins: Coins,
-  energy: Energy,
   computer: Computer,
   settings: Settings,
-  computerSettings: ComputerSettings,
   devices: Devices,
   device: DeviceDetail,
 };
 /** This computer's mining pages: they need its setup (onboarding) first. */
-const LOCAL_PAGES = ["dashboard", "stats", "coins", "energy", "computer", "computerSettings"];
+const LOCAL_PAGES = ["dashboard", "stats", "coins", "computer"];
 
 export default function App() {
   const { init, refreshStatus, config, page, status, loadError, toast, setupLocal } = useApp();

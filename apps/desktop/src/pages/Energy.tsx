@@ -1,7 +1,6 @@
 import { CalendarClock, Clock, MousePointer2, Plus, TrendingDown, X, Zap } from "lucide-react";
 import { DayPlan } from "../components/DayPlan";
 import { Heating, SolarRows, ThermostatRows } from "../components/EnergySensors";
-import { PageTitle } from "../components/Layout";
 import {
   DAYS,
   Group,
@@ -32,8 +31,7 @@ export default function Energy() {
   const save = async (next: AppConfig) => edit(next);
 
   return (
-    <div className="max-w-2xl">
-      <PageTitle sub={t("energy.sub")}>{t("nav.energy")}</PageTitle>
+    <div>
       <div className="space-y-9">
         <Group title={t("energy.group.price")} help="power" aside={<PriceNow cur={cur} />}>
           <Item

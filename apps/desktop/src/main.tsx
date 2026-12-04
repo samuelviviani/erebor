@@ -26,7 +26,7 @@ async function boot() {
       // ?farm: a ~180-machine farm in racks (dev/mockFarm.ts).
       { devices: q.has("farm") ? "farm" : q.has("devices") ? true : demo ? "asic" : false },
     );
-    // ?page=energy opens a section directly (no tour), for screenshots.
+    // ?page=coins opens a section directly (no tour), for screenshots.
     const page = q.get("page");
     if (page) {
       localStorage.setItem("erebor.guideSeen", "1");

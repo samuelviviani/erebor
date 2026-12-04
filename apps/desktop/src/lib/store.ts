@@ -16,16 +16,7 @@ import {
   type Status,
 } from "./api";
 
-export type Page =
-  | "dashboard"
-  | "stats"
-  | "coins"
-  | "energy"
-  | "computer"
-  | "settings"
-  | "computerSettings"
-  | "devices"
-  | "device";
+export type Page = "dashboard" | "stats" | "coins" | "computer" | "settings" | "devices" | "device";
 
 /** Whether a computer mines or only manages the others (mirror of `AppConfig::mines_here`). */
 export function minesHere(c: AppConfig | null | undefined) {

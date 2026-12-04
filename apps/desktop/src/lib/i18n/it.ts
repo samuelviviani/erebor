@@ -2,8 +2,8 @@
 export const it = {
   "nav.dashboard": "Home",
   "nav.stats": "Guadagni",
-  "nav.settings": "Impostazioni app",
-  "nav.computerSettings": "Impostazioni",
+  "settings.appPart": "App",
+  "nav.settings": "Impostazioni",
   "demo.banner": "Modalità demo: tutti i dati sono simulati. Nessun miner reale è in esecuzione.",
   "demo.exit": "Esci dalla demo",
   "demo.short": "Demo · dati simulati",
@@ -94,12 +94,6 @@ export const it = {
     "Indirizzo di una rete di test: serve un indirizzo della rete principale (mainnet).",
   "wallet.ok": "Indirizzo Monero valido",
 
-  "settings.section.app.hint":
-    "Erebor su questo computer: uguali qualunque computer scegli nella barra laterale.",
-  "settings.section.computer.hint":
-    "Il mining di questo computer. Scegli un altro computer nella barra laterale per vedere le sue.",
-  "settings.section.remote.hint":
-    "Solo per questo computer: cambiano con il computer scelto nella barra laterale.",
   "settings.language": "Lingua",
   "settings.theme": "Tema",
   "settings.theme.dark": "Scuro",
@@ -782,9 +776,7 @@ export const it = {
   "startup.login.desc": "All'accesso al computer.",
   "startup.mine": "Avvia il mining all'apertura",
   "startup.mine.desc": "Senza premere Avvia.",
-  "nav.energy": "Energia",
   "nav.computer": "Computer",
-  "energy.sub": "Quanto ti costa l'elettricità e quando conviene minare.",
   "energy.group.price": "Prezzo",
   "energy.group.when": "Quando minare",
   "energy.group.sources": "Sole e calore",

@@ -17,7 +17,7 @@ import {
   CollapsibleTrigger,
 } from "../components/shadcn/collapsible";
 import { useEffect, useState } from "react";
-import { PageTitle, useShown } from "../components/Layout";
+import { useShown } from "../components/Layout";
 import { MinerTools } from "../components/MinerTools";
 import { Group, Item, type Props } from "../components/rows";
 import { Button, ConfirmDialog, Input, Segmented, Switch as Sw } from "../components/ui";
@@ -46,12 +46,7 @@ export default function ComputerSettings() {
   // Edits wait in the draft until the unsaved bar applies them.
   const save = async (next: AppConfig) => edit(next);
   return (
-    <div className="max-w-2xl">
-      <PageTitle
-        sub={t(remote ? "settings.section.remote.hint" : "settings.section.computer.hint")}
-      >
-        {t("nav.computerSettings")}
-      </PageTitle>
+    <div>
       <div className="space-y-9">
         <Group title={t("nav.computer")}>
           <Item icon={<Banknote />} tone="green" label={t("settings.currency")}>

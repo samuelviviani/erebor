@@ -1,0 +1,2 @@
+# Local design-tool caches (excluded from git in .git/info/exclude).
+**/.impeccable/

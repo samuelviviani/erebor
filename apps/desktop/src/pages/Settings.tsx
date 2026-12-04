@@ -15,7 +15,9 @@ import {
   SunMoon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { PageTitle } from "../components/Layout";
+import { PageTitle, useShown } from "../components/Layout";
+import ComputerSettings from "./ComputerSettings";
+import Energy from "./Energy";
 import { Group, Item, NumberField, TextField, type Props } from "../components/rows";
 import { Button, Flag, Input, Segmented, Select, Switch as Sw } from "../components/ui";
 import {
@@ -34,13 +36,21 @@ import {
   type FleetSettings,
 } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
-import { changed, minesHere, useApp, useEdited, useHeld, useRemote } from "../lib/store";
+import {
+  changed,
+  minesHere,
+  useApp,
+  useEdited,
+  useHeld,
+  useLocalMining,
+  useRemote,
+} from "../lib/store";
 
 /**
  * The app on this computer: language, devices, its notifications. The same whichever
  * computer is picked in the sidebar; each computer's own settings are in its sections.
  */
-export default function Settings() {
+function AppSettings() {
   const t = useT();
   const { config, ownConfig } = useApp();
   const c = config!;
@@ -69,8 +79,7 @@ export default function Settings() {
     );
 
   return (
-    <div className="max-w-2xl">
-      <PageTitle sub={t("settings.section.app.hint")}>{t("nav.settings")}</PageTitle>
+    <div>
       <div className="space-y-9">
         <Group title={t("settings.group.general")}>
           <Item icon={<Languages />} tone="blue" label={t("settings.language")}>
@@ -574,5 +583,34 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
         />
       </Item>
     </Group>
+  );
+}
+
+/**
+ * One settings page: the computer picked in the sidebar (its own settings, then its
+ * energy), then the app's, which are this computer's whichever one is picked.
+ */
+export default function Settings() {
+  const t = useT();
+  const localOn = useLocalMining();
+  const name = useShown()?.name ?? t("switcher.thisComputer");
+  const head = "mb-5 border-b border-line pb-2 text-lg font-semibold";
+  return (
+    <div className="max-w-2xl">
+      <PageTitle>{t("nav.settings")}</PageTitle>
+      <div className="space-y-12">
+        {localOn && (
+          <section className="space-y-9">
+            <h2 className={head}>{name}</h2>
+            <ComputerSettings />
+            <Energy />
+          </section>
+        )}
+        <section>
+          <h2 className={head}>{t("settings.appPart")}</h2>
+          <AppSettings />
+        </section>
+      </div>
+    </div>
   );
 }

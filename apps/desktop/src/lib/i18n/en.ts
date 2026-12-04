@@ -4,8 +4,8 @@ import type { Key } from "./it";
 export const en: Record<Key, string> = {
   "nav.dashboard": "Home",
   "nav.stats": "Earnings",
-  "nav.settings": "App settings",
-  "nav.computerSettings": "Settings",
+  "settings.appPart": "App",
+  "nav.settings": "Settings",
   "demo.banner": "Demo mode: all data is simulated. No real miner is running.",
   "demo.exit": "Exit demo",
   "demo.short": "Demo · simulated data",
@@ -92,12 +92,6 @@ export const en: Record<Key, string> = {
   "wallet.err.wrong_network": "Test-network address: a main-network (mainnet) address is needed.",
   "wallet.ok": "Valid Monero address",
 
-  "settings.section.app.hint":
-    "Erebor on this computer: the same whichever computer you pick in the sidebar.",
-  "settings.section.computer.hint":
-    "This computer's mining. Pick another computer in the sidebar to see its own.",
-  "settings.section.remote.hint":
-    "Only for this computer: they change with the computer picked in the sidebar.",
   "settings.language": "Language",
   "settings.theme": "Theme",
   "settings.theme.dark": "Dark",
@@ -774,9 +768,7 @@ export const en: Record<Key, string> = {
   "startup.login.desc": "When you log in to this computer.",
   "startup.mine": "Start mining on launch",
   "startup.mine.desc": "Without pressing Start.",
-  "nav.energy": "Energy",
   "nav.computer": "Computer",
-  "energy.sub": "What electricity costs you and when mining is worth it.",
   "energy.group.price": "Price",
   "energy.group.when": "When to mine",
   "energy.group.sources": "Solar and heat",

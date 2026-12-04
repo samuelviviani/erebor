@@ -41,7 +41,7 @@ test("first start: managing devices skips the mining setup and opens the device 
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   expect(screen.queryByText("Ready to start")).not.toBeInTheDocument();
   // Mining here can still be turned on later, from Settings: its setup follows.
-  fireEvent.click(screen.getByRole("button", { name: "App settings" }));
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
   fireEvent.click(await screen.findByRole("switch", { name: "Mine on this computer" }));
   expect(await screen.findByRole("button", { name: /Back to devices/ })).toBeInTheDocument();
 });
