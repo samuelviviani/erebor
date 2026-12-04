@@ -267,7 +267,7 @@ export const en: Record<Key, string> = {
   "settings.delete.confirm":
     "Delete configuration, statistics and installed miners? Mining will be stopped.",
   "settings.licenses.desc":
-    "Erebor is distributed under the Business Source License 1.1: free on up to 10 devices, each version becomes open source (GPLv3) four years after its release. XMRig is a separate GPLv3 project, downloaded from its official releases.",
+    "Erebor is distributed under the Business Source License 1.1: free on up to 3 devices, each version becomes open source (GPLv3) four years after its release. XMRig is a separate GPLv3 project, downloaded from its official releases.",
   "settings.saved": "Settings saved",
 
   "onb.tagline": "Mining, without the maze.",

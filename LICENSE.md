@@ -11,7 +11,7 @@
 1. you use an official release published by the Licensor, with its developer fee enabled and
    unaltered; and
 2. across all installations operated by you or on your behalf, including by your affiliates,
-   the Licensed Work mines on, monitors or controls no more than 10 Devices in total. A
+   the Licensed Work mines on, monitors or controls no more than 3 Devices in total. A
    "Device" is a computer, mining rig, ASIC miner or other mining hardware.
 
 Production use under this grant does not include offering the Licensed Work, or a service
