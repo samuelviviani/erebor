@@ -175,7 +175,7 @@ export function mockFleet(withDevices: boolean) {
         }));
         return {
           overview: overview(),
-          licence: { devices: devices.filter((d) => !d.simulated).length, free: 3 },
+          licence: { devices: devices.filter((d) => !d.simulated).length, free: 10 },
           devices,
           groups,
           identity: "0000:5157:0000:0000",

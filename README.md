@@ -92,7 +92,7 @@ For contributors: [Development](DEVELOPMENT.md) · [Architecture](docs/ARCHITECT
 
 ## License
 
-[Business Source License 1.1](LICENSE.md): free to use on up to 3 devices with the official
+[Business Source License 1.1](LICENSE.md): free to use on up to 10 devices with the official
 releases; larger setups need a [commercial licence](mailto:contact@samuelviviani.com). Each
 version becomes open source (GPLv3) four years after its release. Releases up to 0.2.1 remain
 under the Erebor Source-Available License they shipped with.

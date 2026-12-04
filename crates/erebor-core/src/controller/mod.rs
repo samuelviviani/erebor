@@ -39,7 +39,7 @@ pub use commands::{call, discover};
 pub type LocalCall = Arc<dyn Fn(&str, &Value) -> Result<Value, Value> + Send + Sync>;
 pub const LOCAL_ID: &str = "local";
 /// Devices anyone may use Erebor on for free (LICENSE.md, Additional Use Grant).
-pub const FREE_DEVICES: usize = 3;
+pub const FREE_DEVICES: usize = 10;
 const CONCURRENCY: usize = 8;
 const SAMPLE_EVERY: i64 = 60;
 /// Samples older than this are averaged into 15-minute rows.
