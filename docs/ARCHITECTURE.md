@@ -22,7 +22,6 @@
 | `crates/erebor-cli` | The `erebor` binary (clap): commands, guided setup, `doctor`; embeds the agent and the TUI |
 | `crates/erebor-tui` | Terminal dashboard (ratatui/crossterm) |
 | `apps/desktop` | Tauri 2 app; owns the engine and serves the socket, or connects to a running agent; runs the device controller |
-| `apps/website` | Public website (Next.js static export) |
 
 Principles:
 

@@ -19,7 +19,6 @@ The CLI, agent and TUI alone need only Rust ([docs/CLI.md](docs/CLI.md#build-fro
 | `pnpm --filter @erebor/desktop tauri dev` | desktop app with hot reload |
 | `pnpm --filter @erebor/desktop dev` | UI only, at http://localhost:1420, with a simulated backend (`src/dev/mockBackend.ts`, dev only) |
 | `pnpm --filter @erebor/desktop tauri build` | installers for the current platform |
-| `pnpm --filter @erebor/website dev` | website at http://localhost:3000 |
 | `pnpm -r typecheck` / `pnpm test` / `pnpm -r build` | JS checks |
 | `pnpm lint:rust` | `cargo fmt --check` + `clippy -D warnings` |
 | `pnpm check` | everything above + `cargo test` + dependency audits: run before every push and release |
@@ -32,7 +31,6 @@ The CLI, agent and TUI alone need only Rust ([docs/CLI.md](docs/CLI.md#build-fro
 | `EREBOR_DEV_FEE_WALLET` | the project's Kryptex ID (compile time). **Never** put an address in the code. |
 | `EREBOR_DEV_FEE_BTC` | the project's Bitcoin address (compile time) |
 | `EREBOR_REPO_URL` | repository URL shown in the app's About section |
-| `NEXT_PUBLIC_SITE_URL` | website base URL (see `apps/website/.env.example`) |
 
 ## Installer artwork
 

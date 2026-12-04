@@ -4,7 +4,6 @@
   "packageManager": "pnpm@10.27.0",
   "scripts": {
     "dev:desktop": "pnpm --filter @erebor/desktop tauri dev",
-    "dev:web": "pnpm --filter @erebor/website dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
