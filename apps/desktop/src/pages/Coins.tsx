@@ -12,7 +12,8 @@ import {
   Settings2,
   ShieldCheck,
   ShieldHalf,
-  TriangleAlert,
+  Hand,
+  Sparkles,
   Wallet as WalletIcon,
 } from "lucide-react";
 import {
@@ -26,9 +27,16 @@ import { useCoinChange, useCoinOptions } from "../components/CoinChange";
 import { CoinIcon } from "../components/CoinIcon";
 import { CoinSheet, PAYOUT_BLOCKERS, poolName, useCoinPools } from "../components/CoinWallets";
 import { PageTitle } from "../components/Layout";
-import { PayoutChoice, payoutMode, type PayoutMode } from "../components/PayoutChoice";
+import {
+  applyDestination,
+  destinationOf,
+  PayoutChoice,
+  payoutMode,
+  type Destination,
+  type PayoutMode,
+} from "../components/PayoutChoice";
 import { KRYPTEX_LOGIN } from "../components/shared";
-import { Badge, Button, cx, Explain, Modal, Notice, Segmented, Tip } from "../components/ui";
+import { Badge, Button, cx, Explain, Modal, Segmented, Tip } from "../components/ui";
 import { errorText, openExternal, type CoinOption } from "../lib/api";
 import { hashrate, money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
@@ -133,11 +141,29 @@ export default function Coins() {
 
       <PayoutCard />
 
-      <div className="mt-10 mb-4 flex flex-wrap items-center justify-between gap-3 px-1">
-        <h2 className="flex items-center gap-1.5 text-base font-semibold">
-          {t("coins.mine")}
-          <Explain term="auto" align="left" />
-        </h2>
+      {/* The choice and what it means in one card, like the payout above it. */}
+      <section
+        aria-labelledby="mine"
+        className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-line bg-surface px-4 py-3.5 shadow-[var(--highlight)]"
+      >
+        <span
+          aria-hidden
+          className={cx(
+            "flex w-5 shrink-0 justify-center [&>svg]:size-5",
+            showManual ? "text-warn" : "text-accent",
+          )}
+        >
+          {showManual ? <Hand /> : <Sparkles />}
+        </span>
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 id="mine" className="flex items-center gap-1.5 text-sm font-semibold">
+            {t("coins.mine")}
+            <Explain term="auto" align="left" />
+          </h2>
+          <p className="mt-0.5 text-xs leading-relaxed text-faint">
+            {t(showManual ? "coins.manual.warn" : "coins.auto.line")}
+          </p>
+        </div>
         <Segmented
           label={t("coins.mine")}
           value={showManual ? "manual" : "auto"}
@@ -152,16 +178,9 @@ export default function Coins() {
             { value: "manual", label: t("coins.manual") },
           ]}
         />
-      </div>
+      </section>
 
-      <div className="space-y-8">
-        {showManual ? (
-          <Notice tone="warn" icon={<TriangleAlert />}>
-            {t("coins.manual.warn")}
-          </Notice>
-        ) : (
-          <p className="-mt-2 px-1 text-sm text-muted">{t("coins.auto.line")}</p>
-        )}
+      <div className="mt-10 space-y-8">
         <CoinAdvice card={false} warnOnly />
         {section("gpu")}
         {section("cpu")}
@@ -232,22 +251,26 @@ function PayoutCard() {
   const { config, saveConfig, toast } = useApp();
   const c = config!;
   const mode = payoutMode(c.wallet);
+  // No main payout but a chosen coin with its own wallet: that is where earnings go.
+  const shown = destinationOf(c);
+  const ownCoin = !c.wallet && shown ? c.coin : null;
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(c.wallet);
-  const [valid, setValid] = useState(false);
+  const [draft, setDraft] = useState(shown);
+  const [dest, setDest] = useState<Destination | null>(null);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const url = c.wallet ? balanceUrl(mode, c.wallet) : null;
 
   const startEdit = () => {
-    setDraft(c.wallet);
-    setValid(false);
+    setDraft(shown);
+    setDest(null);
     setEditing(true);
   };
   const save = async () => {
+    if (!dest) return;
     setSaving(true);
     try {
-      await saveConfig({ ...c, wallet: draft.trim() });
+      await saveConfig(applyDestination(c, dest));
       setEditing(false);
       toast("info", t("wallet.saved"));
     } catch (e) {
@@ -258,7 +281,7 @@ function PayoutCard() {
   };
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(c.wallet);
+      await navigator.clipboard.writeText(shown);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -275,10 +298,10 @@ function PayoutCard() {
         aria-hidden
         className={cx(
           "flex w-5 shrink-0 justify-center [&>svg]:size-5",
-          c.wallet ? "text-btc" : "text-warn",
+          shown ? "text-btc" : "text-warn",
         )}
       >
-        {PAYOUT_ICON[mode]}
+        {ownCoin ? <CoinsIcon className="size-5" /> : PAYOUT_ICON[mode]}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -286,18 +309,22 @@ function PayoutCard() {
             {t("wallet.goesTo")}
           </span>
           <span className="text-sm font-semibold">
-            {c.wallet ? t(`payout.${mode}.short`) : t("wallet.none")}
+            {ownCoin
+              ? t("payout.coin.short", { c: ownCoin })
+              : c.wallet
+                ? t(`payout.${mode}.short`)
+                : t("wallet.none")}
           </span>
-          {c.wallet && (
-            <Tip content={c.wallet}>
+          {shown && (
+            <Tip content={shown}>
               <button
                 type="button"
                 onClick={copy}
 
-                aria-label={`${t("wallet.copy")} ${c.wallet}`}
+                aria-label={`${t("wallet.copy")} ${shown}`}
                 className="flex min-w-0 items-center gap-1.5 rounded-full border border-line bg-bg/50 px-2.5 py-0.5 font-mono text-xs text-muted transition-colors hover:border-line-strong hover:text-fg"
               >
-                <span className="truncate">{short(c.wallet)}</span>
+                <span className="truncate">{short(shown)}</span>
                 {copied ? (
                   <Check className="size-3.5 shrink-0 text-go" />
                 ) : (
@@ -318,7 +345,11 @@ function PayoutCard() {
           />
         </div>
         <p className="mt-0.5 text-xs text-faint">
-          {c.wallet ? t(`wallet.oneLine.${mode}`) : t("coins.payout.missing")}
+          {ownCoin
+            ? t("wallet.oneLine.coin", { c: ownCoin })
+            : c.wallet
+              ? t(`wallet.oneLine.${mode}`)
+              : t("coins.payout.missing")}
         </p>
       </div>
       <div className="flex gap-1.5">
@@ -327,8 +358,8 @@ function PayoutCard() {
             <ExternalLink /> {t("wallet.balance")}
           </Button>
         )}
-        <Button size="sm" variant={c.wallet ? "outline" : "default"} onClick={startEdit}>
-          {c.wallet ? t("wallet.change") : t("wallet.set")}
+        <Button size="sm" variant={shown ? "outline" : "default"} onClick={startEdit}>
+          {shown ? t("wallet.change") : t("wallet.set")}
         </Button>
       </div>
 
@@ -347,7 +378,7 @@ function PayoutCard() {
               variant="default"
               onClick={save}
               loading={saving}
-              disabled={!valid || draft.trim() === c.wallet}
+              disabled={!dest || draft.trim() === shown}
             >
               {t("wallet.save")}
             </Button>
@@ -355,7 +386,7 @@ function PayoutCard() {
         }
       >
         <p className="mb-4">{t("confirm.wallet.body")}</p>
-        <PayoutChoice value={draft} onChange={setDraft} onValid={setValid} advanced />
+        <PayoutChoice value={draft} onChange={setDraft} onDestination={setDest} />
       </Modal>
     </section>
   );

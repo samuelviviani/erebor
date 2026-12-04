@@ -100,6 +100,8 @@ pub struct DevFeeSummary {
     pub percent: f64,
     /// Who the miner works for right now: "user" or "project".
     pub active: String,
+    /// Mining seconds left in the running dev fee session, shown as a countdown.
+    pub remaining_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -221,6 +223,7 @@ impl Snapshot {
                 enabled: s.devfee.enabled,
                 percent: s.devfee.percent,
                 active: tag(s.devfee.active),
+                remaining_secs: s.devfee.remaining_secs.map(|r| r.ceil() as u64),
             },
             earnings: s.projection.as_ref().map(|p| EarningsSummary {
                 value_per_day: p.value_per_day,

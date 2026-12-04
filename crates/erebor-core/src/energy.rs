@@ -103,7 +103,7 @@ pub fn read_solar(s: &Solar) -> Result<f64, String> {
     Ok(if s.export_positive { w } else { -w })
 }
 
-/// One number from a JSON endpoint (meter, thermometer): Home Assistant, Shelly, …
+/// One number from a JSON endpoint (meter, plug): Home Assistant, Shelly, …
 pub fn read_number(url: &str, token: &str, path: &str) -> Result<f64, String> {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(4))

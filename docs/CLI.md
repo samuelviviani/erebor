@@ -195,8 +195,7 @@ without input; `null` = always), `performance.gpuPowerLimitW` (W per GPU, needs 
 booleans, January first), `energy.heatingCreditPercent`, `energy.solar.*` (`enabled`, `url`,
 `token`, `field`, `exportPositive`, `feedInPrice`), `energy.currency`,
 `energy.stopIfUnprofitable` (mining waits while it loses money and resumes when it pays),
-`energy.minProfitPerDay`, `energy.thermostat.*` (`enabled`, `url`, `token`, `field`,
-`onBelowC`, `offAboveC`); `notify.telegramToken`, `notify.telegramChat`, `notify.webhook`
+`energy.minProfitPerDay`; `notify.telegramToken`, `notify.telegramChat`, `notify.webhook`
 (`https://…`, gets a JSON `{"source","title","body",…}` per problem or burst);
 `schedule.enabled`, `schedule.startMinute`, `schedule.endMinute`,
 `schedule.days`; `autoUpdateMiners`; `startOnLaunch`.
@@ -244,7 +243,7 @@ Stable and versioned. On error, with `--json`, on stdout:
   "gpus": [{"name": "…", "tempC": null, "powerW": null, "utilPercent": null}],
   "powerW": null,
   "powerSource": "unavailable",  // measured | estimated | unavailable
-  "devFee": {"enabled": true, "percent": 2.0, "active": "user"},
+  "devFee": {"enabled": true, "percent": 1.0, "active": "user", "remainingSecs": null},
   "earnings": {"valuePerDay": 0.82, "currency": "EUR", "btcPerDay": 0.0000141, "live": true,
                "energyCostPerDay": 0.32, "netPerDay": 0.50},  // null without a price per kWh
   "restartInSecs": null,

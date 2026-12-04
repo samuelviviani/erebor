@@ -5,7 +5,9 @@ import {
   CircleAlert,
   Clock,
   Coffee,
+  HeartHandshake,
   Hourglass,
+  Layers,
   Moon,
   Thermometer,
   Timer,
@@ -18,9 +20,8 @@ import { CoinAdvice } from "../components/Advice";
 import { GpuHealth, TuneOffer } from "../components/GpuCheck";
 import { RealBalanceLink } from "../components/shared";
 import { CoinPicker } from "../components/CoinPicker";
-import { Meter, useSeries } from "../components/Spark";
 import { ModeSelector } from "../components/ModeSelector";
-import { PowerKnob } from "../components/MinerStatus";
+import { feeLeft, PowerKnob } from "../components/MinerStatus";
 import { payoutMode } from "../components/PayoutChoice";
 import {
   Button,
@@ -31,6 +32,7 @@ import {
   type HelpTerm,
   Notice,
   PANEL,
+  Segmented,
   Ticker,
   Tip,
 } from "../components/ui";
@@ -267,6 +269,20 @@ export default function Dashboard() {
           )}
         </h1>
         {sub && <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-muted">{sub}</p>}
+        {feeLeft(status) && (
+          <p
+            role="status"
+            className="mt-2.5 flex max-w-lg items-start gap-2 text-sm leading-relaxed text-muted"
+          >
+            <HeartHandshake className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+            <span>
+              <span className="num font-medium text-fg">
+                {t("devfee.session", { t: feeLeft(status)! })}
+              </span>{" "}
+              {t("devfee.session.hint", { p: status!.devfee.percent })}
+            </span>
+          </p>
+        )}
 
         {/* One control: the power key. No pause: stopping is just as quick (a run
             paused from the terminal shows "Resume", with stop beside it). */}
@@ -308,127 +324,16 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* The money in one band: per day, per month, what has piled up. Net of the
-          electricity when its cost is known; when it is not, it says so and where to fix it. */}
-      <section className="@container">
-        <dl className="panel grid grid-cols-1 gap-y-6 p-5 @[44rem]:grid-cols-3 @[44rem]:gap-x-6">
-          <Figure
-            label={t(cost != null ? "home.day.net" : "home.day.revenue")}
-            help="estimate"
-            tone={loss ? "text-danger" : undefined}
-            sub={
-              day == null ? (
-                t(active ? "home.noEstimate.running.short" : "home.noEstimate.short")
-              ) : cost != null && revenue != null ? (
-                <>
-                  {t("home.split", { r: eur(revenue), c: eur(cost) })}
-                  {heat > 0 && (
-                    <Tip content={t("energy.heating.credit.hint")}>
-                      <button
-                        type="button"
-                        onClick={() => setPage("settings")}
-                        className="ml-1 text-accent hover:underline"
-                      >
-                        {t("home.heatCredit", { p: heat })}
-                      </button>
-                    </Tip>
-                  )}
-                </>
-              ) : (
-                <span className="text-warn">{t(priced ? "home.noPower" : "home.noPrice")}</span>
-              )
-            }
-            extra={
-              day != null &&
-              cost == null &&
-              !priced && (
-                <button
-                  type="button"
-                  onClick={() => setPage("settings")}
-                  className="inline-flex items-center gap-0.5 text-xs text-accent hover:underline"
-                >
-                  {t("home.setPrice")}
-                  <ChevronRight className="size-3.5" aria-hidden />
-                </button>
-              )
-            }
-          >
-            {day != null ? <Ticker value={day} locale={locale} currency={currency} /> : "—"}
-          </Figure>
-          <Figure
-            className="@[44rem]:border-l @[44rem]:border-line @[44rem]:pl-6"
-            label={t("home.month.short")}
-            help="estimate"
-            tone={loss ? "text-danger" : undefined}
-            sub={
-              day == null ? undefined : loss ? (
-                <span className="text-danger">{t("home.loss")}</span>
-              ) : (
-                t(cost != null ? "home.withPower" : "home.noPrice")
-              )
-            }
-          >
-            {day != null ? (
-              <span>
-                ≈ <Ticker value={day * MONTH_DAYS} locale={locale} currency={currency} />
-              </span>
-            ) : (
-              "—"
-            )}
-          </Figure>
-          {paysBtc ? (
-            <Figure
-              className="@[44rem]:border-l @[44rem]:border-line @[44rem]:pl-6"
-              label={t(
-                payout === "kryptex" ? "home.btc.kryptex.short" : "home.btc.unmineable.short",
-              )}
-              help="btc"
-              sub={
-                status?.minedBtc != null && btcPrice != null ? (
-                  <>
-                    ≈{" "}
-                    <Ticker
-                      value={status.minedBtc * btcPrice}
-                      locale={locale}
-                      currency={currency}
-                    />
-                  </>
-                ) : undefined
-              }
-              extra={payout === "kryptex" && <RealBalanceLink />}
-            >
-              <Ticker value={status?.minedBtc ?? 0} locale={locale} decimals={8} suffix=" BTC" />
-            </Figure>
-          ) : (
-            <Figure
-              className="@[44rem]:border-l @[44rem]:border-line @[44rem]:pl-6"
-              label={t("home.mined")}
-              help="mined"
-            >
-              {mined.length ? mined.map((m) => coinAmount(m.amount, m.coin)).join(" · ") : "—"}
-            </Figure>
-          )}
-        </dl>
-        {/* Only when there is something to say: how the card performs, a manual coin,
-            a better payout, a cheaper power limit. */}
-        <div className="mt-4 max-w-xl space-y-4 empty:hidden">
-          <Outside />
-          <GpuHealth />
-          <CoinAdvice card={false} warnOnly />
-          <TuneOffer />
-        </div>
-      </section>
-
       {/* The mode on one row: rarely changed, so it takes little room. Its description is
           each mode's tooltip; Custom shows its meter (the slider). */}
-      <section aria-labelledby="q-mode" className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <h2 id="q-mode" className="flex items-center gap-1.5 text-sm font-semibold">
+      <section aria-labelledby="q-mode" className="flex flex-wrap items-start gap-x-6 gap-y-3">
+        <h2 id="q-mode" className="flex h-[46px] items-center gap-1.5 text-sm font-semibold">
           {t("home.mode")}
           <Explain term="mode" align="left" />
         </h2>
         {coin?.device === "gpu" ? (
           // GPU miners run with the CPU disabled: the share here is the graphics card's.
-          <div className="w-full max-w-xl">
+          <div className="max-w-full min-w-0">
             <ModeSelector
               key={modeKey}
               compact
@@ -450,14 +355,13 @@ export default function Dashboard() {
                 )
               }
             />
-            {gpuPreset === "custom" && (
-              <p className="mt-2 px-1 text-xs leading-relaxed text-faint">
-                {t("home.mode.gpu.custom.desc")}
-              </p>
-            )}
+            {/* What the mode takes and what it is for. */}
+            <p className="mt-2 max-w-xl px-1 text-xs leading-relaxed text-faint">
+              {t(`home.mode.gpu.${gpuPreset}.desc`)}
+            </p>
           </div>
         ) : (
-          <div className="w-full max-w-xl">
+          <div className="max-w-full min-w-0">
             <ModeSelector
               key={modeKey}
               compact
@@ -472,11 +376,9 @@ export default function Dashboard() {
               }
               onCustom={(v) => confirmed(custom(v), v !== cpuShare, () => setCustom(v))}
             />
-            {preset === "custom" && (
-              <p className="mt-2 px-1 text-xs leading-relaxed text-faint">
-                {t("hw.mode.custom.desc")}
-              </p>
-            )}
+            <p className="mt-2 max-w-xl px-1 text-xs leading-relaxed text-faint">
+              {t(`home.mode.${preset}.desc`)}
+            </p>
           </div>
         )}
         <ConfirmDialog
@@ -496,8 +398,114 @@ export default function Dashboard() {
         />
       </section>
 
-      {/* The machine: the last hour of speed (stored readings, so full from the start)
-          and the live figures beside it; the full charts are on Computer. */}
+      {/* The money: what a day leaves (the month under it), and what has piled up. Net of
+          the electricity when its cost is known; when it is not, it says so and where to fix it. */}
+      <section>
+        <div className="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="panel flex min-w-0 flex-col p-5">
+            {/* Room under the split, so the month's rule reads as a divider, not an underline. */}
+            <dl className="grid pb-5">
+              <Figure
+                label={t(cost != null ? "home.day.net" : "home.day.revenue")}
+                help="estimate"
+                tone={loss ? "text-danger" : undefined}
+                sub={
+                  day == null ? (
+                    t(active ? "home.noEstimate.running.short" : "home.noEstimate.short")
+                  ) : cost != null && revenue != null ? (
+                    <>
+                      {t("home.split", { r: eur(revenue), c: eur(cost) })}
+                      {heat > 0 && (
+                        <Tip content={t("energy.heating.credit.hint")}>
+                          <button
+                            type="button"
+                            onClick={() => setPage("computerSettings")}
+                            className="ml-1 text-accent hover:underline"
+                          >
+                            {t("home.heatCredit", { p: heat })}
+                          </button>
+                        </Tip>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-warn">{t(priced ? "home.noPower" : "home.noPrice")}</span>
+                  )
+                }
+                extra={
+                  day != null &&
+                  cost == null &&
+                  !priced && (
+                    <button
+                      type="button"
+                      onClick={() => setPage("computerSettings")}
+                      className="inline-flex items-center gap-0.5 text-xs text-accent hover:underline"
+                    >
+                      {t("home.setPrice")}
+                      <ChevronRight className="size-3.5" aria-hidden />
+                    </button>
+                  )
+                }
+              >
+                {day != null ? <Ticker value={day} locale={locale} currency={currency} /> : "—"}
+              </Figure>
+            </dl>
+            {/* The month under the day: the same estimate, a longer look. */}
+            {day != null && (
+              <p
+                className={cx(
+                  "num mt-auto border-t border-line pt-4 text-lg font-semibold",
+                  loss && "text-danger",
+                )}
+              >
+                <span className="sr-only">{t("home.month.short")}: </span>≈{" "}
+                <Ticker value={day * MONTH_DAYS} locale={locale} currency={currency} />{" "}
+                <span className="text-sm font-normal text-muted">{t("home.perMonth")}</span>
+              </p>
+            )}
+            {loss && <p className="mt-1.5 text-sm text-danger">{t("home.loss")}</p>}
+          </div>
+          <dl className="panel grid content-start p-5">
+            {paysBtc ? (
+              <Figure
+                label={t(
+                  payout === "kryptex" ? "home.btc.kryptex.short" : "home.btc.unmineable.short",
+                )}
+                help="btc"
+                sub={
+                  status?.minedBtc != null && btcPrice != null ? (
+                    <>
+                      ≈{" "}
+                      <Ticker
+                        value={status.minedBtc * btcPrice}
+                        locale={locale}
+                        currency={currency}
+                      />
+                    </>
+                  ) : undefined
+                }
+                extra={payout === "kryptex" && <RealBalanceLink />}
+              >
+                <Ticker value={status?.minedBtc ?? 0} locale={locale} decimals={8} suffix=" BTC" />
+              </Figure>
+            ) : (
+              <Figure label={t("home.mined")} help="mined">
+                {mined.length ? mined.map((m) => coinAmount(m.amount, m.coin)).join(" · ") : "—"}
+              </Figure>
+            )}
+          </dl>
+        </div>
+        {/* Only when there is something to say: how the card performs, a manual coin,
+            a better payout, a cheaper power limit. */}
+        <div className="mt-4 max-w-xl space-y-4 empty:hidden">
+          <Outside />
+          <GpuHealth />
+          <CoinAdvice card={false} warnOnly />
+          <TuneOffer />
+        </div>
+      </section>
+
+      {/* The machine: its speed (stored readings, so full from the start) and the live
+          figures under it; the full charts are on Computer. */}
       <section aria-labelledby="q-pc">
         <div className="mb-3 flex items-baseline justify-between gap-3 px-1">
           <h2 id="q-pc" className="min-w-0 truncate text-sm font-semibold">
@@ -514,10 +522,7 @@ export default function Dashboard() {
             <ChevronRight className="size-3.5" aria-hidden />
           </button>
         </div>
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15rem]">
-          <HashHour />
-          <MachineSide onOpen={() => setPage("computer")} />
-        </div>
+        <HashCard />
       </section>
     </div>
   );
@@ -678,21 +683,25 @@ function Outside() {
   );
 }
 
+/** Spans the speed card shows: the last hour by default, or the day. */
+const SPANS = { "1h": 3600, "24h": 86_400 } as const;
+
 /**
- * The last hour of speed from the stored readings (one point a minute), so it is full as
- * soon as Home opens, for whichever computer is shown. Reloaded every minute.
+ * The speed from the stored readings, so it is full as soon as Home opens, for whichever
+ * computer is shown (reloaded every minute), then the live figures of the machine.
  */
-function HashHour() {
+function HashCard() {
   const t = useT();
   const target = useApp((s) => s.target);
   const now = useApp((s) => s.status?.stats?.hashrate10s ?? s.status?.stats?.hashrate60s ?? null);
+  const [span, setSpan] = useState<keyof typeof SPANS>("1h");
   const [pts, setPts] = useState<SeriesPoint[] | null>(null);
   useEffect(() => {
     let alive = true;
     setPts(null);
     const load = () =>
       api
-        .getStats(3600)
+        .getStats(SPANS[span])
         .then((r) => alive && setPts(r.series))
         .catch(() => {});
     void load();
@@ -701,117 +710,108 @@ function HashHour() {
       alive = false;
       clearInterval(id);
     };
-  }, [target]);
+  }, [target, span]);
   const values = (pts ?? []).map((p) => p.hashrate);
   const enough = values.filter((v) => v != null).length >= 2;
   return (
     <Card className="min-w-0 p-5">
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h3 className="text-sm font-semibold">{t("home.hash.hour")}</h3>
-        <span className="num text-sm font-semibold text-go">{now ? hashrate(now) : "—"}</span>
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-sm text-muted">{t("home.hash")}</h3>
+          <div className="num mt-1.5 text-3xl leading-none font-bold tracking-tight">
+            {now ? hashrate(now) : "—"}
+          </div>
+        </div>
+        <Segmented
+          size="sm"
+          label={t("home.hash")}
+          value={span}
+          onChange={setSpan}
+          options={[
+            { value: "1h", label: t("home.span.1h") },
+            { value: "24h", label: t("home.span.24h") },
+          ]}
+        />
       </div>
       {enough ? (
         <TrendChart
           ts={(pts ?? []).map((p) => p.ts)}
           values={values}
           fmt={hashrate}
-          label={t("home.hash.hour")}
+          label={t("home.hash")}
           long={false}
           tone="text-go"
-          height={280}
+          height={150}
         />
       ) : (
-        <p className="flex h-[280px] items-center justify-center text-center text-sm text-faint">
+        <p className="flex h-[150px] items-center justify-center text-center text-sm text-faint">
           {pts == null ? "" : t("home.hash.empty")}
         </p>
       )}
+      <MachineRow />
     </Card>
   );
 }
 
 /**
- * The live figures beside the speed chart: load, hottest sensor, draw (each with its last
- * minutes), and the shares. A click opens the Computer page.
+ * The live figures under the speed: load and temperature of the part that mines (the
+ * busy cards for a GPU coin, like the engine's samples), the draw, the shares.
  */
-function MachineSide({ onOpen }: { onOpen: () => void }) {
+function MachineRow() {
   const t = useT();
   const { status, config } = useApp();
-  const series = useSeries();
   const hw = status?.hardware;
   const maxT = config?.safety.maxTempC ?? 85;
   const gpu = status?.coin.device === "gpu";
-  const hottest = (cpu: number | null | undefined, gpus: (number | null | undefined)[]) => {
-    const all = [cpu, ...gpus].filter((v): v is number => v != null);
-    return all.length ? Math.max(...all) : null;
+  // An idle card (the processor's graphics, a display card) is not the one mining.
+  const cards = (hw?.gpus ?? []).filter((g) => (g.utilPercent ?? 0) >= 50);
+  const mining = cards.length ? cards : (hw?.gpus ?? []);
+  const top = (v: (number | null | undefined)[]) => {
+    const n = v.filter((x): x is number => x != null);
+    return n.length ? Math.max(...n) : null;
   };
-  const busiest = (cpu: number | null | undefined, gpus: (number | null | undefined)[]) => {
-    const all = gpus.filter((v): v is number => v != null);
-    return gpu && all.length ? Math.max(...all) : (cpu ?? null);
-  };
-  const hot = hottest(
-    hw?.cpuTempC,
-    (hw?.gpus ?? []).map((g) => g.tempC),
-  );
-  const load = busiest(
-    hw?.cpuUsage,
-    (hw?.gpus ?? []).map((g) => g.utilPercent),
-  );
+  const load = gpu ? top(mining.map((g) => g.utilPercent)) : (hw?.cpuUsage ?? null);
+  const temp = gpu ? top(mining.map((g) => g.tempC)) : (hw?.cpuTempC ?? null);
   const watts = status?.powerW ?? hw?.powerW ?? null;
-  const tempTone =
-    hot == null || hot < maxT - 10 ? "text-[#14b8a6]" : hot >= maxT ? "text-stop" : "text-hold";
+  const tone =
+    temp == null || temp < maxT - 10 ? undefined : temp >= maxT ? "text-stop" : "text-hold";
   const st = status?.stats;
+  const cells: [ReactNode, string, ReactNode, string?][] = [
+    [
+      <Activity />,
+      t(gpu ? "home.kpi.loadGpu" : "home.kpi.load"),
+      load != null ? `${load.toFixed(0)} %` : "—",
+    ],
+    [<Thermometer />, t("home.kpi.temp"), temp != null ? `${temp.toFixed(0)} °C` : "—", tone],
+    [<Zap />, t("home.kpi.power"), watts != null ? `${watts.toFixed(0)} W` : "—"],
+    [
+      <Layers />,
+      t("home.shares"),
+      st
+        ? t("home.shares.value", {
+            a: st.accepted.toLocaleString(),
+            r: st.rejected.toLocaleString(),
+          })
+        : "—",
+      st && st.rejected > 0 ? "text-warn" : undefined,
+    ],
+  ];
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={t("nav.computer")}
-      className="panel grid min-w-0 content-start gap-5 p-5 text-left transition-colors hover:bg-surface-2/50 max-lg:grid-cols-2 max-sm:grid-cols-1"
-    >
-      <Meter
-        icon={<Activity />}
-        label={t(gpu ? "home.kpi.loadGpu" : "home.kpi.load")}
-        value={load != null ? `${load.toFixed(0)} %` : "—"}
-        values={series((s) =>
-          busiest(
-            s.cpu,
-            s.gpus.map((g) => g.util),
-          ),
-        )}
-        max={100}
-        tone="text-accent"
-      />
-      <Meter
-        icon={<Thermometer />}
-        label={t("home.kpi.temp")}
-        value={hot != null ? `${hot.toFixed(0)} °C` : "—"}
-        values={series((s) =>
-          hottest(
-            s.cpuTemp,
-            s.gpus.map((g) => g.temp),
-          ),
-        )}
-        max={Math.max(maxT, 100)}
-        tone={tempTone}
-        valueTone={tempTone === "text-[#14b8a6]" ? undefined : tempTone}
-      />
-      <Meter
-        icon={<Zap />}
-        label={t("home.kpi.power")}
-        value={watts != null ? `${watts.toFixed(0)} W` : "—"}
-        values={series((s) => s.power)}
-        tone="text-perf"
-      />
-      <div className="min-w-0">
-        <div className="text-xs text-faint">{t("home.shares")}</div>
-        <div className={cx("num mt-1 text-sm font-medium", st && st.rejected > 0 && "text-warn")}>
-          {st
-            ? t("home.shares.value", {
-                a: st.accepted.toLocaleString(),
-                r: st.rejected.toLocaleString(),
-              })
-            : "—"}
+    <dl className="mt-5 grid grid-cols-2 gap-y-5 border-t border-line pt-5 md:grid-cols-4">
+      {cells.map(([icon, label, value, valueTone], i) => (
+        <div
+          key={i}
+          className={cx("min-w-0 px-4 first:pl-0", i > 0 && "md:border-l md:border-line")}
+        >
+          <dt className="flex items-center gap-1.5 text-sm text-muted [&>svg]:size-4 [&>svg]:shrink-0">
+            {icon}
+            <span className="truncate">{label}</span>
+          </dt>
+          <dd className={cx("num mt-1.5 truncate text-xl font-semibold tracking-tight", valueTone)}>
+            {value}
+          </dd>
         </div>
-      </div>
-    </button>
+      ))}
+    </dl>
   );
 }

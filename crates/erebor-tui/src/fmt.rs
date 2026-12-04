@@ -23,6 +23,14 @@ pub fn duration(secs: u64) -> String {
     }
 }
 
+/// "Dev fee session · 12:34 left" while the miner works for the project.
+pub fn dev_fee_session(s: &erebor_core::fleet::Snapshot) -> Option<String> {
+    (s.dev_fee.active == "project").then(|| match s.dev_fee.remaining_secs {
+        Some(r) => format!("Dev fee session · {}:{:02} left", r / 60, r % 60),
+        None => "Dev fee session".into(),
+    })
+}
+
 pub fn temp(t: Option<f32>) -> String {
     t.map_or(NA.into(), |t| format!("{t:.0} °C"))
 }

@@ -190,13 +190,12 @@ pub fn spawn_loops(engine: Arc<Mutex<Engine>>) {
     // The meter is read outside the engine lock: a slow device never stalls the UI.
     let e3 = engine.clone();
     every(Duration::from_secs(15), "sensors", move || {
-        let (solar, room, plug, zone) = {
+        let (solar, plug, zone) = {
             let e = lock(&e3);
             let on = !e.config.demo_mode;
             let en = &e.config.energy;
             (
                 (on && en.solar.enabled).then(|| en.solar.clone()),
-                (on && en.thermostat.enabled).then(|| en.thermostat.clone()),
                 (on && en.plug.enabled).then(|| en.plug.clone()),
                 e.spot_due(),
             )
@@ -212,10 +211,6 @@ pub fn spawn_loops(engine: Arc<Mutex<Engine>>) {
         if let Some(s) = solar {
             let r = energy::read_solar(&s);
             lock(&e3).set_solar(r);
-        }
-        if let Some(t) = room {
-            let r = energy::read_number(&t.url, &t.token, &t.field);
-            lock(&e3).set_room(r);
         }
     });
     every(Duration::from_secs(600), "market", move || {

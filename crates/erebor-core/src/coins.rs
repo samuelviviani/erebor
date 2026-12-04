@@ -131,9 +131,8 @@ pub const COINS: &[Coin] = &[
         1.5,
         Some("xelishash.unmineable.com"),
     ),
-    // Kryptex's, 2Miners' and unMineable's "QTC" is Quantus; WhatToMine's QTC is
-    // Qubitcoin (qhash, HeroMiners). Two coins share the ticker: Quantus goes by its
-    // WhatToMine tag.
+    // Kryptex's, 2Miners' and unMineable's "QTC" is Quantus (WhatToMine's QTC is
+    // Qubitcoin): Quantus goes by its WhatToMine tag.
     wtm(
         gpu(
             "QUANTUS",
@@ -146,7 +145,6 @@ pub const COINS: &[Coin] = &[
         ),
         "QUANTUS",
     ),
-    own_only(gpu("QTC", "Qubitcoin", "qhash", "", 0, 1.5, None)),
     gpu(
         "QUAI",
         "Quai",
@@ -156,10 +154,6 @@ pub const COINS: &[Coin] = &[
         0.85,
         None,
     ),
-    // Not on Kryptex: own wallet on a pool (pools::coin_pools), or unMineable.
-    own_only(gpu("FIRO", "Firo", "firopow", "", 0, 0.85, None)),
-    own_only(gpu("ZANO", "Zano", "progpow_zano", "", 0, 0.85, None)),
-    own_only(gpu("XNA", "Neurai", "kawpow", "", 0, 0.85, None)),
     // SRBMiner's fishhash fee is 0% since 3.8.8. Not on WhatToMine: no estimate.
     Coin {
         id: "IRON",
@@ -299,27 +293,7 @@ pub const COINS: &[Coin] = &[
         )),
         "beamhash.unmineable.com",
     ),
-    own_only(lol(
-        "KLS",
-        "Karlsen",
-        "KARLSENV2",
-        "",
-        0,
-        1.0,
-        Some("KLS"),
-        PriceSource::Wtm("KLS"),
-    )),
     // Not on WhatToMine: no estimate.
-    own_only(lol(
-        "RXD",
-        "Radiant",
-        "RADIANT",
-        "",
-        0,
-        0.75,
-        None,
-        PriceSource::Gecko("radiant"),
-    )),
     // SHA-256d / Scrypt coins on the CPU with cpuminer-opt (Windows builds upstream).
     // WhatToMine's ASIC feed, keyed "TAG:Algorithm" (several coins share a ticker).
     on_unmineable(
@@ -831,7 +805,6 @@ mod tests {
         assert_eq!(find("prl").unwrap().algo, "pearlhash");
         assert_eq!(find("QUAI").unwrap().kryptex_slug(), Some("quai-kawpow"));
         assert_eq!(find("QUANTUS").unwrap().kryptex_slug(), Some("qtc"));
-        assert_eq!(find("QTC").unwrap().kryptex_slug(), None);
         assert!(!find("XMR").unwrap().own_endpoint() && find("ZEPH").unwrap().own_endpoint());
     }
 

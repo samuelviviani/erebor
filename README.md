@@ -88,7 +88,7 @@ Reachable from anywhere, with no cloud and no open ports.
 - **Verified.** Miners are checked against pinned hashes; Erebor's own updates are signed.
 - **Your call.** Mining starts only when you say so, and stops by itself when the hardware runs
   too hot.
-- **One clear fee.** The app is free. When it mines on your computers, 2% of the mining time goes
+- **One clear fee.** The app is free. When it mines on your computers, 1% of the mining time goes
   to the project; ASICs and wallets are never touched.
   [How the fee works](https://samuelviviani.com/erebor/fees/).
 

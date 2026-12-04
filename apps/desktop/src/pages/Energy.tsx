@@ -1,6 +1,6 @@
 import { CalendarClock, Clock, MousePointer2, Plus, TrendingDown, X, Zap } from "lucide-react";
 import { DayPlan } from "../components/DayPlan";
-import { Heating, SolarRows, ThermostatRows } from "../components/EnergySensors";
+import { Heating, SolarRows } from "../components/EnergySensors";
 import {
   DAYS,
   Group,
@@ -129,7 +129,6 @@ export default function Energy() {
         <Group title={t("energy.group.sources")}>
           <SolarRows c={c} save={save} cur={cur} />
           <Heating c={c} save={save} />
-          <ThermostatRows c={c} save={save} />
         </Group>
       </div>
     </div>

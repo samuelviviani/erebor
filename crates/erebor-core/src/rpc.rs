@@ -109,6 +109,10 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
                 .map(|v| json!(v))
                 .map_err(err)
         }
+        "recognise_wallet" => {
+            let a: String = arg(args, "address")?;
+            wallet::recognise(&a).map(|v| json!(v)).map_err(err)
+        }
         "validate_coin_wallet" => {
             let (c, a): (String, String) = (arg(args, "coin")?, arg(args, "address")?);
             wallet::validate_coin_address(&c, &a)

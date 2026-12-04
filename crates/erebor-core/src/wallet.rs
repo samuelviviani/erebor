@@ -297,6 +297,76 @@ pub fn validate_coin_address(coin: &str, input: &str) -> Result<(), WalletError>
     }
 }
 
+/// Coins whose address format `validate_coin_address` checks for real; the others share
+/// a loose fallback, so an address there only tells "one of them".
+const CHECKED_COINS: &[&str] = &["IRON", "XMR", "PRL", "XEL", "ERG", "RVN", "ETC", "ETHW"];
+
+/// What one pasted string is: the main payout (`payout` set, `wallet` normalised, e.g.
+/// `LTC:` added to a bare Litecoin address) or a wallet for the coins it fits (`coins`;
+/// more than one when the format can't tell them apart).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Recognised {
+    pub wallet: String,
+    pub payout: Option<AddressKind>,
+    pub coins: Vec<&'static str>,
+}
+
+/// One field for every destination: the user pastes, the app works out where it goes.
+pub fn recognise(input: &str) -> Result<Recognised, WalletError> {
+    let s = input.trim();
+    let payout = |wallet: String, kind| Recognised {
+        wallet,
+        payout: Some(kind),
+        coins: Vec::new(),
+    };
+    match validate_user_payout(s) {
+        Ok(i) => return Ok(payout(s.to_string(), i.kind)),
+        Err(WalletError::Empty) => return Err(WalletError::Empty),
+        Err(_) => {}
+    }
+    // A bare LTC/DOGE/USDT address: paid out by unMineable in that coin. Bitcoin went
+    // first, so a "3…" address stays Bitcoin.
+    if let Some(w) = UNMINEABLE_PAYOUTS
+        .iter()
+        .map(|t| format!("{t}:{s}"))
+        .find(|w| validate_converted(w) == Some(Ok(())))
+    {
+        return Ok(payout(w, AddressKind::Converted));
+    }
+    // Clearly meant as a Kryptex ID or a Bitcoin address: say what is wrong with it.
+    let lower = s.to_ascii_lowercase();
+    if lower.starts_with("krx") || lower.starts_with("bc1") {
+        return validate_user_payout(s).map(|i| payout(s.to_string(), i.kind));
+    }
+    let fits = |checked: bool| -> Vec<&'static str> {
+        crate::coins::COINS
+            .iter()
+            .filter(|c| !c.asic && CHECKED_COINS.contains(&c.id) == checked)
+            .filter(|c| validate_coin_address(c.id, s).is_ok())
+            .map(|c| c.id)
+            .collect()
+    };
+    let mut coins = fits(true);
+    if coins.is_empty() {
+        coins = fits(false);
+        // `kaspa:…`, `nexa:…`, `cfx:…`: the prefix names the coin.
+        if let Some((p, _)) = s.split_once(':') {
+            coins.retain(|id| {
+                crate::coins::find(id)
+                    .is_some_and(|c| c.id.eq_ignore_ascii_case(p) || c.name.eq_ignore_ascii_case(p))
+            });
+        }
+    }
+    if coins.is_empty() {
+        return Err(WalletError::UnknownPrefix);
+    }
+    Ok(Recognised {
+        wallet: s.to_string(),
+        payout: None,
+        coins,
+    })
+}
+
 /// What kind of payout a (validated) wallet string is.
 pub fn payout_kind(input: &str) -> Option<AddressKind> {
     validate_payout(input).ok().map(|i| i.kind)
@@ -589,5 +659,29 @@ mod tests {
         assert!(validate_coin_address("PRL", "not an address").is_err());
         assert!(validate_coin_address("KAS", &"a".repeat(64)).is_err());
         assert!(validate_coin_address("BTC", "anything").is_err());
+    }
+
+    #[test]
+    fn one_field_recognises_where_an_address_goes() {
+        let r = |a: &str| recognise(a).unwrap();
+        assert_eq!(r("krxXKR8PJ6").payout, Some(AddressKind::Kryptex));
+        let btc = r("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh");
+        assert_eq!(btc.payout, Some(AddressKind::Bitcoin));
+        // A bare Litecoin address gets unMineable's `LTC:` prefix.
+        let ltc = r(" LQ3B36Yv2rBTxdgAdYpU2UcEZsaNwXeATk ");
+        assert_eq!(ltc.wallet, "LTC:LQ3B36Yv2rBTxdgAdYpU2UcEZsaNwXeATk");
+        assert_eq!(ltc.payout, Some(AddressKind::Converted));
+        // Coins paid in themselves: the wallet of the coin it fits.
+        assert_eq!(r(XMRIG_DONATION).coins, ["XMR"]);
+        assert_eq!(r("RKvyqwMqN6vVdTUsc9C4VtA8e1y6XtTdqG").coins, ["RVN"]);
+        assert_eq!(
+            r("0x52908400098527886E0F7030069857D2E4169EE7").coins,
+            ["ETC", "ETHW"]
+        );
+        let kas = "kaspa:qr0lr4ml9fn3chekrqmjdkergxl93l4wrk3dankcgvjq776s9wn9jkdskewva";
+        assert_eq!(r(kas).coins, ["KAS"]);
+        // Meant as Bitcoin but broken: the Bitcoin error, not a guess at another coin.
+        assert!(recognise("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlX").is_err());
+        assert_eq!(recognise("  "), Err(WalletError::Empty));
     }
 }

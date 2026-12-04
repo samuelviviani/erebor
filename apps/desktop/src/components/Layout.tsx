@@ -37,9 +37,10 @@ import {
   Coins,
   Cpu,
   FlaskConical,
-  Home,
+  LayoutDashboard,
   Plus,
   Settings as SettingsIcon,
+  SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -75,10 +76,11 @@ import { cx, Tip } from "./ui";
  * other devices are managed. The device list itself opens from the switcher.
  */
 const NAV: { page: Page; icon: LucideIcon }[] = [
-  { page: "dashboard", icon: Home },
+  { page: "dashboard", icon: LayoutDashboard },
   { page: "stats", icon: ChartColumn },
   { page: "coins", icon: Coins },
   { page: "computer", icon: Cpu },
+  { page: "computerSettings", icon: SlidersHorizontal },
 ];
 /** Pages about the app or every device, not the computer picked in the sidebar. */
 const APP_PAGES: Page[] = ["devices", "device", "settings"];
@@ -481,7 +483,7 @@ function BarComputer() {
   );
 }
 
-/** ⌘1…4 open the sections, ⌘, the settings (⌘. the notifications: `NotificationsMenu`) (Ctrl on Windows and Linux). */
+/** ⌘1…5 open the sections, ⌘, the settings (⌘. the notifications: `NotificationsMenu`) (Ctrl on Windows and Linux). */
 function useShortcuts() {
   const setPage = useApp((s) => s.setPage);
   const nav = useNav();

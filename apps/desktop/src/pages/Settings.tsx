@@ -15,9 +15,7 @@ import {
   SunMoon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { PageTitle, useShown } from "../components/Layout";
-import ComputerSettings from "./ComputerSettings";
-import Energy from "./Energy";
+import { PageTitle } from "../components/Layout";
 import { Group, Item, NumberField, TextField, type Props } from "../components/rows";
 import { Button, Flag, Input, Segmented, Select, Switch as Sw } from "../components/ui";
 import {
@@ -36,21 +34,13 @@ import {
   type FleetSettings,
 } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
-import {
-  changed,
-  minesHere,
-  useApp,
-  useEdited,
-  useHeld,
-  useLocalMining,
-  useRemote,
-} from "../lib/store";
+import { changed, minesHere, useApp, useEdited, useHeld, useRemote } from "../lib/store";
 
 /**
  * The app on this computer: language, devices, its notifications. The same whichever
- * computer is picked in the sidebar; each computer's own settings are in its sections.
+ * computer is picked in the sidebar; each computer's own are its Settings section.
  */
-function AppSettings() {
+export default function Settings() {
   const t = useT();
   const { config, ownConfig } = useApp();
   const c = config!;
@@ -59,9 +49,16 @@ function AppSettings() {
   // Opened on a part of the page (e.g. "notifications"): show it first.
   const anchor = useApp((s) => s.anchor);
   useEffect(() => {
-    if (!anchor) return;
-    document.getElementById(anchor)?.scrollIntoView({ block: "start" });
-    useApp.setState({ anchor: null });
+    const el = anchor && document.getElementById(anchor);
+    if (!el) return;
+    const go = () => el.scrollIntoView({ block: "start" });
+    go();
+    // Groups load after the page opens and change its height: follow the part until they
+    // settle, or the scroll stops short of it.
+    const ro = new ResizeObserver(go);
+    ro.observe(el.closest(".page-in") ?? document.body);
+    const done = setTimeout(() => (ro.disconnect(), useApp.setState({ anchor: null })), 1500);
+    return () => (ro.disconnect(), clearTimeout(done));
   }, [anchor]);
 
   // The app's part always edits this computer's config, whichever computer is shown.
@@ -79,7 +76,8 @@ function AppSettings() {
     );
 
   return (
-    <div>
+    <div className="max-w-2xl">
+      <PageTitle sub={t("settings.section.app.hint")}>{t("nav.settings")}</PageTitle>
       <div className="space-y-9">
         <Group title={t("settings.group.general")}>
           <Item icon={<Languages />} tone="blue" label={t("settings.language")}>
@@ -583,34 +581,5 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
         />
       </Item>
     </Group>
-  );
-}
-
-/**
- * One settings page: the computer picked in the sidebar (its own settings, then its
- * energy), then the app's, which are this computer's whichever one is picked.
- */
-export default function Settings() {
-  const t = useT();
-  const localOn = useLocalMining();
-  const name = useShown()?.name ?? t("switcher.thisComputer");
-  const head = "mb-5 border-b border-line pb-2 text-lg font-semibold";
-  return (
-    <div className="max-w-2xl">
-      <PageTitle>{t("nav.settings")}</PageTitle>
-      <div className="space-y-12">
-        {localOn && (
-          <section className="space-y-9">
-            <h2 className={head}>{name}</h2>
-            <ComputerSettings />
-            <Energy />
-          </section>
-        )}
-        <section>
-          <h2 className={head}>{t("settings.appPart")}</h2>
-          <AppSettings />
-        </section>
-      </div>
-    </div>
   );
 }

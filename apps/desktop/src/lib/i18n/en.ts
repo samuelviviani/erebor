@@ -2,10 +2,16 @@ import type { Key } from "./it";
 
 /** English texts (the default language). */
 export const en: Record<Key, string> = {
-  "nav.dashboard": "Home",
+  "nav.dashboard": "Overview",
   "nav.stats": "Earnings",
-  "settings.appPart": "App",
-  "nav.settings": "Settings",
+  "nav.settings": "App settings",
+  "nav.computerSettings": "Settings",
+  "settings.section.app.hint":
+    "Erebor on this computer: the same whichever computer you pick in the sidebar.",
+  "settings.section.computer.hint":
+    "This computer's mining and energy. Pick another computer in the sidebar to see its own.",
+  "settings.section.remote.hint":
+    "Only for this computer: they change with the computer picked in the sidebar.",
   "demo.banner": "Demo mode: all data is simulated. No real miner is running.",
   "demo.exit": "Exit demo",
   "demo.short": "Demo · simulated data",
@@ -83,7 +89,8 @@ export const en: Record<Key, string> = {
   "wallet.err.invalid_characters": "Invalid characters for a Monero address.",
   "wallet.err.invalid_length": "Invalid length (95 or 106 characters).",
   "wallet.err.invalid_encoding": "Invalid encoding.",
-  "wallet.err.unknown_prefix": "Not a valid address for this coin: check you copied it in full.",
+  "wallet.err.unknown_prefix":
+    "Not a valid address Erebor recognises: check you copied it in full.",
   "wallet.err.kryptex_only":
     "Here you need a Kryptex ID (krx…) or a Bitcoin address. To get other coins as they are, add their wallet in Coins & wallets.",
   "err.kryptex_required":
@@ -99,7 +106,7 @@ export const en: Record<Key, string> = {
   "settings.theme.system": "System",
   "settings.powerLimit": "GPU power limit",
   "settings.powerLimit.hint":
-    "Watts per card while mining. The driver takes it only from an administrator: if it isn't applied, Home says so. Empty: nothing is touched.",
+    "Watts per card while mining. The driver takes it only from an administrator: if it isn't applied, the Overview says so. Empty: nothing is touched.",
   "settings.csv": "Export history (CSV)",
   "settings.csv.hint": "Last year: time, coin, hashrate, amounts, kWh and cost.",
   "settings.csv.short": "Export",
@@ -131,16 +138,6 @@ export const en: Record<Key, string> = {
   "energy.now": "Now {p}/kWh",
   "held.in_use": "Waiting: you're using the PC",
   "held.unprofitable": "Waiting: it doesn't pay right now",
-  "energy.thermostat": "Thermostat",
-  "energy.thermostat.hint": "Mines until the room reaches the chosen temperature.",
-  "energy.thermostat.url": "Address",
-  "energy.thermostat.on": "Mine below",
-  "energy.thermostat.off": "and wait from",
-  "energy.thermostat.now": "Room now: {t} °C",
-  "held.warm": "Waiting: the room is warm",
-  "home.sub.held.warm":
-    "The room reached the thermostat temperature: it starts again by itself when it cools down.",
-  "alert.held_warm": "The room is warm: mining waits for it to cool down",
   "alert.hashrate_dropped": "The miner is at {p}% of its usual speed: restarting it",
   "alert.hashrate_low":
     "Even after a restart the miner runs at {p}% of its earlier speed: that's its normal speed from now on",
@@ -163,6 +160,11 @@ export const en: Record<Key, string> = {
   "notify.sent": "Test notification sent",
   "err.notify_not_configured":
     "Turn on desktop notifications, set up Telegram or a webhook, or pair a phone first",
+  "err.telegram_token": "Telegram doesn't recognise the bot token: copy it again from @BotFather",
+  "err.telegram_chat":
+    "Telegram can't find that chat: open your bot, send it /start, then check the chat ID",
+  "err.telegram_unreachable": "Telegram can't be reached: check the connection",
+  "err.webhook_unreachable": "The webhook can't be reached: check the address and the connection",
   "err.notify_denied": "Notifications are blocked for Erebor: allow them in the system settings",
   "dash.stopFor": "Stop for…",
   "dash.stopFor.min": "{n} minutes",
@@ -382,7 +384,7 @@ export const en: Record<Key, string> = {
   "wallet.ok.kryptex": "Valid Kryptex ID: earnings are credited in BTC to your Kryptex account.",
   "onb.account.title": "Where should your earnings go?",
   "onb.account.desc":
-    "Choose how you want to be paid. You can change it any time in Coins & wallets.",
+    "Paste where you want to be paid: Erebor works out the rest. You can change it any time in Coins & wallets.",
   "onb.pc.title": "Getting your computer ready",
   "onb.pc.desc":
     "Downloading the official mining programs and checking their integrity. It takes about a minute.",
@@ -461,7 +463,7 @@ export const en: Record<Key, string> = {
     "The bar at the top always shows what the miner is doing. Start and stop with one click, and every ? explains a term in plain words.",
   "tour.4.title": "That's it",
   "tour.4.body":
-    "Press the big button on Home to start. Whenever you see a question mark, click it: it explains in plain words what it means.",
+    "Press the big button on the Overview to start. Whenever you see a question mark, click it: it explains in plain words what it means.",
   "tour.next": "Next",
   "tour.back": "Back",
   "tour.done": "Got it",
@@ -534,8 +536,9 @@ export const en: Record<Key, string> = {
   "coins.cpu": "With the processor",
   "coins.asic": "ASIC coins",
   "coins.asic.note":
-    "Bitcoin, Litecoin and the like are mined with dedicated machines (ASICs). Mining them from the PC's processor works but earns almost nothing: Erebor never picks them on its own. Windows only.",
+    "Bitcoin, Litecoin and the like are mined with dedicated machines (ASICs). Mining them from the PC's processor works but earns almost nothing: Erebor never picks them on its own. From the processor on Windows only (the miner exists only there); ASIC machines are managed from Devices, on any system.",
   "coins.selected": "Selected",
+  "home.perMonth": "per month",
   "home.month.short": "Per month (estimate)",
   "home.noEstimate.short": "Appears after a few minutes of mining",
   "home.noEstimate.running.short": "Measuring the speed…",
@@ -561,21 +564,25 @@ export const en: Record<Key, string> = {
   "home.setPrice": "Set the price",
   "home.withPower": "electricity included",
   "home.loss": "At a loss: try Eco, or stop when it doesn't pay",
-  "home.hash.hour": "Hashrate · last hour",
+  "home.hash": "Hashrate",
+  "home.span.1h": "1 h",
+  "home.span.24h": "24 h",
   "home.hash.empty": "The chart fills in during the first minutes of mining",
   "home.shares": "Shares",
   "home.shares.value": "{a} accepted · {r} rejected",
   "home.mode": "Mode",
-  "home.mode.eco.desc": "Quiet: light on the processor, ideal while you work.",
-  "home.mode.balanced.desc": "The right balance between earnings, heat and noise.",
+  "home.mode.eco.desc":
+    "25% of the processor, lowest priority: the least power, heat and noise, lower earnings.",
+  "home.mode.balanced.desc":
+    "50% of the processor, low priority: the balance between earnings, heat and noise.",
   "home.mode.performance.desc":
-    "Maximum earnings: the processor works at 100%, more heat and noise.",
-  "home.mode.gpu.eco.desc":
-    "Light graphics card: the PC stays smooth while you work, you earn less.",
+    "100% of the processor: the highest earnings, with more power, heat and noise.",
+  "home.mode.gpu.eco.desc": "25% of the graphics card: the least power and heat, lower earnings.",
   "home.mode.gpu.balanced.desc":
-    "Graphics card at half: a balance between a smooth PC and earnings.",
+    "50% of the graphics card: the balance between earnings, heat and noise.",
   "home.mode.gpu.performance.desc":
-    "Graphics card at full power: the highest earnings, but graphics apps may feel slow.",
+    "100% of the graphics card: the highest earnings, with more power and heat; graphics apps may slow down.",
+  "home.mode.custom.desc": "You pick the processor's share: drag the bar, in 5% steps.",
   "home.mode.gpu.custom.desc":
     "How hard the graphics card works. lolMiner has a single lighter level: below 100% it works like Eco.",
   "coin.auto.chip": "Automatic",
@@ -619,47 +626,20 @@ export const en: Record<Key, string> = {
     "Valid Bitcoin address: earnings go straight to your wallet through unMineable.",
   "wallet.ok.converted":
     "Valid {c} address: unMineable converts and pays you in {c}, straight to your wallet.",
-  "payout.pays.title": "How do you want to be paid?",
-  "payout.pays.btc": "In Bitcoin",
-  "payout.pays.btc.desc": "Your PC mines the most profitable coin and you receive BTC.",
-  "payout.pays.coin": "In the mined coin",
-  "payout.pays.coin.desc": "Receive the coins as they are, in your own wallets.",
-  "payout.via": "Through which service",
-  "payout.coin.more":
-    "For now this works for Monero, on the processor. For other coins, add their wallets in Coins & wallets.",
-  "payout.kryptex.field": "Your Kryptex ID",
-  "payout.bitcoin.field": "Your Bitcoin address",
-  "payout.monero.field": "Your Monero address",
   "payout.kryptex.signup": "No ID yet? Create one for free on kryptex.com",
+  "payout.field": "Your address or Kryptex ID",
+  "payout.field.placeholder": "krx…, bc1…, an LTC, DOGE, USDT or Monero address…",
+  "payout.field.hint":
+    "A Kryptex ID or a Bitcoin, Litecoin, Dogecoin or USDT (TRON) address: the PC mines what pays best and you get that coin. The address of another coin (Monero, Ravencoin…): the PC mines that coin.",
+  "payout.whichCoin": "Which coin is this address for?",
+  "payout.whichCoin.pick": "Choose the coin",
+  "payout.ok.coin": "{c} address: the PC mines {c} and pays it to this wallet.",
+  "payout.ok.monero":
+    "Monero address: the PC mines Monero with the processor and pays it to this wallet. The graphics card stays idle.",
+  "payout.coin.short": "Your {c} wallet",
+  "wallet.oneLine.coin": "The PC mines {c} and pays it to this wallet.",
   "payout.kryptex": "Kryptex account",
-  "payout.kryptex.desc":
-    "Needs a Kryptex account. Works with every coin; withdraw your BTC from the site whenever you like.",
-  "payout.kryptex.badge": "Recommended",
-  "payout.kryptex.placeholder": "krx…",
-  "payout.kryptex.hint": "Find your ID on kryptex.com › Profile settings (it starts with krx).",
   "payout.bitcoin": "My Bitcoin wallet",
-  "payout.bitcoin.desc":
-    "No account: Erebor mines, unMineable converts and BTC arrives by itself in your wallet above 0.00075 BTC. 1% fee.",
-  "payout.bitcoin.placeholder": "bc1…",
-  "payout.bitcoin.hint": "Paste your wallet's Bitcoin receiving address (bc1…, 1… or 3…).",
-  "payout.monero": "Monero wallet",
-  "payout.monero.desc":
-    "Receive XMR in your wallet. Uses the processor only, not the graphics card.",
-  "payout.monero.placeholder": "4…",
-  "payout.monero.hint": "Paste your public Monero address (it starts with 4 or 8).",
-  "payout.convert": "Another coin (LTC, DOGE, USDT)",
-  "payout.convert.desc":
-    "Like the Bitcoin wallet, but unMineable pays you in another coin with much lower thresholds: your first payout comes in days, not months. 1% fee.",
-  "payout.convert.coin": "Coin you receive",
-  "payout.convert.LTC": "Litecoin (LTC)",
-  "payout.convert.DOGE": "Dogecoin (DOGE)",
-  "payout.convert.USDT": "Tether (USDT, TRON network)",
-  "payout.convert.field": "Your {c} address",
-  "payout.convert.LTC.placeholder": "ltc1…, L… or M…",
-  "payout.convert.DOGE.placeholder": "D…",
-  "payout.convert.USDT.placeholder": "T… (TRC20)",
-  "payout.convert.hint":
-    "Paste that coin's receiving address. For USDT you need an address on the TRON network (TRC20).",
   "payout.referral":
     "Erebor adds its unMineable referral code ({code}): per unMineable it lowers your fee and gives Erebor a small share, paid by unMineable, not by you.",
   "coin.blocker.kryptex_or_btc_required":
@@ -709,6 +689,10 @@ export const en: Record<Key, string> = {
   "phase.switching": "Switching coin: starting {c}…",
   "phase.starting": "Starting the miner…",
   "phase.connecting": "Connecting to the pool…",
+  "devfee.session": "Dev fee session · {t} left",
+  "devfee.session.hint":
+    "The computer is mining for Erebor ({p}% of mining time), then goes back to mining for you.",
+  "devfee.short": "Dev fee · {t}",
   "phase.warmup": "Waiting for the first speed reading…",
   "phase.ready": "Ready to start",
   "hw.live.sub": "Live sensors and safety limits.",
@@ -782,7 +766,7 @@ export const en: Record<Key, string> = {
   "settings.group.gpu": "Graphics card",
   "home.kpi.speed": "Speed",
   "home.kpi.power": "Power draw",
-  "home.kpi.temp": "Hottest",
+  "home.kpi.temp": "Temperature",
   "home.kpi.load": "CPU load",
   "home.kpi.loadGpu": "GPU load",
   "computer.retry": "Retry",
@@ -827,8 +811,6 @@ export const en: Record<Key, string> = {
   "energy.solar.meter.hint": "Pick one to fill in the fields below, then complete the address.",
   "energy.solar.url.hint":
     "The meter's address on your home network. With Home Assistant it ends with the power sensor's name, for example sensor.grid_power.",
-  "energy.thermostat.url.hint":
-    "The room thermometer's address. With Home Assistant it ends with the sensor's name, for example sensor.office_temperature.",
   "energy.field.label": "Value to read",
   "energy.field.hint":
     'The name of the number in the sensor\'s answer. With Home Assistant keep "state".',
@@ -838,9 +820,6 @@ export const en: Record<Key, string> = {
   "energy.token.placeholder": "Optional",
   "energy.solar.feedIn.short": "Feed-in price",
   "energy.solar.sign": "Value sign",
-  "energy.thermostat.rule": "Rule",
-  "energy.thermostat.rule.hint":
-    "Below {on} °C the PC mines and warms the room; at {off} °C it stops until the room cools down.",
   "home.title.stopped.pre": "Ready to mine",
   "home.title.running.pre": "Mining",
   "coin.change": "Change coin",
@@ -863,7 +842,7 @@ export const en: Record<Key, string> = {
   "onb.use.devices.title": "Manage devices",
   "onb.use.devices.body": "Monitor and manage your mining infrastructure from a single dashboard.",
   "onb.use.devices.next":
-    "You can add computers, servers, rigs and ASICs right away. Mining on this computer can be set up later, from Home.",
+    "You can add computers, servers, rigs and ASICs right away. Mining on this computer can be set up later, from the Overview.",
   "onb.use.openDevices": "Open devices",
   "onb.use.backToDevices": "Back to devices",
   "fleet.power": "Power",
@@ -891,7 +870,6 @@ export const en: Record<Key, string> = {
   "fleet.power.estimated": "Estimated (no meter on this device)",
   "fleet.net.noCost": "Energy not counted: set the electricity price in Energy",
   "fleet.revenueDay": "Revenue / day",
-  "fleet.costDay": "Electricity / day",
   "fleet.netDay": "Net / day",
   "fleet.estimates":
     "Revenue figures are estimates from current network data, not guaranteed earnings; the pool's balance is what you are actually paid.",
@@ -908,6 +886,7 @@ export const en: Record<Key, string> = {
   "fleet.range.24h": "24 h",
   "fleet.range.7d": "7 days",
   "fleet.range.30d": "30 days",
+  "fleet.temp": "Temperature",
   "fleet.tempMax": "Highest temperature",
   "fleet.hashrate": "Hashrate",
   "fleet.search": "Search name, address, coin, tag…",
@@ -1322,7 +1301,7 @@ export const en: Record<Key, string> = {
   "fleet.specs": "Specs",
   "fleet.miningCard": "Mining",
   "fleet.more": "More actions",
-  "remote.open.hint": "Show this computer's sections (Home, coins, energy…) from here",
+  "remote.open.hint": "Show this computer's sections (Overview, coins, settings…) from here",
   "home.title.on": "on {d}",
   "alert.miner_install_failed":
     "The miner for the chosen coin didn't install: mining stays stopped",

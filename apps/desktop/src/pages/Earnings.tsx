@@ -202,7 +202,7 @@ export default function Earnings() {
                     <button
                       type="button"
                       className="text-accent hover:underline"
-                      onClick={() => setPage("settings")}
+                      onClick={() => setPage("computerSettings")}
                     >
                       {t("earn.setPrice")}
                     </button>

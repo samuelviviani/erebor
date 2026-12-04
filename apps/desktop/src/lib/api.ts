@@ -100,7 +100,6 @@ export interface AppConfig {
     heatingMonths: boolean[];
     heatingCreditPercent: number;
     solar: Solar;
-    thermostat: Thermostat;
     /** Day-ahead market price for a zone plus a surcharge (set from the CLI). */
     dynamic: { enabled: boolean; zone: string; surcharge: number };
     stopIfUnprofitable: boolean;
@@ -174,15 +173,6 @@ export interface Solar {
   field: string;
   exportPositive: boolean;
   feedInPrice: number;
-}
-
-export interface Thermostat {
-  enabled: boolean;
-  url: string;
-  token: string;
-  field: string;
-  onBelowC: number;
-  offAboveC: number;
 }
 
 export interface Notify {
@@ -273,6 +263,8 @@ export interface DevFeeStatus {
   userSecs: number;
   projectSecs: number;
   effectivePercent: number;
+  /** Mining seconds left in the running dev fee session; null outside one. */
+  remainingSecs: number | null;
 }
 
 export interface Alert {
@@ -368,7 +360,7 @@ export interface Status {
   minedBtc: number | null;
   advice: Advice;
   /** Mining is on but waiting for this. */
-  held: "in_use" | "warm" | "unprofitable" | null;
+  held: "in_use" | "unprofitable" | null;
   /** Absent from older agents. */
   outside?: Outside;
   /** What a kWh costs for mining right now. */
@@ -378,8 +370,6 @@ export interface Status {
   solarError: string | null;
   /** Same order as `hardware.gpus`. */
   gpus: { hashrate: number | null; expected: number | null }[];
-  roomTempC: number | null;
-  roomError: string | null;
   idleSecs: number | null;
   /** Stopped for a while: seconds until it starts again by itself. */
   resumeInSecs: number | null;
@@ -489,6 +479,13 @@ export interface AddressInfo {
   kind: "standard" | "integrated" | "subaddress" | "kryptex" | "bitcoin" | "converted";
 }
 
+/** `recognise_wallet`: main payout (`payout` set) or the coins the address fits. */
+export interface Recognised {
+  wallet: string;
+  payout: "kryptex" | "bitcoin" | "converted" | null;
+  coins: string[];
+}
+
 /** Inside the Erebor app (Tauri) rather than a plain browser (tests, dev preview). */
 export const inApp = () => "__TAURI_INTERNALS__" in window;
 
@@ -582,6 +579,7 @@ export const api = {
   getConfig: () => engine<AppConfig>("get_config"),
   updateConfig: (config: AppConfig) => engine<AppConfig>("update_config", { config }),
   validateWallet: (address: string) => engine<AddressInfo>("validate_wallet", { address }),
+  recogniseWallet: (address: string) => engine<Recognised>("recognise_wallet", { address }),
   coinOptions: () => engine<CoinOption[]>("coin_options"),
   validateCoinWallet: (coin: string, address: string) =>
     engine<void>("validate_coin_wallet", { coin, address }),

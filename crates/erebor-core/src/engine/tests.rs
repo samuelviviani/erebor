@@ -165,11 +165,11 @@ fn kryptex_login_and_pool_rules() {
     assert_eq!(e.config().pool.id, "kryptex");
     let t = e.pool_target(Target::User);
     assert_eq!(t.url, "xmr.kryptex.network:7029");
-    // No name chosen: this PC's hostname. The project's 2% is always "EREBOR".
+    // No name chosen: this PC's hostname. The project's time has its own worker.
     let pc = crate::config::default_worker();
     assert_eq!(t.user, format!("krxABC123/{pc}"));
     // The project's time never goes to the user's wallet (none at all in a build without
-    // project destinations; the demo test covers "EREBOR").
+    // project destinations; the demo test covers its worker).
     assert_no_user_fee(&e, "krxABC123");
     let mut c = e.config().clone();
     c.pool.worker = "Ufficio".into();
@@ -249,31 +249,40 @@ fn effective_time_is_sampled_and_ledger_persisted() {
 fn devfee_switches_and_falls_back_to_restart() {
     let d = tempfile::tempdir().unwrap();
     let (mut e, s) = engine(d.path(), true);
-    // Pretend 100 minutes were already mined: the next tick owes a project block.
+    // Pretend ~25 hours were already mined: the next tick owes a project block.
     e.devfee = DevFeeManager::new(
         devfee::DEFAULT_FEE_PERCENT,
         true,
         Ledger {
-            user_secs: 5_995.0,
-            project_secs: 0.0,
+            user_secs: 89_095.0,
+            ..Ledger::default()
         },
     );
+    // Past this launch's grace period, one tick short of the 15-minute block.
+    for _ in 0..900 {
+        e.devfee.tick(1.0);
+    }
     e.start(false).unwrap();
     e.last_tick = Some(Instant::now() - Duration::from_secs(9));
     e.tick();
     assert_eq!(e.status().target, Target::Project);
-    // Project time goes to the project's BTC address on unMineable.
+    // Project time goes to the project's BTC address on unMineable, as this install's
+    // random worker ("erebor" + 6 hex digits, the same after a restart).
+    let w = e.project_worker.clone();
+    assert!(w.len() == 12 && w.starts_with("erebor"), "{w}");
+    assert_eq!(w, super::install_worker(&e.data_dir));
     assert_eq!(
         s.switches.lock().unwrap().as_slice(),
         [format!(
-            "BTC:{}.EREBOR",
+            "BTC:{}.{w}",
             devfee::build_btc_wallet().unwrap_or("DEMO-PROJECT-BTC")
         )]
     );
     // Hot switch failure → miner restarted on the user target.
     s.fail_switch.store(true, Ordering::SeqCst);
-    for _ in 0..70 {
-        e.last_tick = Some(Instant::now() - Duration::from_secs(2));
+    // The 15-minute block runs out (130 ticks of 8 s).
+    for _ in 0..130 {
+        e.last_tick = Some(Instant::now() - Duration::from_secs(8));
         e.tick();
     }
     assert_eq!(e.status().target, Target::User);
@@ -295,10 +304,14 @@ fn miners_without_a_live_switch_restart_quietly_for_the_fee() {
         devfee::DEFAULT_FEE_PERCENT,
         true,
         Ledger {
-            user_secs: 5_995.0,
-            project_secs: 0.0,
+            user_secs: 89_095.0,
+            ..Ledger::default()
         },
     );
+    // Past this launch's grace period, one tick short of the 15-minute block.
+    for _ in 0..900 {
+        e.devfee.tick(1.0);
+    }
     e.start(false).unwrap();
     e.last_tick = Some(Instant::now() - Duration::from_secs(9));
     e.tick();
@@ -497,30 +510,6 @@ fn stop_for_a_while_starts_again_by_itself() {
 }
 
 #[test]
-fn thermostat_heats_between_its_two_temperatures() {
-    let d = tempfile::tempdir().unwrap();
-    let (mut e, _) = engine(d.path(), false);
-    e.config.energy.thermostat.enabled = true; // 20 °C on, 21 °C off
-    e.config.energy.thermostat.url = "http://ha.local/api/states/sensor.room".into();
-    let at = |e: &mut Engine, t: f64| {
-        e.set_room(Ok(t));
-        e.apply_holds();
-        (e.state, e.held)
-    };
-    e.set_room(Ok(21.5));
-    e.start(false).unwrap();
-    assert_eq!(e.held, Some("warm"));
-    assert_eq!(at(&mut e, 20.5), (RunState::Stopped, Some("warm")));
-    assert_eq!(at(&mut e, 19.9), (RunState::Running, None));
-    assert_eq!(at(&mut e, 20.5), (RunState::Running, None));
-    assert_eq!(at(&mut e, 21.0), (RunState::Stopped, Some("warm")));
-    // Sensor down: it keeps waiting instead of guessing.
-    e.room = Reading::default();
-    e.apply_holds();
-    assert_eq!(e.held, Some("warm"));
-}
-
-#[test]
 fn mining_comes_back_after_an_app_update() {
     let d = tempfile::tempdir().unwrap();
     let (mut e, _) = engine(d.path(), false);
@@ -667,6 +656,18 @@ fn stored_temperature_is_the_mining_part_not_always_the_cpu() {
     e.live.gpus = vec![gpu(Some(61.0)), gpu(None), gpu(Some(70.0))];
     assert_eq!(e.mining_temp(Device::Cpu), Some(45.0));
     assert_eq!(e.mining_temp(Device::Gpu), Some(70.0));
+    // The hotter idle iGPU next to the busy card isn't the one mining.
+    e.live.gpus = vec![
+        crate::hardware::GpuLive {
+            util_percent: Some(99.0),
+            ..gpu(Some(62.0))
+        },
+        crate::hardware::GpuLive {
+            util_percent: Some(3.0),
+            ..gpu(Some(80.0))
+        },
+    ];
+    assert_eq!(e.mining_temp(Device::Gpu), Some(62.0));
     // A card without a sensor: no figure rather than the CPU's.
     e.live.gpus = vec![gpu(None)];
     assert_eq!(e.mining_temp(Device::Gpu), None);
@@ -733,10 +734,10 @@ fn coins_off_kryptex_need_an_own_wallet_and_say_everything_missing() {
     let mut c = e.config().clone();
     c.wallet = KRX.into();
     e.update_config(c.clone()).unwrap();
-    let firo = coins::find("FIRO").unwrap();
-    assert_eq!(e.coin_blocker(firo), Some("own_wallet_required"));
+    let beam = coins::find("BEAM").unwrap();
+    assert_eq!(e.coin_blocker(beam), Some("own_wallet_required"));
     let reqs: Vec<_> = e
-        .requirements(firo)
+        .requirements(beam)
         .iter()
         .map(|r| (r.kind, r.status, r.code))
         .collect();
@@ -745,11 +746,11 @@ fn coins_off_kryptex_need_an_own_wallet_and_say_everything_missing() {
     assert!(reqs.contains(&("payout", "missing", "own_wallet_required")));
     // An own wallet clears the payout requirement; the missing GPU remains.
     c.coin_wallets
-        .insert("FIRO".into(), "aFiroPublicAddress1234567890xyz".into());
+        .insert("BEAM".into(), "aBeamPublicAddress1234567890xyz".into());
     e.update_config(c).unwrap();
-    assert_eq!(e.coin_blocker(firo), Some("no_gpu"));
+    assert_eq!(e.coin_blocker(beam), Some("no_gpu"));
     assert!(e
-        .requirements(firo)
+        .requirements(beam)
         .iter()
         .any(|r| r.code == "own_wallet" && r.status == "ok"));
     // ASIC coins show up, but the automatic choice never takes them.
@@ -949,7 +950,7 @@ fn converted_payout_mines_on_unmineable_with_referral() {
     let mut c = e.config().clone();
     c.donation_percent = 1.0;
     e.update_config(c.clone()).unwrap();
-    assert_eq!(e.devfee.status().percent, 3.0);
+    assert_eq!(e.devfee.status().percent, 2.0);
     c.donation_percent = 9.0;
     assert!(e.update_config(c).is_err());
 }
@@ -1199,4 +1200,18 @@ fn a_power_limit_is_set_through_the_driver_and_stock_comes_back_when_the_run_end
     e.start(false).unwrap();
     e.stop("user");
     assert_eq!(CALLS.lock().unwrap().len(), 2);
+}
+
+/// Every coin in the catalog must carry Erebor's share: one the project can't be paid on
+/// has no place in the app.
+#[test]
+fn every_coin_has_a_project_destination() {
+    let d = tempfile::tempdir().unwrap();
+    let (e, _) = engine(d.path(), true);
+    let missing: Vec<_> = coins::COINS
+        .iter()
+        .filter(|c| e.project_target(c).is_none())
+        .map(|c| c.id)
+        .collect();
+    assert!(missing.is_empty(), "no project destination: {missing:?}");
 }

@@ -25,10 +25,15 @@ import {
 } from "../components/shadcn/collapsible";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Logo, moveWindow } from "../components/Layout";
-import { PayoutChoice, payoutMode } from "../components/PayoutChoice";
+import {
+  applyDestination,
+  destinationOf,
+  PayoutChoice,
+  type Destination,
+} from "../components/PayoutChoice";
 import { DefenderConsent, JobProgress, MinerSetup } from "../components/shared";
 import { Button, cx, Field, IconTile, Input, Segmented } from "../components/ui";
-import { api, errorText, type AppConfig, type HardwareInfo, type PoolInfo } from "../lib/api";
+import { api, errorText, type AppConfig, type HardwareInfo } from "../lib/api";
 import { shortAddress } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
@@ -57,8 +62,9 @@ export default function Onboarding() {
   const [draft, setDraft] = useState<AppConfig>(config!);
   const [step, setStep] = useState<Step>("welcome");
   const [hw, setHw] = useState<HardwareInfo | null>(null);
-  const [catalog, setCatalog] = useState<PoolInfo[]>([]);
-  const [walletOk, setWalletOk] = useState(false);
+  const [payoutText, setPayoutText] = useState(() => destinationOf(config!));
+  const [dest, setDest] = useState<Destination | null>(null);
+  const walletOk = !!dest;
   // Seasoned miners may skip the main payout and set per-coin wallets afterwards.
   const [ownLater, setOwnLater] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -68,13 +74,6 @@ export default function Onboarding() {
   const live = config!; // backend copy: the installed miner lands there directly
   const job = status?.job;
   const installing = job?.kind === "install" && !job.done;
-
-  useEffect(() => {
-    api
-      .poolCatalog()
-      .then(setCatalog)
-      .catch(() => {});
-  }, []);
 
   // Preparing the PC: detect hardware and install the pinned miners without asking:
   // XMRig for the CPU, plus SRBMiner when there is a usable GPU and a Kryptex ID.
@@ -86,8 +85,8 @@ export default function Onboarding() {
   const gpu = hw?.gpus.find((g) =>
     /nvidia|geforce|amd|radeon/i.test(`${g.vendor ?? ""} ${g.name}`),
   );
-  const wantsGpu =
-    !!gpu && /^(krx|bc1|[13])/i.test(draft.wallet.trim()) && !!info?.srbminerPinnedAvailable;
+  // Monero is mined with the processor only; every other destination can use the GPU.
+  const wantsGpu = !!gpu && !!dest && dest.coin !== "XMR" && !!info?.srbminerPinnedAvailable;
   useEffect(() => {
     if (step !== "pc") return;
     if (!hw) {
@@ -127,23 +126,6 @@ export default function Onboarding() {
   const pcReady =
     !!live.miner.path && !installing && (!wantsGpu || (gpuDone("srbminer") && gpuDone("lolminer")));
 
-  // A Kryptex ID only works on Kryptex: pick that pool automatically.
-  const onWallet = (wallet: string) => {
-    const kryptex = catalog.find((p) => p.id === "kryptex");
-    const isKrx = /^krx[a-z0-9]+$/i.test(wallet.trim());
-    const pool =
-      isKrx && kryptex && draft.pool.id !== "kryptex"
-        ? {
-            ...draft.pool,
-            id: kryptex.id,
-            host: kryptex.host,
-            port: kryptex.port,
-            tls: kryptex.tls,
-          }
-        : draft.pool;
-    setDraft({ ...draft, wallet, pool });
-  };
-
   const visible: Step[] = demo ? ["welcome", "ready"] : [...STEPS];
   const idx = visible.indexOf(step);
   const go = (d: 1 | -1) => setStep(visible[Math.max(0, Math.min(visible.length - 1, idx + d))]);
@@ -172,7 +154,7 @@ export default function Onboarding() {
     setSaving(true);
     try {
       await saveConfig({
-        ...draft,
+        ...(dest ? applyDestination(draft, dest) : draft),
         onboardingCompleted: true,
         mineHere: true,
         defaultView: draft.defaultView || "mining",
@@ -190,7 +172,6 @@ export default function Onboarding() {
   };
 
   const steps = visible.map((id) => ({ id, label: t(`onb.nav.${id}`) }));
-  const mode = draft.wallet ? payoutMode(draft.wallet) : "bitcoin";
 
   return (
     <div className="flex min-h-full">
@@ -337,12 +318,12 @@ export default function Onboarding() {
 
             {step === "account" && (
               <Section title={t("onb.account.title")} sub={t("onb.account.desc")}>
-                <PayoutChoice value={draft.wallet} onChange={onWallet} onValid={setWalletOk} />
+                <PayoutChoice value={payoutText} onChange={setPayoutText} onDestination={setDest} />
                 {!walletOk && (
                   <button
                     type="button"
                     onClick={() => {
-                      onWallet("");
+                      setPayoutText("");
                       setOwnLater(true);
                       go(1);
                     }}
@@ -418,7 +399,7 @@ export default function Onboarding() {
                         ? t(
                             wantsGpu
                               ? "onb.pc.advice.gpu"
-                              : mode === "monero"
+                              : dest?.coin === "XMR"
                                 ? "onb.pc.advice.gpuMonero"
                                 : "onb.pc.advice.gpuOff",
                             { g: gpu.name },
@@ -447,7 +428,7 @@ export default function Onboarding() {
                 {!demo && (
                   <div className="divide-y divide-line rounded-2xl border border-line bg-surface shadow-[var(--highlight)]">
                     <Summary icon={<Wallet />} tone="go" label={t("onb.ready.payout")}>
-                      <span className="font-mono text-xs">{shortAddress(draft.wallet)}</span>
+                      <span className="font-mono text-xs">{shortAddress(dest?.wallet ?? "")}</span>
                       <button
                         type="button"
                         className="ml-3 text-xs text-accent hover:underline"

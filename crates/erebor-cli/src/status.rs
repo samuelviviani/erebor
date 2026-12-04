@@ -77,6 +77,18 @@ pub(super) fn status(dir: &Path, json: bool) -> Result<(), Fail> {
     }
     row("Power", fmt::power(s.power_w, &s.power_source));
     row("Earnings", ui::paint(fmt::earnings(&s), ui::BRAND));
+    if s.dev_fee.enabled {
+        row(
+            "Dev fee",
+            match fmt::dev_fee_session(&s) {
+                Some(x) => ui::paint(x, ui::WARN),
+                None => format!(
+                    "{}% of mining time · 15 min every ~25 h of mining",
+                    s.dev_fee.percent
+                ),
+            },
+        );
+    }
     if let (Some(b), false) = (&s.start_blocker, s.is_active()) {
         let (m, h) = explain(b);
         row(

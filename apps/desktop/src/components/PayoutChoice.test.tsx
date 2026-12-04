@@ -1,24 +1,34 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { installMockBackend } from "../dev/mockBackend";
-import { PayoutChoice } from "./PayoutChoice";
+import { render, screen, waitFor } from "@testing-library/react";
+import { installMockBackend, VALID_WALLET } from "../dev/mockBackend";
+import { applyDestination, PayoutChoice } from "./PayoutChoice";
 
 afterEach(() => clearMocks());
 
-test("another coin through unMineable: advanced only, stored as COIN:address", () => {
+test("one field: a pasted address becomes the main payout or the coin to mine", async () => {
   installMockBackend();
-  const onChange = vi.fn();
-  const { rerender } = render(<PayoutChoice value="" onChange={onChange} />);
-  // Newcomers (onboarding) never see it.
-  expect(screen.queryByText("Another coin (LTC, DOGE, USDT)")).toBeNull();
+  const onDestination = vi.fn();
+  const { rerender } = render(
+    <PayoutChoice value="" onChange={() => {}} onDestination={onDestination} />,
+  );
+  // A bare Litecoin address: paid by unMineable in LTC, stored with its prefix.
+  const ltc = "LQ3B36Yv2rBTxdgAdYpU2UcEZsaNwXeATk";
+  rerender(<PayoutChoice value={ltc} onChange={() => {}} onDestination={onDestination} />);
+  await waitFor(() =>
+    expect(onDestination).toHaveBeenLastCalledWith({ wallet: `LTC:${ltc}`, coin: null }),
+  );
+  // A Ravencoin address: the PC mines Ravencoin to it.
+  const rvn = "RKvyqwMqN6vVdTUsc9C4VtA8e1y6XtTdqG";
+  rerender(<PayoutChoice value={rvn} onChange={() => {}} onDestination={onDestination} />);
+  await waitFor(() => expect(onDestination).toHaveBeenLastCalledWith({ wallet: rvn, coin: "RVN" }));
+  expect(await screen.findByText(/the PC mines RVN/)).toBeInTheDocument();
+});
 
-  rerender(<PayoutChoice value="" onChange={onChange} advanced />);
-  fireEvent.click(screen.getByText("Another coin (LTC, DOGE, USDT)"));
-  // A Litecoin "3…" address stays Litecoin, it doesn't switch to Bitcoin.
-  const field = screen.getByPlaceholderText("ltc1…, L… or M…");
-  fireEvent.change(field, { target: { value: "3CDJNfdWX8m2NwuGUV3nhXHXEeLygMXoAj" } });
-  expect(onChange).toHaveBeenLastCalledWith("LTC:3CDJNfdWX8m2NwuGUV3nhXHXEeLygMXoAj");
-
-  fireEvent.click(screen.getByRole("radio", { name: "Tether (USDT, TRON network)" }));
-  expect(onChange).toHaveBeenLastCalledWith("");
+test("one destination at a time", () => {
+  const c = installMockBackend().config;
+  const coin = applyDestination({ ...c, wallet: VALID_WALLET }, { wallet: "Rabc", coin: "RVN" });
+  expect([coin.wallet, coin.coin, coin.coinWallets.RVN]).toEqual(["", "RVN", "Rabc"]);
+  // Back to a main payout: the automatic choice again.
+  const main = applyDestination(coin, { wallet: VALID_WALLET, coin: null });
+  expect([main.wallet, main.coin]).toEqual([VALID_WALLET, "AUTO"]);
 });

@@ -203,7 +203,6 @@ pub struct Energy {
     /// Share of the electricity cost paid back by that heat in those months (0–100).
     pub heating_credit_percent: u8,
     pub solar: Solar,
-    pub thermostat: Thermostat,
     /// Smart plug in front of this computer: its reading is the whole PC's draw.
     pub plug: Plug,
     /// Hourly (or 15-minute) market prices, for people on a dynamic tariff.
@@ -232,32 +231,6 @@ impl Default for PriceBand {
             end_minute: 0,
             days: [true; 7],
             price: 0.0,
-        }
-    }
-}
-
-/// A room thermometer read over HTTP: mining heats the room up to `off_above_c`, waits,
-/// and starts again once it cools to `on_below_c`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Thermostat {
-    pub enabled: bool,
-    pub url: String,
-    pub token: String,
-    pub field: String,
-    pub on_below_c: f64,
-    pub off_above_c: f64,
-}
-
-impl Default for Thermostat {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            url: String::new(),
-            token: String::new(),
-            field: "state".into(),
-            on_below_c: 20.0,
-            off_above_c: 21.0,
         }
     }
 }
@@ -330,7 +303,6 @@ impl Default for Energy {
             heating_months: [false; 12],
             heating_credit_percent: 0,
             solar: Solar::default(),
-            thermostat: Thermostat::default(),
             plug: Plug::default(),
             dynamic: DynamicPrice::default(),
             stop_if_unprofitable: false,
@@ -696,18 +668,6 @@ impl AppConfig {
         {
             return Err("notify.webhook: invalid".into());
         }
-        let th = &self.energy.thermostat;
-        if th.enabled {
-            if !(th.url.starts_with("http://") || th.url.starts_with("https://")) {
-                return Err("energy.thermostat.url: must start with http:// or https://".into());
-            }
-            if !(th.on_below_c.is_finite()
-                && th.off_above_c.is_finite()
-                && th.on_below_c < th.off_above_c)
-            {
-                return Err("energy.thermostat: on below must be lower than off above".into());
-            }
-        }
         let s = &self.energy.solar;
         if !price_ok(s.feed_in_price) {
             return Err("energy.solar.feedInPrice: invalid value".into());
@@ -847,6 +807,16 @@ impl AppConfig {
             }
             c.version = CONFIG_VERSION;
         }
+        // A coin dropped from the catalog (no way to carry Erebor's share): back to the
+        // automatic choice, and its wallet and pool go.
+        if c.coin != AUTO_COIN && crate::coins::find(&c.coin).is_none() {
+            c.coin = AUTO_COIN.into();
+        }
+        c.coin_wallets
+            .retain(|id, _| crate::coins::find(id).is_some());
+        c.coin_pools
+            .retain(|id, _| crate::coins::find(id).is_some());
+        c.auto_exclude.retain(|id| crate::coins::find(id).is_some());
         // The old default name was the project's own: use this PC's name instead.
         if c.pool.worker.eq_ignore_ascii_case(PROJECT_WORKER) {
             c.pool.worker.clear();
@@ -858,7 +828,7 @@ impl AppConfig {
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let tmp = path.with_extension("json.tmp");
         let data = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        // Owner-only: it holds the Telegram bot token, the webhook and the meter/thermostat tokens.
+        // Owner-only: it holds the Telegram bot token, the webhook and the meter and plug tokens.
         let _ = std::fs::remove_file(&tmp);
         let mut o = std::fs::OpenOptions::new();
         o.write(true).create_new(true);
@@ -897,22 +867,12 @@ mod tests {
         assert!(m.coin_wallets.contains_key("QUANTUS") && !m.coin_wallets.contains_key("QTC"));
         assert!(m.auto_exclude.contains("QUANTUS"));
 
-        c.coin_pools.insert(
-            "QTC".into(),
-            CoinPoolChoice {
-                pool: "herominers".into(),
-                ..Default::default()
-            },
-        );
+        // Qubitcoin left the catalog (no project share): a saved choice goes back to auto.
+        c.version = CONFIG_VERSION;
         c.save(&p).unwrap();
         let m = AppConfig::load(&p);
-        assert_eq!(m.coin, "QTC");
-        assert!(m.coin_wallets.contains_key("QTC"));
-        // Already v3: a Qubitcoin route on the first listed pool is left alone.
-        let mut v3 = m.clone();
-        v3.coin_pools.clear();
-        v3.save(&p).unwrap();
-        assert_eq!(AppConfig::load(&p).coin, "QTC");
+        assert_eq!(m.coin, AUTO_COIN);
+        assert!(m.coin_wallets.is_empty() && m.auto_exclude.is_empty());
     }
 
     #[test]

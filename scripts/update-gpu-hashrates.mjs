@@ -14,15 +14,10 @@ const ALGOS = {
   Pearl: ["PRL"],
   Ethash: ["ETC", "ETHW", "OCTA"], // etchash runs at ethash speed
   Autolykos: ["ERG"],
-  KawPow: ["RVN", "QUAI", "XNA"],
+  KawPow: ["RVN", "QUAI"],
   Xelishashv3: ["XEL"],
-  Qhash: ["QTC"], // Qubitcoin; Quantus is "QPoW" on WhatToMine
   QPoW: ["QUANTUS"],
-  FiroPow: ["FIRO"],
-  ProgPowZ: ["ZANO"],
   BeamHashIII: ["BEAM"],
-  KarlsenHashV2: ["KLS"],
-  Karlsenhashv2: ["KLS"],
   Blake3: ["ALPH"],
   Octopus: ["CFX"],
   NexaPow: ["NEXA"],

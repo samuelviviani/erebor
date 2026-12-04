@@ -139,7 +139,7 @@ impl Engine {
         let demo = self.config.demo_mode;
         let btc = devfee::build_btc_wallet().or(demo.then_some("DEMO-PROJECT-BTC"));
         let unmineable = |host: &str, addr: &str| {
-            let (user, pass) = login_unmineable(&format!("BTC:{addr}"), PROJECT_WORKER, None);
+            let (user, pass) = login_unmineable(&format!("BTC:{addr}"), &self.project_worker, None);
             PoolTarget {
                 url: format!("{host}:{}", coins::UNMINEABLE_PORT),
                 tls: false,
@@ -154,7 +154,7 @@ impl Engine {
             .filter(|w| wallet::is_kryptex_id(w))
             .or(demo.then_some("DEMO-PROJECT-WALLET"));
         if let (Some(krx), Some(host)) = (krx, coin.host) {
-            let (user, pass) = login(krx, PROJECT_WORKER);
+            let (user, pass) = login(krx, &self.project_worker);
             return Some(PoolTarget {
                 url: format!("{host}:{}", coin.port),
                 tls: false,

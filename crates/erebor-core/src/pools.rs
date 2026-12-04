@@ -146,7 +146,6 @@ pub fn coin_pools(coin: &crate::coins::Coin) -> Vec<CoinPool> {
         ("NEXA", "nexa", 5050, Some(50000.0)),
         ("PRL", "prl", 1818, Some(1.0)),
         ("QUANTUS", "qtc", 3636, Some(0.1)), // 2Miners' "QTC" is Quantus
-        ("XNA", "xna", 6060, Some(1000.0)),
         ("ZEPH", "zeph", 2222, None),
     ];
     const HERO: &[(&str, &str, u16, f64, f64)] = &[
@@ -157,10 +156,8 @@ pub fn coin_pools(coin: &crate::coins::Coin) -> Vec<CoinPool> {
         ("ERG", "ergo", 1180, 0.9, 0.5),
         ("RVN", "ravencoin", 1140, 0.9, 5.0),
         ("ETC", "etc", 1150, 0.9, 0.01),
-        ("QTC", "qubitcoin", 1195, 1.0, 0.1),
         ("PRL", "pearl", 1200, 1.0, 1.0),
         ("BEAM", "beam", 1130, 0.9, 1.0),
-        ("ZANO", "zano", 1110, 0.9, 0.2),
     ];
     const WOOLY: &[(&str, &str, u16, f64)] = &[
         ("ETC", "etc", 35000, 0.1),
@@ -174,11 +171,6 @@ pub fn coin_pools(coin: &crate::coins::Coin) -> Vec<CoinPool> {
         ("OCTA", "octa", 3130, 2.0),
         ("XEL", "xel", 3150, 0.1),
         ("PRL", "prl", 3154, 1.0),
-        ("FIRO", "firo", 3104, 0.1),
-        ("ZANO", "zano", 3146, 0.25),
-        ("XNA", "xna", 3128, 1000.0),
-        ("KLS", "kls", 3132, 500.0),
-        ("RXD", "rxd", 3122, 500.0),
     ];
     if let Some(&(_, sub, port, min)) = TWO_MINERS.iter().find(|p| p.0 == coin.id) {
         out.push(CoinPool {

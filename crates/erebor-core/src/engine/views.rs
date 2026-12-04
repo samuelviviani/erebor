@@ -116,14 +116,6 @@ impl Engine {
                 .then(|| self.solar.error.clone())
                 .flatten(),
             gpus: self.gpu_rows(),
-            room_temp_c: self.room_temp(),
-            room_error: self
-                .config
-                .energy
-                .thermostat
-                .enabled
-                .then(|| self.room.error.clone())
-                .flatten(),
             plug_w: self.plug_watts(),
             plug_error: self
                 .config

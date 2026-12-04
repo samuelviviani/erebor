@@ -1,9 +1,15 @@
 /** Italian texts. Every key must also exist in `en.ts` (the type enforces it). */
 export const it = {
-  "nav.dashboard": "Home",
+  "nav.dashboard": "Panoramica",
   "nav.stats": "Guadagni",
-  "settings.appPart": "App",
-  "nav.settings": "Impostazioni",
+  "nav.settings": "Impostazioni app",
+  "nav.computerSettings": "Impostazioni",
+  "settings.section.app.hint":
+    "Erebor su questo computer: uguali qualunque computer scegli nella barra laterale.",
+  "settings.section.computer.hint":
+    "Il mining e l'energia di questo computer. Scegli un altro computer nella barra laterale per vedere le sue.",
+  "settings.section.remote.hint":
+    "Solo per questo computer: cambiano con il computer scelto nella barra laterale.",
   "demo.banner": "Modalità demo: tutti i dati sono simulati. Nessun miner reale è in esecuzione.",
   "demo.exit": "Esci dalla demo",
   "demo.short": "Demo · dati simulati",
@@ -84,7 +90,7 @@ export const it = {
   "wallet.err.invalid_length": "Lunghezza non valida (95 o 106 caratteri).",
   "wallet.err.invalid_encoding": "Codifica non valida.",
   "wallet.err.unknown_prefix":
-    "Indirizzo non valido per questa moneta: controlla di averlo copiato per intero.",
+    "Indirizzo non riconosciuto: controlla di averlo copiato per intero.",
   "wallet.err.kryptex_only":
     "Qui serve un ID Kryptex (krx…) o un indirizzo Bitcoin. Per ricevere altre monete così come sono, aggiungi il loro wallet in Monete e wallet.",
   "err.kryptex_required":
@@ -101,7 +107,7 @@ export const it = {
   "settings.theme.system": "Sistema",
   "settings.powerLimit": "Limite di potenza GPU",
   "settings.powerLimit.hint":
-    "Watt per scheda durante il mining. Il driver lo accetta solo dall'amministratore: se non lo applica, la Home te lo dice. Vuoto: non tocca nulla.",
+    "Watt per scheda durante il mining. Il driver lo accetta solo dall'amministratore: se non lo applica, la Panoramica te lo dice. Vuoto: non tocca nulla.",
   "settings.csv": "Esporta storico (CSV)",
   "settings.csv.hint": "Ultimo anno: ora, moneta, hashrate, importi, kWh e costo.",
   "settings.csv.short": "Esporta",
@@ -133,16 +139,6 @@ export const it = {
   "energy.now": "Adesso {p}/kWh",
   "held.in_use": "In attesa: stai usando il PC",
   "held.unprofitable": "In attesa: ora non conviene",
-  "energy.thermostat": "Termostato",
-  "energy.thermostat.hint": "Mina finché la stanza non arriva alla temperatura scelta.",
-  "energy.thermostat.url": "Indirizzo",
-  "energy.thermostat.on": "Mina sotto",
-  "energy.thermostat.off": "e aspetta da",
-  "energy.thermostat.now": "Nella stanza ora: {t} °C",
-  "held.warm": "In attesa: la stanza è già calda",
-  "home.sub.held.warm":
-    "La stanza ha raggiunto la temperatura del termostato: riparte da solo quando si raffredda.",
-  "alert.held_warm": "La stanza è calda: il mining aspetta che si raffreddi",
   "alert.hashrate_dropped": "Il miner va al {p}% della sua velocità: lo riavvio",
   "alert.hashrate_low":
     "Anche dopo il riavvio il miner va al {p}% della velocità di prima: d'ora in poi è la sua velocità normale",
@@ -166,6 +162,12 @@ export const it = {
   "notify.sent": "Notifica di prova inviata",
   "err.notify_not_configured":
     "Attiva prima le notifiche desktop, configura Telegram o un webhook, o abbina un telefono",
+  "err.telegram_token": "Telegram non riconosce il token del bot: ricopialo da @BotFather",
+  "err.telegram_chat":
+    "Telegram non trova quella chat: apri il bot, mandagli /start, poi controlla il chat ID",
+  "err.telegram_unreachable": "Telegram non è raggiungibile: controlla la connessione",
+  "err.webhook_unreachable":
+    "Il webhook non è raggiungibile: controlla l'indirizzo e la connessione",
   "err.notify_denied":
     "Le notifiche di Erebor sono bloccate: consentile nelle impostazioni di sistema",
   "dash.stopFor": "Ferma per…",
@@ -386,7 +388,7 @@ export const it = {
   "wallet.ok.kryptex": "ID Kryptex valido: i guadagni arrivano in BTC sul tuo account Kryptex.",
   "onb.account.title": "Dove vuoi ricevere i guadagni?",
   "onb.account.desc":
-    "Scegli come vuoi essere pagato. Puoi cambiarlo quando vuoi da Monete e wallet.",
+    "Incolla dove vuoi essere pagato: al resto pensa Erebor. Puoi cambiarlo quando vuoi da Monete e wallet.",
   "onb.pc.title": "Preparo il tuo computer",
   "onb.pc.desc":
     "Scarico i programmi di mining ufficiali e ne verifico l'integrità. Ci vuole circa un minuto.",
@@ -467,7 +469,7 @@ export const it = {
     "In alto vedi sempre cosa sta facendo il miner. Lo avvii e lo fermi con un clic, e ogni ? ti spiega un termine in parole semplici.",
   "tour.4.title": "Tutto qui",
   "tour.4.body":
-    "Premi il pulsante grande nella Home per iniziare. Quando vedi un punto interrogativo, cliccalo: ti spiega in parole semplici cosa significa.",
+    "Premi il pulsante grande nella Panoramica per iniziare. Quando vedi un punto interrogativo, cliccalo: ti spiega in parole semplici cosa significa.",
   "tour.next": "Avanti",
   "tour.back": "Indietro",
   "tour.done": "Ho capito",
@@ -541,8 +543,9 @@ export const it = {
   "coins.cpu": "Con il processore",
   "coins.asic": "Monete per ASIC",
   "coins.asic.note":
-    "Bitcoin, Litecoin e simili si minano con macchine dedicate (ASIC). Dal processore del PC funziona, ma rende quasi zero: Erebor non le sceglie mai da solo. Solo su Windows.",
+    "Bitcoin, Litecoin e simili si minano con macchine dedicate (ASIC). Dal processore del PC funziona, ma rende quasi zero: Erebor non le sceglie mai da solo. Dal processore solo su Windows (il miner esiste solo lì); le macchine ASIC le gestisci da Dispositivi, con qualunque sistema.",
   "coins.selected": "Selezionata",
+  "home.perMonth": "al mese",
   "home.month.short": "Al mese (stima)",
   "home.noEstimate.short": "Compare dopo qualche minuto di mining",
   "home.noEstimate.running.short": "Sto misurando la velocità…",
@@ -568,21 +571,27 @@ export const it = {
   "home.setPrice": "Imposta il prezzo",
   "home.withPower": "corrente inclusa",
   "home.loss": "In perdita: prova Eco, o fermalo quando non conviene",
-  "home.hash.hour": "Hashrate · ultima ora",
+  "home.hash": "Hashrate",
+  "home.span.1h": "1 h",
+  "home.span.24h": "24 h",
   "home.hash.empty": "Il grafico si riempie nei primi minuti di mining",
   "home.shares": "Share",
   "home.shares.value": "{a} accettate · {r} rifiutate",
   "home.mode": "Modalità",
-  "home.mode.eco.desc": "Silenziosa: usa poco il processore, ideale mentre lavori.",
-  "home.mode.balanced.desc": "Il giusto compromesso tra guadagno, calore e rumore.",
+  "home.mode.eco.desc":
+    "25% del processore, priorità minima: consumi, calore e rumore al minimo, guadagno più basso.",
+  "home.mode.balanced.desc":
+    "50% del processore, priorità bassa: il compromesso tra guadagno, calore e rumore.",
   "home.mode.performance.desc":
-    "Massimo guadagno: il processore lavora al 100%, più calore e rumore.",
+    "100% del processore: il guadagno più alto, con più consumi, calore e rumore.",
   "home.mode.gpu.eco.desc":
-    "Scheda video leggera: il computer resta fluido mentre lavori, guadagni meno.",
+    "25% della scheda video: consumi e calore al minimo, guadagno più basso.",
   "home.mode.gpu.balanced.desc":
-    "Scheda video a metà: un compromesso tra fluidità del computer e guadagno.",
+    "50% della scheda video: il compromesso tra guadagno, calore e rumore.",
   "home.mode.gpu.performance.desc":
-    "Scheda video al massimo: il guadagno più alto, ma il computer può diventare lento nelle app grafiche.",
+    "100% della scheda video: il guadagno più alto, con più consumi e calore; le app grafiche possono rallentare.",
+  "home.mode.custom.desc":
+    "La quota del processore la scegli tu: trascina la barra, a passi del 5%.",
   "home.mode.gpu.custom.desc":
     "Quanto lavora la scheda video. Con lolMiner c'è un solo livello ridotto: sotto il 100% vale come Eco.",
   "coin.auto.chip": "Automatica",
@@ -626,47 +635,20 @@ export const it = {
   "wallet.ok.bitcoin":
     "Indirizzo Bitcoin valido: i guadagni arrivano direttamente sul tuo wallet tramite unMineable.",
   "wallet.ok.converted": "Indirizzo {c} valido: unMineable converte e paga in {c} sul tuo wallet.",
-  "payout.pays.title": "Come vuoi essere pagato?",
-  "payout.pays.btc": "In Bitcoin",
-  "payout.pays.btc.desc": "Il PC mina la moneta che rende di più e tu ricevi BTC.",
-  "payout.pays.coin": "Nella moneta minata",
-  "payout.pays.coin.desc": "Ricevi le monete così come sono, sui tuoi wallet.",
-  "payout.via": "Con quale servizio",
-  "payout.coin.more":
-    "Per ora così si riceve Monero, con il processore. Per altre monete aggiungi i loro wallet in Monete e wallet.",
-  "payout.kryptex.field": "Il tuo ID Kryptex",
-  "payout.bitcoin.field": "Il tuo indirizzo Bitcoin",
-  "payout.monero.field": "Il tuo indirizzo Monero",
   "payout.kryptex.signup": "Non hai un ID? Crealo gratis su kryptex.com",
+  "payout.field": "Il tuo indirizzo o ID Kryptex",
+  "payout.field.placeholder": "krx…, bc1…, un indirizzo LTC, DOGE, USDT o Monero…",
+  "payout.field.hint":
+    "Un ID Kryptex o un indirizzo Bitcoin, Litecoin, Dogecoin o USDT (TRON): il PC mina ciò che rende di più e ricevi quella moneta. L'indirizzo di un'altra moneta (Monero, Ravencoin…): il PC mina quella moneta.",
+  "payout.whichCoin": "Di quale moneta è questo indirizzo?",
+  "payout.whichCoin.pick": "Scegli la moneta",
+  "payout.ok.coin": "Indirizzo {c}: il PC mina {c} e lo paga su questo wallet.",
+  "payout.ok.monero":
+    "Indirizzo Monero: il PC mina Monero con il processore e lo paga su questo wallet. La scheda video resta ferma.",
+  "payout.coin.short": "Il tuo wallet {c}",
+  "wallet.oneLine.coin": "Il PC mina {c} e lo paga su questo wallet.",
   "payout.kryptex": "Account Kryptex",
-  "payout.kryptex.desc":
-    "Serve un account Kryptex. Funziona con tutte le monete; prelevi i BTC dal sito quando vuoi.",
-  "payout.kryptex.badge": "Consigliato",
-  "payout.kryptex.placeholder": "krx…",
-  "payout.kryptex.hint":
-    "Trovi il tuo ID su kryptex.com › Impostazioni del profilo (inizia con krx).",
   "payout.bitcoin": "Il mio wallet Bitcoin",
-  "payout.bitcoin.desc":
-    "Senza account: Erebor mina, unMineable converte e i BTC arrivano da soli sul tuo wallet sopra 0,00075 BTC. Commissione 1%.",
-  "payout.bitcoin.placeholder": "bc1…",
-  "payout.bitcoin.hint": "Incolla l'indirizzo di ricezione Bitcoin del tuo wallet (bc1…, 1… o 3…).",
-  "payout.monero": "Wallet Monero",
-  "payout.monero.desc": "Ricevi XMR sul tuo wallet. Usa solo il processore, non la scheda video.",
-  "payout.monero.placeholder": "4…",
-  "payout.monero.hint": "Incolla l'indirizzo pubblico Monero (inizia con 4 o 8).",
-  "payout.convert": "Un'altra moneta (LTC, DOGE, USDT)",
-  "payout.convert.desc":
-    "Come il wallet Bitcoin, ma unMineable ti paga in un'altra moneta con soglie molto più basse: arrivi al primo pagamento in giorni, non mesi. Commissione 1%.",
-  "payout.convert.coin": "Moneta in cui ricevi",
-  "payout.convert.LTC": "Litecoin (LTC)",
-  "payout.convert.DOGE": "Dogecoin (DOGE)",
-  "payout.convert.USDT": "Tether (USDT, rete TRON)",
-  "payout.convert.field": "Il tuo indirizzo {c}",
-  "payout.convert.LTC.placeholder": "ltc1…, L… o M…",
-  "payout.convert.DOGE.placeholder": "D…",
-  "payout.convert.USDT.placeholder": "T… (TRC20)",
-  "payout.convert.hint":
-    "Incolla l'indirizzo di ricezione di quella moneta. Per USDT serve un indirizzo sulla rete TRON (TRC20).",
   "payout.referral":
     "Erebor aggiunge il suo codice referral unMineable ({code}): secondo unMineable abbassa la tua commissione e dà a Erebor una piccola quota, pagata da unMineable, non da te.",
   "coin.blocker.kryptex_or_btc_required":
@@ -715,6 +697,10 @@ export const it = {
   "phase.switching": "Cambio moneta: avvio di {c}…",
   "phase.starting": "Avvio del miner…",
   "phase.connecting": "Connessione alla pool…",
+  "devfee.session": "Sessione dev fee · {t} rimanenti",
+  "devfee.session.hint":
+    "Il computer sta minando per Erebor ({p}% del tempo di mining), poi torna a minare per te.",
+  "devfee.short": "Dev fee · {t}",
   "phase.warmup": "In attesa della prima misura di velocità…",
   "phase.ready": "Pronto ad avviare",
   "hw.live.sub": "Sensori in tempo reale e limiti di sicurezza.",
@@ -790,7 +776,7 @@ export const it = {
   "settings.group.gpu": "Scheda video",
   "home.kpi.speed": "Velocità",
   "home.kpi.power": "Consumo",
-  "home.kpi.temp": "Più caldo",
+  "home.kpi.temp": "Temperatura",
   "home.kpi.load": "Carico CPU",
   "home.kpi.loadGpu": "Carico GPU",
   "computer.retry": "Riprova",
@@ -837,8 +823,6 @@ export const it = {
     "Scegline uno per compilare i campi qui sotto, poi completa l'indirizzo.",
   "energy.solar.url.hint":
     "L'indirizzo del contatore sulla rete di casa. Con Home Assistant finisce con il nome del sensore di potenza, per esempio sensor.potenza_rete.",
-  "energy.thermostat.url.hint":
-    "L'indirizzo del termometro della stanza. Con Home Assistant finisce con il nome del sensore, per esempio sensor.temperatura_studio.",
   "energy.field.label": "Valore da leggere",
   "energy.field.hint":
     "Il nome del numero nella risposta del sensore. Con Home Assistant lascia «state».",
@@ -848,9 +832,6 @@ export const it = {
   "energy.token.placeholder": "Facoltativo",
   "energy.solar.feedIn.short": "Prezzo di cessione",
   "energy.solar.sign": "Segno del valore",
-  "energy.thermostat.rule": "Regola",
-  "energy.thermostat.rule.hint":
-    "Sotto i {on} °C il PC mina e scalda la stanza; arrivato a {off} °C si ferma finché non si raffredda.",
   "home.title.stopped.pre": "Pronto a minare",
   "home.title.running.pre": "Stai minando",
   "coin.change": "Cambia moneta",
@@ -874,7 +855,7 @@ export const it = {
   "onb.use.devices.body":
     "Controlla e gestisci la tua infrastruttura di mining da un'unica dashboard.",
   "onb.use.devices.next":
-    "Puoi aggiungere subito computer, server, rig e ASIC. Il mining su questo computer si imposta dopo, da Home.",
+    "Puoi aggiungere subito computer, server, rig e ASIC. Il mining su questo computer si imposta dopo, dalla Panoramica.",
   "onb.use.openDevices": "Apri i dispositivi",
   "onb.use.backToDevices": "Torna ai dispositivi",
   "fleet.power": "Consumo",
@@ -902,7 +883,6 @@ export const it = {
   "fleet.power.estimated": "Stimato (il dispositivo non lo misura)",
   "fleet.net.noCost": "Corrente esclusa: imposta il prezzo dell'energia in Energia",
   "fleet.revenueDay": "Ricavi / giorno",
-  "fleet.costDay": "Elettricità / giorno",
   "fleet.netDay": "Netto / giorno",
   "fleet.estimates":
     "I ricavi sono stime basate sui dati di rete attuali, non guadagni garantiti: quello che ricevi davvero è il saldo sulla pool.",
@@ -919,6 +899,7 @@ export const it = {
   "fleet.range.24h": "24 h",
   "fleet.range.7d": "7 giorni",
   "fleet.range.30d": "30 giorni",
+  "fleet.temp": "Temperatura",
   "fleet.tempMax": "Temperatura massima",
   "fleet.hashrate": "Hashrate",
   "fleet.search": "Cerca nome, indirizzo, moneta, tag…",
@@ -1339,7 +1320,8 @@ export const it = {
   "fleet.specs": "Specifiche",
   "fleet.miningCard": "Mining",
   "fleet.more": "Altre azioni",
-  "remote.open.hint": "Mostra le sezioni di questo computer (Home, monete, energia…) da qui",
+  "remote.open.hint":
+    "Mostra le sezioni di questo computer (Panoramica, monete, impostazioni…) da qui",
   "home.title.on": "su {d}",
   "alert.miner_install_failed":
     "Il miner della moneta scelta non si è installato: il mining resta fermo",

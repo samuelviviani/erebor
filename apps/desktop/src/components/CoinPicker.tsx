@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { money } from "../lib/format";
@@ -49,8 +49,8 @@ export function CoinPicker() {
           <span className="relative">
             <CoinIcon id={coin.id} size={30} />
             {auto && (
-              <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full border-2 border-bg bg-accent-solid text-accent-fg">
-                <Sparkles className="size-2.5" aria-hidden />
+              <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full border-2 border-bg bg-surface-3 text-fg">
+                <RefreshCw className="size-2.5" aria-hidden />
               </span>
             )}
           </span>
@@ -66,7 +66,7 @@ export function CoinPicker() {
 
         <DropdownMenuContent
           align="start"
-          className="w-80 rounded-2xl p-1.5 font-sans font-normal tracking-normal"
+          className="w-[24rem] max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 font-sans font-normal tracking-normal"
         >
           <DropdownMenuItem
             role="menuitemradio"
@@ -74,8 +74,9 @@ export function CoinPicker() {
             onSelect={() => ask("AUTO", t("coin.auto"))}
             className={item}
           >
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-solid text-accent-fg">
-              <Sparkles className="size-3.5" aria-hidden />
+            {/* Automatic re-checks and switches: the icon says that, the coin it picks is beside. */}
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-3 text-fg">
+              <RefreshCw className="size-3.5" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block font-medium">{t("coin.auto")}</span>

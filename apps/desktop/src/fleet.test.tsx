@@ -37,11 +37,11 @@ test("first start: managing devices skips the mining setup and opens the device 
   expect(backend.config.onboardingCompleted).toBe(false);
   expect(backend.config.mineHere).toBe(false);
   // Only managing devices: no section about mining on this computer, no status bar for it.
-  for (const name of ["Home", "Coins & wallets", "Energy", "Computer", "Earnings"])
+  for (const name of ["Overview", "Coins & wallets", "Energy", "Computer", "Earnings"])
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   expect(screen.queryByText("Ready to start")).not.toBeInTheDocument();
   // Mining here can still be turned on later, from Settings: its setup follows.
-  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("button", { name: "App settings" }));
   fireEvent.click(await screen.findByRole("switch", { name: "Mine on this computer" }));
   expect(await screen.findByRole("button", { name: /Back to devices/ })).toBeInTheDocument();
 });

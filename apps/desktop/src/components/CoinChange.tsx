@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorText, type CoinOption, type Preset } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
@@ -62,8 +62,8 @@ export function useCoinChange() {
       open={pending != null}
       icon={
         auto ? (
-          <span className="flex size-10 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-            <Sparkles className="size-5" />
+          <span className="flex size-10 items-center justify-center rounded-full bg-surface-3 text-fg">
+            <RefreshCw className="size-5" />
           </span>
         ) : pending ? (
           <CoinIcon id={pending.id} size={40} />

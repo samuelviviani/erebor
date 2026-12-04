@@ -1,7 +1,7 @@
-import { Flame, SunMedium, Thermometer } from "lucide-react";
+import { Flame, SunMedium } from "lucide-react";
 import { Item, MONTHS, NumberField, type Props, Sub, SubField, TextField, Toggles } from "./rows";
 import { cx, Switch as Sw } from "./ui";
-import { type Solar, type Thermostat } from "../lib/api";
+import { type Solar } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 
@@ -237,83 +237,6 @@ export function Heating({ c, save }: Props) {
               }
             />
           </SubField>
-        </Sub>
-      )}
-    </>
-  );
-}
-
-/** Room thermometer: mine to heat up to one temperature, wait above it. */
-export function ThermostatRows({ c, save }: Props) {
-  const t = useT();
-  const temp = useApp((s) => s.status?.roomTempC);
-  const error = useApp((s) => s.status?.roomError);
-  const th = c.energy.thermostat;
-  const set = (p: Partial<Thermostat>) =>
-    save({ ...c, energy: { ...c.energy, thermostat: { ...th, ...p } } });
-  return (
-    <>
-      <Item
-        icon={<Thermometer />}
-        tone="red"
-        label={t("energy.thermostat")}
-        hint={t("energy.thermostat.hint")}
-      >
-        <Sw
-          aria-label={t("energy.thermostat")}
-          checked={th.enabled}
-          onCheckedChange={(enabled) =>
-            set(
-              enabled && !th.url
-                ? {
-                    enabled,
-                    url: "http://homeassistant.local:8123/api/states/sensor.",
-                    field: "state",
-                  }
-                : { enabled },
-            )
-          }
-        />
-      </Item>
-      {th.enabled && (
-        <Sub>
-          <SubField
-            label={t("energy.thermostat.rule")}
-            hint={t("energy.thermostat.rule.hint", { on: th.onBelowC, off: th.offAboveC })}
-          >
-            <div className="flex flex-wrap items-center gap-2 text-muted">
-              {t("energy.thermostat.on")}
-              <NumberField
-                label={t("energy.thermostat.on")}
-                suffix="°C"
-                value={th.onBelowC}
-                onCommit={(v) => v != null && set({ onBelowC: v })}
-              />
-              {t("energy.thermostat.off")}
-              <NumberField
-                label={t("energy.thermostat.off")}
-                suffix="°C"
-                value={th.offAboveC}
-                onCommit={(v) => v != null && set({ offAboveC: v })}
-              />
-            </div>
-          </SubField>
-          <SensorFields
-            url={th.url}
-            field={th.field}
-            token={th.token}
-            urlLabel={t("energy.thermostat.url")}
-            urlHint={t("energy.thermostat.url.hint")}
-            set={set}
-          />
-          <Reading
-            error={error}
-            text={
-              temp == null
-                ? t("energy.solar.waiting")
-                : t("energy.thermostat.now", { t: temp.toFixed(1) })
-            }
-          />
         </Sub>
       )}
     </>

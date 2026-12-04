@@ -236,7 +236,7 @@ export default function DeviceDetail() {
           {canOpen && (
             <>
               <Tip content={t("fleet.settingsOf.hint")}>
-                <Button onClick={() => goTo("settings")} disabled={busy === "open"}>
+                <Button onClick={() => goTo("computerSettings")} disabled={busy === "open"}>
                   <Settings2 /> {t("fleet.settingsOf")}
                 </Button>
               </Tip>
@@ -374,7 +374,7 @@ export default function DeviceDetail() {
           ]}
         />
 
-        <HistoryChart id={row.id} figures={false} />
+        <HistoryChart id={row.id} />
 
         <div className="grid items-start gap-6 lg:grid-cols-2">
           <Group title={t("fleet.miningCard")}>
@@ -396,7 +396,7 @@ export default function DeviceDetail() {
               {canOpen && (
                 <button
                   type="button"
-                  onClick={() => goTo("settings")}
+                  onClick={() => goTo("computerSettings")}
                   className="ml-2 text-accent hover:underline"
                 >
                   {t(row.energyPrice != null ? "fleet.price.edit" : "fleet.price.set")}

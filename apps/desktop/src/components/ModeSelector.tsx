@@ -1,16 +1,15 @@
 import { Leaf, Scale, SlidersHorizontal, Zap, type LucideIcon } from "lucide-react";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
 import type { Preset } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { shareOf } from "../lib/store";
-import { Slider } from "./shadcn/slider";
 import { ToggleGroup, ToggleGroupItem } from "./shadcn/toggle-group";
 import { Card, cx, Tip } from "./ui";
 
@@ -38,8 +37,8 @@ const snap = (v: number) => Math.min(100, Math.max(5, Math.round(v / 5) * 5));
  * Performance mode as a power meter: twenty bars rising like a volume ramp light up to the
  * share of the processor the mode uses, in the mode's colour. Below, the modes as a radio group (arrow keys move the choice). With `onCustom`,
  * the meter itself is a slider: drag or click it, or use the arrow keys, to set a custom share.
- * `compact` (Home): one row of modes with the share beside them, no meter; Custom opens a
- * plain slider under the row, applied when released.
+ * `compact` (Home): one row as wide as its modes, the share beside them; Custom opens the
+ * meter there, small, applied when released.
  */
 export function ModeSelector({
   value,
@@ -65,9 +64,12 @@ export function ModeSelector({
 }) {
   const t = useT();
   const meter = useRef<HTMLDivElement>(null);
+  // The highlight sits under the chosen mode, measured: compact modes are as wide as
+  // their own name, not all as wide as the longest.
+  const items = useRef<(HTMLButtonElement | null)[]>([]);
+  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const [pending, setPending] = useState<number | null>(null);
-  const [draft, setDraft] = useState<number | null>(null);
   useEffect(() => setPending(null), [customPercent, value]);
 
   const list: Preset[] = [
@@ -78,6 +80,16 @@ export function ModeSelector({
   ];
   const idx = list.indexOf(value);
   const n = list.length;
+  const labels = list.map((id) => t(`hw.mode.${id}`)).join("|");
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = items.current[idx];
+      setThumb(el ? { x: el.offsetLeft, w: el.offsetWidth } : null);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [idx, labels]);
   const shown: Preset = drag != null ? "custom" : value;
   const share = drag ?? pending ?? shareOf(value, customPercent);
   const mode = MODES[shown];
@@ -97,9 +109,67 @@ export function ModeSelector({
   };
 
   const meterShown = !compact;
-  const slider = compact && value === "custom" && onCustom;
+  // Compact (Home): Custom opens a small meter beside the modes, dragged the same way.
+  const slider = compact && value === "custom" && !!onCustom;
+  /** The volume-ramp meter: full size above the modes, or small beside them (compact). */
+  const bars = (small: boolean) => (
+    <div
+      ref={meter}
+      {...(onCustom
+        ? {
+            role: "slider",
+            tabIndex: 0,
+            "aria-label": t("hw.mode.custom.share", { u: unit }),
+            "aria-valuemin": 5,
+            "aria-valuemax": 100,
+            "aria-valuenow": share,
+            "aria-valuetext": `${share}%`,
+            onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              setDrag(at(e));
+            },
+            onPointerMove: (e: PointerEvent<HTMLDivElement>) => drag != null && setDrag(at(e)),
+            onPointerUp: (e: PointerEvent<HTMLDivElement>) => drag != null && commit(at(e)),
+            onPointerCancel: () => setDrag(null),
+            onKeyDown: (e: KeyboardEvent) => {
+              const d =
+                e.key === "ArrowRight" || e.key === "ArrowUp"
+                  ? 5
+                  : e.key === "ArrowLeft" || e.key === "ArrowDown"
+                    ? -5
+                    : 0;
+              if (!d) return;
+              e.preventDefault();
+              commit(snap(share + d));
+            },
+          }
+        : { "aria-hidden": true })}
+      className={cx(
+        "flex touch-none items-end rounded-lg select-none focus-visible:outline-offset-4",
+        small ? "h-7 w-36 gap-[2px]" : "h-14 gap-[3px]",
+        onCustom && "cursor-ew-resize",
+      )}
+    >
+      {Array.from({ length: BARS }, (_, i) => {
+        const lit = (i + 1) * 5 <= share;
+        return (
+          <span
+            key={i}
+            className={cx(
+              "flex-1 transition-colors duration-200",
+              small ? "rounded-[2px]" : "rounded-[3px]",
+            )}
+            style={{
+              height: `${26 + (74 * i) / (BARS - 1)}%`,
+              backgroundColor: lit ? color : "var(--surface-3)",
+            }}
+          />
+        );
+      })}
+    </div>
+  );
   return (
-    <Card className="overflow-hidden p-1.5">
+    <Card className={cx("overflow-hidden p-1.5", compact && "w-fit max-w-full")}>
       {/* The meter */}
       {meterShown && (
         <div className="px-3 pt-3 pb-2">
@@ -120,57 +190,7 @@ export function ModeSelector({
               {unit}
             </span>
           </div>
-          <div
-            ref={meter}
-            {...(onCustom
-              ? {
-                  role: "slider",
-                  tabIndex: 0,
-                  "aria-label": t("hw.mode.custom"),
-                  "aria-valuemin": 5,
-                  "aria-valuemax": 100,
-                  "aria-valuenow": share,
-                  "aria-valuetext": `${share}%`,
-                  onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    setDrag(at(e));
-                  },
-                  onPointerMove: (e: PointerEvent<HTMLDivElement>) =>
-                    drag != null && setDrag(at(e)),
-                  onPointerUp: (e: PointerEvent<HTMLDivElement>) => drag != null && commit(at(e)),
-                  onPointerCancel: () => setDrag(null),
-                  onKeyDown: (e: KeyboardEvent) => {
-                    const d =
-                      e.key === "ArrowRight" || e.key === "ArrowUp"
-                        ? 5
-                        : e.key === "ArrowLeft" || e.key === "ArrowDown"
-                          ? -5
-                          : 0;
-                    if (!d) return;
-                    e.preventDefault();
-                    commit(snap(share + d));
-                  },
-                }
-              : { "aria-hidden": true })}
-            className={cx(
-              "flex h-14 touch-none items-end gap-[3px] rounded-lg select-none focus-visible:outline-offset-4",
-              onCustom && "cursor-ew-resize",
-            )}
-          >
-            {Array.from({ length: BARS }, (_, i) => {
-              const lit = (i + 1) * 5 <= share;
-              return (
-                <span
-                  key={i}
-                  className="flex-1 rounded-[3px] transition-colors duration-200"
-                  style={{
-                    height: `${26 + (74 * i) / (BARS - 1)}%`,
-                    backgroundColor: lit ? color : "var(--surface-3)",
-                  }}
-                />
-              );
-            })}
-          </div>
+          {bars(false)}
         </div>
       )}
 
@@ -181,29 +201,29 @@ export function ModeSelector({
           value={value}
           onValueChange={(v) => v && onChange(v as Preset)}
           aria-labelledby={labelledBy}
-          className={cx("relative grid w-auto gap-1", compact ? "min-w-0 flex-1" : "mt-1")}
-          style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
+          className={cx("relative grid w-auto gap-1", compact ? "shrink-0" : "mt-1")}
+          style={{ gridTemplateColumns: `repeat(${n}, ${compact ? "auto" : "minmax(0, 1fr)"})` }}
         >
-          {idx >= 0 && (
+          {thumb && thumb.w > 0 && (
             <span
               aria-hidden
-              className="absolute inset-y-0 left-0 rounded-2xl border border-line-strong bg-surface-3 shadow-[var(--highlight)] transition-transform duration-300 ease-[var(--ease)]"
-              style={{
-                width: `calc((100% - ${(n - 1) * 4}px) / ${n})`,
-                transform: `translateX(calc(${idx} * (100% + 4px)))`,
-              }}
+              className="absolute inset-y-0 left-0 rounded-2xl border border-line-strong bg-surface-3 shadow-[var(--highlight)] transition-[transform,width] duration-300 ease-[var(--ease)]"
+              style={{ width: thumb.w, transform: `translateX(${thumb.x}px)` }}
             />
           )}
-          {list.map((id) => {
+          {list.map((id, i) => {
             const on = value === id;
             const Icon = MODES[id].icon;
             return (
               <Tip key={id} content={t(`hw.mode.${id}.desc`)}>
                 <ToggleGroupItem
+                  ref={(el) => {
+                    items.current[i] = el;
+                  }}
                   value={id}
                   className={cx(
                     "relative z-10 flex h-auto min-w-0 items-center justify-center rounded-2xl! px-1 text-xs font-medium transition-colors duration-300 hover:bg-transparent data-[state=on]:bg-transparent",
-                    compact ? "gap-1.5 py-2" : "flex-col gap-1 py-2.5",
+                    compact ? "gap-1.5 px-3 py-2" : "flex-col gap-1 py-2.5",
                     on ? MODES[id].text : "text-muted hover:text-fg",
                   )}
                   style={on && id === "custom" ? { color } : undefined}
@@ -217,7 +237,12 @@ export function ModeSelector({
             );
           })}
         </ToggleGroup>
-        {compact && !slider && (
+        {slider && (
+          <div className="flex shrink-0 items-center pl-1 duration-300 animate-in fade-in slide-in-from-left-2">
+            {bars(true)}
+          </div>
+        )}
+        {compact && (
           <span className="num shrink-0 pr-3 text-xs text-muted">
             <span
               className="text-sm font-semibold transition-colors duration-300"
@@ -229,34 +254,6 @@ export function ModeSelector({
           </span>
         )}
       </div>
-      {slider && (
-        <div className="mt-1.5 flex items-center gap-3 border-t border-line px-3 pt-3 pb-2">
-          <span className="shrink-0 text-xs text-muted">
-            {t("hw.mode.custom.share", { u: unit })}
-          </span>
-          <Slider
-            min={5}
-            max={100}
-            step={5}
-            value={[draft ?? share]}
-            onValueChange={([v]) => setDraft(v)}
-            onValueCommit={([v]) => {
-              if (v !== customPercent) onCustom?.(v);
-              setDraft(null);
-            }}
-            aria-label={t("hw.mode.custom.share", { u: unit })}
-            className="min-w-0 flex-1"
-            // The filled track takes the share's colour, like the meter.
-            style={{ "--accent-solid": shareColor(draft ?? share) } as CSSProperties}
-          />
-          <span
-            className="num w-10 shrink-0 text-right text-sm font-semibold"
-            style={{ color: shareColor(draft ?? share) }}
-          >
-            {draft ?? share}%
-          </span>
-        </div>
-      )}
     </Card>
   );
 }

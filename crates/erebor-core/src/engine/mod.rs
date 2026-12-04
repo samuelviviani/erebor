@@ -3,7 +3,7 @@
 //! `TICK` and a slower loop refreshes market data outside the lock.
 
 use crate::coins::{self, BtcPrice, Coin, CoinMarket, Device};
-use crate::config::{AppConfig, AUTO_COIN, PROJECT_WORKER};
+use crate::config::{AppConfig, AUTO_COIN};
 use crate::devfee::{self, DevFeeManager, DevFeeStatus, Ledger, Target};
 use crate::earnings::{self, Earnings, EnergySource, Params};
 use crate::energy;
@@ -166,7 +166,7 @@ pub struct Status {
     pub mined_btc: Option<f64>,
     pub advice: Advice,
     /// Mining is on but waiting: "in_use" (idle-only mode), "app" (a listed program
-    /// runs), "warm" (thermostat) or "unprofitable".
+    /// runs) or "unprofitable".
     pub held: Option<&'static str>,
     /// What a kWh costs for mining right now (bands, solar share, heat credit).
     pub energy_price: Option<f64>,
@@ -175,9 +175,6 @@ pub struct Status {
     pub solar_error: Option<String>,
     /// One entry per `hardware.gpus` card, same order.
     pub gpus: Vec<GpuRow>,
-    /// Room temperature from the thermostat sensor, when set up.
-    pub room_temp_c: Option<f64>,
-    pub room_error: Option<String>,
     /// Watts the smart plug in front of this PC reads, when set up.
     pub plug_w: Option<f64>,
     pub plug_error: Option<String>,
@@ -341,6 +338,9 @@ pub struct Engine {
     error: Option<String>,
     session: Option<(i64, i64, Instant)>,
     devfee: DevFeeManager,
+    /// Pool worker for project time: "erebor" + a random id made once per install, so
+    /// the project can count active installs without knowing whose they are.
+    project_worker: String,
     last_tick: Option<Instant>,
     acc: Acc,
     acc_target: Target,
@@ -384,9 +384,8 @@ pub struct Engine {
     econ_flip: Option<Instant>,
     /// Draw measured while mining each coin (W), for decisions while not mining.
     watts: HashMap<String, f64>,
-    /// Meter (exported W) and room thermometer (°C), read by `spawn_loops`.
+    /// Meter (exported W), read by `spawn_loops`.
     solar: Reading,
-    room: Reading,
     plug: Reading,
     /// Market prices (€/kWh, without surcharge) and when they were fetched.
     spot: Vec<(i64, f64)>,
@@ -492,6 +491,23 @@ fn load_hashrates(store: &Store) -> HashMap<String, f64> {
         .unwrap_or_default()
 }
 
+/// The install's random id (6 hex digits) in the data folder, created on first use (one
+/// file: demo and real data use different databases). Nothing about the user, the
+/// computer or its hardware goes into it.
+pub(super) fn install_worker(data_dir: &Path) -> String {
+    let path = data_dir.join("install_id");
+    let id = std::fs::read_to_string(&path)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .unwrap_or_else(|| {
+            let id = format!("{:06x}", rand::random::<u32>() & 0xff_ffff);
+            let _ = std::fs::write(&path, &id);
+            id
+        });
+    format!("erebor{id}")
+}
+
 fn load_ledger(store: &Store) -> Ledger {
     store
         .kv_get("devfee_ledger")
@@ -517,6 +533,7 @@ impl Engine {
         let store = open_store(&data_dir, config.demo_mode)?;
         let _ = store.close_dangling_sessions(now_unix());
         let _ = store.prune(now_unix() - RETENTION_DAYS * 86_400);
+        let project_worker = install_worker(&data_dir);
         let devfee = DevFeeManager::new(
             fee_percent(&config),
             fee_enabled(&config),
@@ -549,6 +566,7 @@ impl Engine {
             session: None,
             acc_target: devfee.active(),
             devfee,
+            project_worker,
             last_tick: None,
             acc: Acc::default(),
             last_shares: (0, 0),
@@ -584,7 +602,6 @@ impl Engine {
             econ_flip: None,
             watts,
             solar: Reading::default(),
-            room: Reading::default(),
             plug: Reading::default(),
             spot: Vec::new(),
             spot_error: None,

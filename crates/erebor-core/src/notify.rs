@@ -399,9 +399,9 @@ pub fn send(n: &Notify, title: &str, body: &str, event: &serde_json::Value) -> R
         .timeout(Duration::from_secs(10))
         .build();
     let mut result = Ok(());
-    let mut keep = |r: Result<ureq::Response, ureq::Error>| {
-        if let (Err(e), Ok(())) = (r, &result) {
-            result = Err(e.to_string());
+    let mut keep = |e: Option<String>| {
+        if let (Some(e), Ok(())) = (e, &result) {
+            result = Err(e);
         }
     };
     if !n.telegram_token.is_empty() && !n.telegram_chat.is_empty() {
@@ -409,19 +409,50 @@ pub fn send(n: &Notify, title: &str, body: &str, event: &serde_json::Value) -> R
             "https://api.telegram.org/bot{}/sendMessage",
             n.telegram_token
         );
-        keep(agent.post(&url).send_json(serde_json::json!({
+        let r = agent.post(&url).send_json(serde_json::json!({
             "chat_id": n.telegram_chat,
             "text": format!("{title}\n{body}"),
-        })));
+        }));
+        keep(r.err().map(telegram_error));
     }
     if !n.webhook.is_empty() {
         let mut msg = serde_json::json!({"source": "erebor", "title": title, "body": body});
         if let (Some(m), Some(e)) = (msg.as_object_mut(), event.as_object()) {
             m.extend(e.clone());
         }
-        keep(agent.post(&n.webhook).send_json(msg));
+        keep(
+            agent
+                .post(&n.webhook)
+                .send_json(msg)
+                .err()
+                .map(|e| match e {
+                    ureq::Error::Status(c, _) => format!("webhook: HTTP {c}"),
+                    ureq::Error::Transport(_) => "webhook_unreachable".into(),
+                }),
+        );
     }
     result
+}
+
+/// An error code the UI translates, or Telegram's own reason. Never ureq's text: it holds
+/// the URL, and so the bot token.
+fn telegram_error(e: ureq::Error) -> String {
+    match e {
+        ureq::Error::Status(401 | 404, _) => "telegram_token".into(),
+        ureq::Error::Status(c, r) => {
+            let why = r
+                .into_json::<serde_json::Value>()
+                .ok()
+                .and_then(|v| v["description"].as_str().map(String::from))
+                .unwrap_or_else(|| format!("HTTP {c}"));
+            if why.contains("chat not found") || why.contains("bot can't initiate") {
+                "telegram_chat".into()
+            } else {
+                format!("Telegram: {why}")
+            }
+        }
+        ureq::Error::Transport(_) => "telegram_unreachable".into(),
+    }
 }
 
 pub fn expo(tokens: &[String], title: &str, body: &str) -> Result<(), String> {

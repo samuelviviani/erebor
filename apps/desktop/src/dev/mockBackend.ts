@@ -64,14 +64,6 @@ export function defaultConfig(): AppConfig {
         exportPositive: false,
         feedInPrice: 0,
       },
-      thermostat: {
-        enabled: false,
-        url: "",
-        token: "",
-        field: "state",
-        onBelowC: 20,
-        offAboveC: 21,
-      },
       dynamic: { enabled: false, zone: "DE-LU", surcharge: 0.15 },
       stopIfUnprofitable: false,
       minProfitPerDay: 0,
@@ -112,7 +104,7 @@ export function defaultConfig(): AppConfig {
 const info: AppInfo = {
   version: pkg.version,
   platform: "mock",
-  devFeePercent: 2,
+  devFeePercent: 1,
   devFeeWalletConfigured: true,
   maxDonationPercent: 3,
   unmineableReferral: "v3ni-3jdo",
@@ -186,15 +178,15 @@ const COINS: Coin[] = [
     asic: false,
   },
   {
-    id: "FIRO",
-    name: "Firo",
-    algo: "firopow",
+    id: "BEAM",
+    name: "Beam",
+    algo: "BEAM-III",
     device: "gpu",
-    miner: "srbminer",
+    miner: "lolminer",
     host: null,
     port: 0,
-    minerFeePercent: 0.85,
-    unmineableHost: null,
+    minerFeePercent: 1,
+    unmineableHost: "beamhash.unmineable.com",
     asic: false,
   },
 ];
@@ -208,6 +200,8 @@ export interface MockState {
   job: JobStatus | null;
   installing: "xmrig" | "srbminer";
 }
+
+const devfeeSession = new URLSearchParams(location.search).has("devfee");
 
 export function installMockBackend(
   initial?: Partial<AppConfig>,
@@ -278,14 +272,16 @@ export function installMockBackend(
           : null,
       sessionStarted: st.running ? st.startedAt : null,
       sessionSecs: secs,
+      // ?devfee: a dev fee session is running (countdown from 15 minutes).
       devfee: {
         enabled: true,
-        percent: 2,
+        percent: 1,
         walletConfigured: true,
-        active: "user",
+        active: st.running && devfeeSession ? "project" : "user",
         userSecs: secs,
         projectSecs: 0,
         effectivePercent: 0,
+        remainingSecs: st.running && devfeeSession ? Math.max(0, 900 - (secs % 900)) : null,
       },
       xmrigDonatePercent: 0,
       poolFeePercent: 0.6,
@@ -369,8 +365,6 @@ export function installMockBackend(
       solarExportW: st.config.energy.solar.enabled ? 420 : null,
       solarError: null,
       gpus: [{ hashrate: st.running ? 2.9e9 : null, expected: 3.1e9 }],
-      roomTempC: st.config.energy.thermostat.enabled ? 19.6 : null,
-      roomError: null,
       idleSecs: 0,
       resumeInSecs: null,
     };
@@ -513,6 +507,26 @@ export function installMockBackend(
         )
           return { network: "mainnet", kind: "converted" };
         throw { code: "kryptex_only" };
+      case "recognise_wallet": {
+        // Rough mirror of `wallet::recognise`: payout shapes first, then a few coins.
+        const w = String(a.address).trim();
+        if (!w) throw { code: "empty" };
+        if (/^krx[a-z0-9]{3,29}$/i.test(w)) return { wallet: w, payout: "kryptex", coins: [] };
+        if (/^(bc1[02-9ac-hj-np-z]{11,71}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/.test(w))
+          return { wallet: w, payout: "bitcoin", coins: [] };
+        const conv = [
+          ["LTC", /^([LM][A-Za-z0-9]{33}|ltc1[0-9A-Za-z]{39})$/],
+          ["DOGE", /^D[1-9A-HJ-NP-Za-km-z]{33,34}$/],
+          ["USDT", /^T[1-9A-HJ-NP-Za-km-z]{33}$/],
+        ] as const;
+        const c = conv.find(([, re]) => re.test(w));
+        if (c) return { wallet: `${c[0]}:${w}`, payout: "converted", coins: [] };
+        if (/^[48]\w{94}$/.test(w)) return { wallet: w, payout: null, coins: ["XMR"] };
+        if (/^R[A-Za-z0-9]{33}$/.test(w)) return { wallet: w, payout: null, coins: ["RVN"] };
+        if (/^0x[0-9a-fA-F]{40}$/.test(w))
+          return { wallet: w, payout: null, coins: ["ETC", "ETHW"] };
+        throw { code: "unknown_prefix" };
+      }
       case "validate_coin_wallet": {
         const ok: Record<string, RegExp> = {
           PRL: /^prl1p[02-9ac-hj-np-z]{58}$/,

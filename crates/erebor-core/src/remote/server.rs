@@ -451,6 +451,7 @@ const REMOTE_ENGINE: &[&str] = &[
     "check_pool",
     "pool_account",
     "validate_wallet",
+    "recognise_wallet",
     "validate_coin_wallet",
     "detect_hardware",
     "install_miner",

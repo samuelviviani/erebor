@@ -1,6 +1,6 @@
 import { Power } from "lucide-react";
 import { useState } from "react";
-import { api, errorText } from "../lib/api";
+import { api, errorText, type Status } from "../lib/api";
 import { hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
@@ -8,6 +8,13 @@ import { CoinIcon } from "./CoinIcon";
 import { cx, Tip } from "./ui";
 
 type Phase = "running" | "paused" | "error" | "stopped";
+
+/** "12:34" left in the dev fee session, while the miner works for the project. */
+export function feeLeft(s: Status | null | undefined): string | null {
+  if (s?.state !== "running" || s.devfee.active !== "project") return null;
+  const r = Math.max(0, Math.ceil(s.devfee.remainingSecs ?? 0));
+  return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`;
+}
 
 /**
  * What the miner is doing right now, in a few words, including the moments in between
@@ -28,6 +35,9 @@ function useMinerPhase(): { state: Phase; text: string; busy: boolean } {
     if (!s) return { state, busy: true, text: t("phase.starting") };
     if (!s.connected) return { state, busy: true, text: t("phase.connecting") };
     if (h == null) return { state, busy: true, text: t("phase.warmup") };
+    const fee = feeLeft(status);
+    if (fee)
+      return { state, busy: false, text: `${hashrate(h)} · ${t("devfee.short", { t: fee })}` };
     return { state, busy: false, text: hashrate(h) };
   }
   if (state === "paused") return { state, busy: false, text: t("state.paused") };
@@ -68,10 +78,6 @@ export function PowerKnob({
     >
       {running && (
         <>
-          <span
-            aria-hidden
-            className="absolute inset-0 rounded-full border-2 border-go group-hover:border-stop motion-safe:animate-[ripple_2.4s_var(--ease)_infinite]"
-          />
           <svg
             aria-hidden
             viewBox="0 0 100 100"

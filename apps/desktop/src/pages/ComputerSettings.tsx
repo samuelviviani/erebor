@@ -17,7 +17,8 @@ import {
   CollapsibleTrigger,
 } from "../components/shadcn/collapsible";
 import { useEffect, useState } from "react";
-import { useShown } from "../components/Layout";
+import { PageTitle, useShown } from "../components/Layout";
+import Energy from "./Energy";
 import { MinerTools } from "../components/MinerTools";
 import { Group, Item, type Props } from "../components/rows";
 import { Button, ConfirmDialog, Input, Segmented, Switch as Sw } from "../components/ui";
@@ -31,7 +32,8 @@ import { NotifyGroup } from "./Settings";
 /**
  * The picked computer's own settings: currency, name on the pool, start, notifications
  * (another computer's), support, data and advanced tools. They change with the computer
- * picked in the sidebar; the app's own settings are under App settings.
+ * picked in the sidebar; the app's own settings are under App settings. Its energy
+ * (prices, bands, solar) closes the page.
  */
 export default function ComputerSettings() {
   const t = useT();
@@ -46,7 +48,12 @@ export default function ComputerSettings() {
   // Edits wait in the draft until the unsaved bar applies them.
   const save = async (next: AppConfig) => edit(next);
   return (
-    <div>
+    <div className="max-w-2xl">
+      <PageTitle
+        sub={t(remote ? "settings.section.remote.hint" : "settings.section.computer.hint")}
+      >
+        {t("nav.computerSettings")}
+      </PageTitle>
       <div className="space-y-9">
         <Group title={t("nav.computer")}>
           <Item icon={<Banknote />} tone="green" label={t("settings.currency")}>
@@ -108,6 +115,8 @@ export default function ComputerSettings() {
 
         {/* Closed by default: someone new never has to look at miners and pools.
             One tinted panel: while scrolling, everything inside it is advanced. */}
+        <Energy />
+
         <Collapsible className="group/adv rounded-3xl border border-line bg-surface-2/60 data-[state=open]:pb-5">
           <CollapsibleTrigger className="w-full text-left flex cursor-default items-center gap-2 rounded-3xl px-5 py-4 transition-colors hover:bg-surface-2 group-data-[state=open]/adv:mb-2 group-data-[state=open]/adv:rounded-b-none group-data-[state=open]/adv:border-b group-data-[state=open]/adv:border-line">
             <ChevronRight

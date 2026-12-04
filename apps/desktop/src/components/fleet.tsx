@@ -209,23 +209,16 @@ export const watts = (w: number) =>
   Math.abs(w) >= 10_000 ? `${(w / 1000).toFixed(1)} kW` : `${Math.round(w)} W`;
 
 /**
- * History as one chart driven by tabs: each tab is a figure (its current value) and picks
- * what the chart shows. `live` overrides a tab's figure with the current reading (keyed
- * power, revenue, cost, net, temp, or `hash:<algo>`); otherwise the last bucket is shown.
+ * A computer's or the fleet's history: one chart, the measure on the left and the period on
+ * the right. Only what the figures above don't already add up to: power, net (revenue when
+ * electricity has no price), hashrate, and temperature for a single device.
  */
-export function HistoryChart({
-  id,
-  live = {},
-  figures = true,
-}: {
-  id: string | null;
-  live?: Record<string, string | undefined>;
-  figures?: boolean;
-}) {
+export function HistoryChart({ id }: { id: string | null }) {
   const t = useT();
   const lang = useLang();
   const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("24h");
   const [h, setH] = useState<FleetHistory | null>(null);
+  const [pick, setPick] = useState("power");
   const secs = RANGES.find((r) => r.key === range)!.secs;
   useEffect(() => {
     let alive = true;
@@ -242,54 +235,61 @@ export function HistoryChart({
     };
   }, [id, secs]);
   const currency = useApp((s) => s.fleet?.overview.money[0]?.currency ?? "EUR");
-  const metrics = useMemo((): Metric[] => {
+  const metrics = useMemo((): (Metric & { money?: boolean })[] => {
     const pts = h?.points ?? [];
     const ts = pts.map((p) => p.ts);
     const eur = (v: number) => money(v, currency, lang);
+    const net = pts.map((p) =>
+      p.revenueDay != null && p.costDay != null ? p.revenueDay - p.costDay : null,
+    );
+    const priced = net.some((v) => v != null);
+    const algos = Object.entries(h?.hashrate ?? {});
     return [
       { key: "power", label: t("fleet.power"), ts, values: pts.map((p) => p.powerW), fmt: watts },
       {
         key: "net",
-        label: t("fleet.netDay"),
+        label: t(priced ? "fleet.netDay" : "fleet.revenueDay"),
         ts,
-        values: pts.map((p) =>
-          p.revenueDay != null && p.costDay != null ? p.revenueDay - p.costDay : null,
-        ),
+        values: priced ? net : pts.map((p) => p.revenueDay),
         fmt: eur,
+        money: true,
       },
-      {
-        key: "revenue",
-        label: t("fleet.revenueDay"),
-        ts,
-        values: pts.map((p) => p.revenueDay),
-        fmt: eur,
-      },
-      { key: "cost", label: t("fleet.costDay"), ts, values: pts.map((p) => p.costDay), fmt: eur },
-      {
-        key: "temp",
-        label: t("fleet.tempMax"),
-        ts,
-        values: pts.map((p) => p.tempMax),
-        fmt: (v: number) => `${Math.round(v)} °C`,
-      },
-      ...Object.entries(h?.hashrate ?? {}).map(([algo, s]) => ({
+      ...algos.map(([algo, s]) => ({
         key: `hash:${algo}`,
-        label: `${t("fleet.hashrate")} · ${algo}`,
+        label: algos.length > 1 ? `${t("fleet.hashrate")} · ${algo}` : t("fleet.hashrate"),
         ts: s.map((x) => x.ts),
         values: s.map((x) => x.hashrate),
         fmt: hashrate,
       })),
-    ].map((m) => {
-      const last = [...m.values].reverse().find((v) => v != null);
-      return { ...m, now: live[m.key] ?? (last != null ? m.fmt(last) : undefined) };
-    });
-  }, [h, currency, lang, t, live]);
+      ...(id
+        ? [
+            {
+              key: "temp",
+              label: t("fleet.temp"),
+              ts,
+              values: pts.map((p) => p.tempMax),
+              fmt: (v: number) => `${Math.round(v)} °C`,
+            },
+          ]
+        : []),
+    ].filter((m) => m.values.some((v) => v != null));
+  }, [h, currency, lang, t, id]);
+  const cur = metrics.find((m) => m.key === pick) ?? metrics[0];
+  const empty = !cur || cur.values.filter((v) => v != null).length < 2;
   return (
-    <ChartPanel
-      metrics={metrics}
-      label={t("fleet.analytics")}
-      long={secs > 86_400}
-      controls={
+    <Card className="p-5" aria-label={t("fleet.analytics")}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        {metrics.length > 1 && cur ? (
+          <Segmented
+            size="sm"
+            label={t("fleet.analytics")}
+            value={cur.key}
+            onChange={setPick}
+            options={metrics.map((m) => ({ value: m.key, label: m.label }))}
+          />
+        ) : (
+          <h2 className="text-sm font-semibold text-fg">{cur?.label ?? t("fleet.analytics")}</h2>
+        )}
         <Segmented
           size="sm"
           label={t("fleet.range")}
@@ -297,10 +297,23 @@ export function HistoryChart({
           onChange={setRange}
           options={RANGES.map((r) => ({ value: r.key, label: t(`fleet.range.${r.key}`) }))}
         />
-      }
-      note={t("fleet.estimates")}
-      figures={figures}
-    />
+      </div>
+      {empty ? (
+        <p className="flex h-[200px] items-center justify-center rounded-2xl border border-dashed border-line px-4 text-center text-sm text-faint">
+          {t("fleet.analytics.empty")}
+        </p>
+      ) : (
+        <TrendChart
+          key={cur.key}
+          ts={cur.ts}
+          values={cur.values}
+          fmt={cur.fmt}
+          label={cur.label}
+          long={secs > 86_400}
+        />
+      )}
+      {cur?.money && <p className="mt-3 text-xs text-faint">{t("fleet.estimates")}</p>}
+    </Card>
   );
 }
 
@@ -312,58 +325,18 @@ export function ChartPanel({
   metrics,
   label,
   long,
-  controls,
   note,
-  figures = true,
 }: {
   metrics: Metric[];
   label: string;
   long: boolean;
-  controls?: ReactNode;
   note?: ReactNode;
-  /** False where the figures are already on screen: the metric is picked by name. */
-  figures?: boolean;
 }) {
   const t = useT();
   const [pick, setPick] = useState(metrics[0]?.key);
   const shown = metrics.filter((m) => m.now != null || m.values.some((v) => v != null));
   const cur = shown.find((m) => m.key === pick) ?? shown[0];
   const empty = !cur || cur.values.filter((v) => v != null).length < 2;
-  if (!figures)
-    return (
-      <Card className="p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-fg">{label}</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            {shown.length > 1 && cur && (
-              <Segmented
-                size="sm"
-                label={label}
-                value={cur.key}
-                onChange={setPick}
-                options={shown.map((m) => ({ value: m.key, label: m.label }))}
-              />
-            )}
-            {controls}
-          </div>
-        </div>
-        {empty ? (
-          <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-faint">
-            {t("fleet.analytics.empty")}
-          </p>
-        ) : (
-          <TrendChart
-            key={cur.key}
-            ts={cur.ts}
-            values={cur.values}
-            fmt={cur.fmt}
-            label={cur.label}
-            long={long}
-          />
-        )}
-        {note && <p className="mt-3 text-xs text-faint">{note}</p>}
-      </Card>
-    );
   return (
     <Card className="overflow-hidden p-0">
       <Tabs value={cur?.key} onValueChange={setPick}>
@@ -397,7 +370,6 @@ export function ChartPanel({
       <div className="p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-fg">{cur?.label ?? label}</h2>
-          {controls}
         </div>
         {empty ? (
           <p className="flex h-[200px] items-center justify-center text-center text-sm text-faint">
@@ -519,7 +491,7 @@ export function TrendChart({
         />
         <Area
           dataKey="v"
-          type="monotone"
+          type="linear"
           stroke="var(--color-v)"
           strokeWidth={2}
           fill={`url(#fill-${id})`}

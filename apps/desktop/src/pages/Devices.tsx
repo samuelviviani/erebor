@@ -566,7 +566,7 @@ export default function Devices() {
       </div>
 
       <div className="mt-8">
-        <HistoryChart id={null} figures={false} />
+        <HistoryChart id={null} />
       </div>
 
       <AddDevice open={adding} onClose={() => setAdding(false)} />

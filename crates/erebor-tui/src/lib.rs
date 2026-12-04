@@ -361,6 +361,9 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
                 s.algo,
                 if s.auto_coin { " · auto" } else { "" }
             )));
+            if let Some(x) = fmt::dev_fee_session(s) {
+                left.push(plain(format!("   {x}"), Color::Yellow));
+            }
             if s.demo {
                 left.push(plain("   DEMO (simulated)", Color::Yellow));
             }

@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { cx, Tip } from "./components/ui";
+import { feeLeft } from "./components/MinerStatus";
 import { MODES } from "./components/ModeSelector";
 import {
   api,
@@ -332,6 +333,8 @@ function StateLabel({ status, mining }: { status: Status | null; mining: number 
     [tone, text] = ["text-hold", t("dash.waiting")];
   } else if (status.resumeInSecs != null) {
     [tone, text] = ["text-hold", t("dash.resumeIn", { m: Math.ceil(status.resumeInSecs / 60) })];
+  } else if (feeLeft(status)) {
+    [tone, text] = ["text-go", t("devfee.short", { t: feeLeft(status)! })];
   } else if (status.state === "running") {
     [tone, text] = ["text-go", t("state.running")];
   } else if (status.state === "paused") {

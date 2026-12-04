@@ -1,5 +1,5 @@
 //! The periodic work `tick()` does every `TICK`: sampling, dev fee, safety rules,
-//! holds (idle, price, solar, room temperature) and the schedule.
+//! holds (idle, price, solar) and the schedule.
 
 use super::*;
 
@@ -120,7 +120,7 @@ impl Engine {
             Some(m) => m.switch_pool(&pool),
             None => return,
         };
-        // No alert: the fee is disclosed where Erebor is downloaded, not in the app.
+        // No alert: the status itself says "Dev fee session" with a countdown (app, CLI, TUI).
         if let Err(e) = res {
             // Restart the miner on the right target. Only XMRig switches pool live: for
             // the others this restart is the normal way, not something to report.
@@ -339,25 +339,28 @@ impl Engine {
         }
         match device {
             Device::Gpu => self
-                .live
-                .gpus
-                .iter()
+                .mining_gpus()
                 .filter_map(|g| g.power_w)
                 .fold(None, |a, w| Some(a.unwrap_or(0.0) + w)),
             Device::Cpu => self.live.power_w,
         }
     }
 
-    /// Temperature of the part that mines: the hottest card for a GPU coin, else the CPU.
-    /// Stored with each sample, so the history never shows an idle part's reading.
+    /// Cards the miner keeps busy: an idle one (the processor's own graphics, a display
+    /// card) is not mining, and its heat or draw is not the rig's. All of them when no
+    /// card reports its load.
+    // ponytail: load ≥ 50% as "mining"; map the miner's device ids if a busy idle card fools it.
+    fn mining_gpus(&self) -> impl Iterator<Item = &crate::hardware::GpuLive> {
+        let busy = |g: &&crate::hardware::GpuLive| g.util_percent.is_some_and(|u| u >= 50.0);
+        let any = self.live.gpus.iter().any(|g| busy(&g));
+        self.live.gpus.iter().filter(move |g| !any || busy(g))
+    }
+
+    /// Temperature of the part that mines: the hottest busy card for a GPU coin, else the
+    /// CPU. Stored with each sample, so the history never shows an idle part's reading.
     pub(super) fn mining_temp(&self, device: Device) -> Option<f32> {
         match device {
-            Device::Gpu => self
-                .live
-                .gpus
-                .iter()
-                .filter_map(|g| g.temp_c)
-                .reduce(f32::max),
+            Device::Gpu => self.mining_gpus().filter_map(|g| g.temp_c).reduce(f32::max),
             Device::Cpu => self.live.cpu_temp_c,
         }
     }
@@ -405,16 +408,6 @@ impl Engine {
             .solar
             .enabled
             .then(|| self.solar.fresh())
-            .flatten()
-    }
-
-    /// Fresh room temperature (°C), when the thermostat is set up.
-    pub(super) fn room_temp(&self) -> Option<f64> {
-        self.config
-            .energy
-            .thermostat
-            .enabled
-            .then(|| self.room.fresh())
             .flatten()
     }
 
@@ -467,10 +460,6 @@ impl Engine {
 
     pub fn set_solar(&mut self, reading: Result<f64, String>) {
         self.solar.set(reading);
-    }
-
-    pub fn set_room(&mut self, reading: Result<f64, String>) {
-        self.room.set(reading);
     }
 
     /// Would mining the coin lose money at today's price? `None`: not enough data,
@@ -550,21 +539,10 @@ impl Engine {
             .idle_minutes
             .zip(self.idle)
             .is_some_and(|(m, idle)| idle < u64::from(m) * 60);
-        // Thermostat with hysteresis: wait at `off_above`, start again below `on_below`.
-        // Without a fresh reading nothing changes.
-        let th = &self.config.energy.thermostat;
-        let was_warm = self.held == Some("warm");
-        let warm = match self.room_temp() {
-            Some(t) if was_warm => t > th.on_below_c,
-            Some(t) => t >= th.off_above_c,
-            None => was_warm && th.enabled,
-        };
         if in_use {
             Some("in_use")
         } else if self.running_app.is_some() {
             Some("app")
-        } else if warm {
-            Some("warm")
         } else if self.econ_bad {
             Some("unprofitable")
         } else {
@@ -586,7 +564,6 @@ impl Engine {
                 let code = match r {
                     "in_use" => "held_in_use",
                     "app" => "held_app",
-                    "warm" => "held_warm",
                     _ => "held_unprofitable",
                 };
                 let detail = (r == "app").then(|| self.running_app.clone()).flatten();
