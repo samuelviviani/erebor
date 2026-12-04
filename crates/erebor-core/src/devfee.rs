@@ -1,6 +1,6 @@
-//! Erebor dev fee: a declared share (2%) of *effective* mining time is mined for the
-//! project account. Nothing is ever taken from the user's balance. The fee is stated
-//! in the app (welcome screen, dashboard) and documented on the website.
+//! Erebor's fee: 2% of *effective* mining time is mined for the project, never anything
+//! from the user's balance. It is stated and accepted on the download page
+//! (samuelviviani.com/erebor/fees).
 //!
 //! - Only effective mining time counts (running, not paused, hashrate reported).
 //! - The ledger is persisted, so restarts neither reset nor double-charge the fee.

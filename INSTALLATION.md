@@ -1,6 +1,6 @@
 # Installation
 
-> Download the latest version from [GitHub Releases](https://github.com/samuelviviani/erebor/releases/latest).
+> Download the latest version from the [website](https://samuelviviani.com/erebor/download/).
 > Once installed, Erebor updates itself.
 
 ## Windows 10/11 (x64)
