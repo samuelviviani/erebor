@@ -9,13 +9,14 @@ import type {
   MiningProfile,
   OpResult,
 } from "../lib/api";
+import { farmAsic, farmDevices, farmEvents, farmGroups, farmHistory } from "./mockFarm";
 
-const cap = (supported: boolean, reason: string | null = null) => ({
+export const cap = (supported: boolean, reason: string | null = null) => ({
   supported,
   reason: supported ? null : reason,
 });
 
-function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kind">): DeviceRow {
+export function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kind">): DeviceRow {
   const asic = p.kind === "asic";
   return {
     address: "127.0.0.1",
@@ -72,7 +73,7 @@ function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kind">): D
 // 3.159 BTC per block with fees, BTC €49,957), electricity not counted. Redo the sum when the data ages.
 const S21_PRO = { id: "asic:192.168.1.50:4028", hashrate: 234e12, powerW: 3510, revenueDay: 5.12 };
 
-export function mockFleet(withDevices: boolean | "asic") {
+export function mockFleet(withDevices: boolean | "asic" | "farm") {
   let seq = 1;
   const events: FleetEvent[] = [];
   const ev = (
@@ -93,7 +94,10 @@ export function mockFleet(withDevices: boolean | "asic") {
   let devices: DeviceRow[] = [
     row({ id: "local", name: "This PC", kind: "local_pc", simulated: false }),
   ];
-  if (withDevices === "asic") {
+  if (withDevices === "farm") {
+    devices = farmDevices();
+    events.push(...farmEvents(devices));
+  } else if (withDevices === "asic") {
     devices = [
       row({
         id: "local",
@@ -160,11 +164,11 @@ export function mockFleet(withDevices: boolean | "asic") {
       }),
     );
   }
-  const groups: DeviceGroup[] = [];
+  const groups: DeviceGroup[] = withDevices === "farm" ? farmGroups() : [];
   let profiles: MiningProfile[] = [];
   let settings: FleetSettings = {
     currency: "EUR",
-    energyPrice: null,
+    energyPrice: withDevices === "farm" ? 0.035 : null,
     retentionDays: 30,
     discovery: true,
   };
@@ -370,8 +374,17 @@ export function mockFleet(withDevices: boolean | "asic") {
         return null;
       case "fleet_query":
         if (a.cmd === "asic" && a.id === S21_PRO.id) return s21Status();
+        if (a.cmd === "asic" && withDevices === "farm") {
+          const d = devices.find((x) => x.id === a.id);
+          if (d) return farmAsic(d);
+        }
         return a.cmd === "logs" ? ["[sim] miner started"] : a.cmd === "coins" ? [] : null;
       case "fleet_history":
+        if (withDevices === "farm")
+          return farmHistory(
+            a.id == null ? devices : devices.filter((d) => d.id === a.id),
+            Number(a.rangeSecs),
+          );
         // The whole fleet (id null) is the S21 alone in the screenshot set.
         return a.id === S21_PRO.id || (a.id == null && withDevices === "asic")
           ? s21History(Number(a.rangeSecs))

@@ -23,7 +23,8 @@ async function boot() {
         : undefined,
       // ?demo: the site's screenshot set, one Antminer S21 Pro mining Bitcoin.
       // ?devices: the full simulated fleet (offline server, losing rig, hot ASIC…).
-      { devices: q.has("devices") ? true : demo ? "asic" : false },
+      // ?farm: a ~180-machine farm in racks (dev/mockFarm.ts).
+      { devices: q.has("farm") ? "farm" : q.has("devices") ? true : demo ? "asic" : false },
     );
     // ?page=energy opens a section directly (no tour), for screenshots.
     const page = q.get("page");

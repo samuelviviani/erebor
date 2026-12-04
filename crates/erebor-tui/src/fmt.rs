@@ -4,7 +4,7 @@ pub const NA: &str = "n/a";
 
 pub fn hashrate(h: Option<f64>) -> String {
     let Some(h) = h else { return NA.into() };
-    let units = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s"];
+    let units = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s", "PH/s", "EH/s"];
     let mut v = h;
     let mut i = 0;
     while v >= 1000.0 && i < units.len() - 1 {

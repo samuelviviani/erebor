@@ -202,7 +202,7 @@ export interface MockState {
 
 export function installMockBackend(
   initial?: Partial<AppConfig>,
-  opts: { devices?: boolean | "asic" } = {},
+  opts: { devices?: boolean | "asic" | "farm" } = {},
 ): MockState {
   const fleetCall = mockFleet(opts.devices ?? false);
   const st: MockState = {
@@ -233,7 +233,7 @@ export function installMockBackend(
     return {
       // The site's screenshots (devices: "asic") show the app as a miner sees it, without the demo
       // banner: the site's captions say where the figures come from.
-      demo: opts.devices !== "asic",
+      demo: opts.devices !== "asic" && opts.devices !== "farm",
       state: st.running ? (st.paused ? "paused" : "running") : "stopped",
       error: null,
       target: "user",
