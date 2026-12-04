@@ -425,7 +425,21 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   setupLocal: false,
   setSetupLocal: (setupLocal) => set({ setupLocal }),
-  openDevice: (deviceId) => held() || set({ deviceId, page: "device" }),
+  // A computer opens its own sections (Home first): its device page would only repeat
+  // them. An ASIC, or a computer that can't be reached (the page says why), its page.
+  openDevice: (deviceId) => {
+    if (held()) return;
+    const s = get();
+    const d = s.fleet?.devices.find((x) => x.id === deviceId);
+    const local = deviceId === "local";
+    const usable = local
+      ? minesHere(s.target == null ? s.config : s.ownConfig)
+      : d?.kind !== "asic" && d?.conn === "online";
+    if (!d || !usable) return set({ deviceId, page: "device" });
+    const id = local ? null : deviceId;
+    if (s.target === id) return set({ page: "dashboard" });
+    s.selectDevice(id).catch((e) => s.toast("error", `${d.name}: ${String(e)}`));
+  },
   fleet: null,
   events: [],
   seenTs: readSeen(),

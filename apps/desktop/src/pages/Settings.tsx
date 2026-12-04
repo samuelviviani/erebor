@@ -238,6 +238,36 @@ function DevicesGroup({ c, save }: Props) {
               onCommit={(v) => set({ ...s, energyPrice: v == null ? null : Math.max(0, v) })}
             />
           </Item>
+          <Item label={t("fleet.curtail")} hint={t("fleet.curtail.hint")}>
+            <Sw
+              aria-label={t("fleet.curtail")}
+              checked={s.curtail.enabled}
+              onCheckedChange={(enabled) => set({ ...s, curtail: { ...s.curtail, enabled } })}
+            />
+          </Item>
+          {s.curtail.enabled && (
+            <Item label={t("fleet.curtail.above")}>
+              <div className="flex items-center gap-2">
+                <NumberField
+                  label={t("fleet.curtail.above")}
+                  value={s.curtail.above}
+                  suffix={`${s.currency}/kWh`}
+                  onCommit={(v) =>
+                    v != null && set({ ...s, curtail: { ...s.curtail, above: Math.max(0, v) } })
+                  }
+                />
+                <Segmented
+                  label={t("fleet.curtail.mode")}
+                  value={s.curtail.lowPower ? "low" : "sleep"}
+                  onChange={(m) => set({ ...s, curtail: { ...s.curtail, lowPower: m === "low" } })}
+                  options={[
+                    { value: "sleep", label: t("fleet.sleep") },
+                    { value: "low", label: t("fleet.asic.lowPower") },
+                  ]}
+                />
+              </div>
+            </Item>
+          )}
           <Item label={t("fleet.settings.retention")} hint={t("fleet.settings.retention.hint")}>
             <NumberField
               label={t("fleet.settings.retention")}

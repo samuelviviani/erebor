@@ -45,6 +45,10 @@ maker's own channel ([`asic_write.rs`](../crates/erebor-core/src/asic_write.rs))
 - **Sleep, not stop**: Start/Stop on an ASIC wakes it or puts it to sleep; it stays on and
   reachable (the CGMiner API's `quit` is restarted by the firmware watchdog, so it's never
   used).
+- **Energy curtailment** (Settings → Devices): while this computer's price per kWh now
+  (dynamic tariff, bands, solar; else the farm price) is above the limit, the ASICs that
+  are mining sleep or go to low power; when it falls back, those resume. Checked every
+  minute; machines stopped by hand are never woken.
 - **Not yet verified on real machines.** Written from the makers' published interfaces and the
   open-source pyasic project; the crypto and digest are tested against openssl/RFC vectors and
   the WhatsMiner flow against the simulator. Firmware versions differ: each refusal says why

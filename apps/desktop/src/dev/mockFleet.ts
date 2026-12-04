@@ -170,6 +170,7 @@ export function mockFleet(withDevices: boolean | "asic" | "farm") {
     currency: "EUR",
     energyPrice: withDevices === "farm" ? 0.035 : null,
     retentionDays: 30,
+    curtail: { enabled: false, above: 0.15, lowPower: false },
     discovery: true,
   };
   const results = (ids: string[], f: (d: DeviceRow) => string | null): OpResult[] =>

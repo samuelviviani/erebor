@@ -1,12 +1,12 @@
 import {
   Banknote,
-  Network,
   ChevronRight,
   Download,
   FileSpreadsheet,
   FlaskConical,
   HeartHandshake,
   Monitor,
+  Pencil,
   Play,
   RefreshCw,
   Trash2,
@@ -20,8 +20,8 @@ import { useEffect, useState } from "react";
 import { PageTitle, useShown } from "../components/Layout";
 import { MinerTools } from "../components/MinerTools";
 import { Group, Item, type Props } from "../components/rows";
-import { Button, ConfirmDialog, Input, Segmented, Switch as Sw, Tip } from "../components/ui";
-import { api, errorText, type AppConfig } from "../lib/api";
+import { Button, ConfirmDialog, Input, Segmented, Switch as Sw } from "../components/ui";
+import { api, errorText, fleet, type AppConfig } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
 import { useApp, useEdited, useRemote } from "../lib/store";
 import { AlertRows } from "../components/Alerts";
@@ -49,7 +49,6 @@ export default function ComputerSettings() {
     <div className="max-w-2xl">
       <PageTitle
         sub={t(remote ? "settings.section.remote.hint" : "settings.section.computer.hint")}
-        action={<ManageDevice />}
       >
         {t("nav.computerSettings")}
       </PageTitle>
@@ -85,6 +84,7 @@ export default function ComputerSettings() {
           </Group>
         )}
         {shown && many && <Organize row={shown} title={t("fleet.organize.computer")} />}
+        {shown && many && <NameAndRemove />}
 
         {/* Opt-in only: off until the user picks a share. Builds without a project
             wallet take no fee, so there is nothing to give to either. */}
@@ -293,17 +293,69 @@ function DataGroup({ c }: { c: AppConfig }) {
 }
 
 /** The shown computer's overview among the devices (figures, history, events), one click away. */
-function ManageDevice() {
+/** Its name among the devices, and taking it off the list (not this computer). */
+function NameAndRemove() {
   const t = useT();
-  const { openDevice } = useApp();
-  const shown = useShown();
-  const many = useApp((s) => s.target != null || (s.fleet?.devices.length ?? 0) > 1);
-  if (!shown || !many) return null;
+  const { refreshFleet, toast, selectDevice, setPage } = useApp();
+  const lang = useApp((s) => s.config?.language ?? "en");
+  const shown = useShown()!;
+  const [name, setName] = useState(shown.name);
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => setName(shown.name), [shown.name]);
+  const fail = (e: unknown) => toast("error", translateError(lang, errorText(e)));
   return (
-    <Tip content={t("remote.manage.hint")}>
-      <Button size="sm" variant="ghost" onClick={() => openDevice(shown.id)}>
-        <Network /> {t("remote.manage.open")}
-      </Button>
-    </Tip>
+    <Group>
+      <Item icon={<Pencil />} tone="blue" label={t("fleet.rename")}>
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            fleet
+              .rename(shown.id, name.trim())
+              .then(refreshFleet)
+              .then(() => toast("info", t("fleet.renamed")), fail);
+          }}
+        >
+          <Input
+            className="w-44"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            aria-label={t("fleet.rename")}
+          />
+          <Button size="sm" type="submit" disabled={!name.trim() || name.trim() === shown.name}>
+            {t("save")}
+          </Button>
+        </form>
+      </Item>
+      {shown.actions.remove.supported && (
+        <Item icon={<Trash2 />} tone="red" label={t("fleet.remove")}>
+          <Button size="sm" variant="destructive" onClick={() => setConfirm(true)}>
+            {t("fleet.remove")}
+          </Button>
+        </Item>
+      )}
+      <ConfirmDialog
+        open={confirm}
+        danger
+        title={t("fleet.remove.title", { name: shown.name })}
+        text={t("fleet.remove.agent")}
+        confirmLabel={t("fleet.remove")}
+        cancelLabel={t("cancel")}
+        onCancel={() => setConfirm(false)}
+        onConfirm={async () => {
+          setConfirm(false);
+          try {
+            const id = shown.id;
+            await selectDevice(null);
+            await fleet.remove(id);
+            await refreshFleet();
+            setPage("devices");
+            toast("info", t("fleet.removed"));
+          } catch (e) {
+            fail(e);
+          }
+        }}
+      />
+    </Group>
   );
 }

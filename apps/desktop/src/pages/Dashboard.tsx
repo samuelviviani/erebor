@@ -165,9 +165,15 @@ function PowerDial({
 
 export default function Dashboard() {
   const t = useT();
-  const shownName = useShown()?.name;
+  const row = useShown();
+  const shownName = row?.name;
   const hostname = useApp((s) => s.info?.hostname);
   const device = shownName ?? hostname;
+  const specs =
+    row &&
+    [row.os, row.version && `Erebor ${row.version}`, row.id !== "local" && row.address]
+      .filter(Boolean)
+      .join(" · ");
   const { status, config, toast, refreshStatus, saveConfig, setPage } = useApp();
   const [busy, setBusy] = useState(false);
   const setPreset = usePresetChange();
@@ -494,8 +500,10 @@ export default function Dashboard() {
           and the live figures beside it; the full charts are on Computer. */}
       <section aria-labelledby="q-pc">
         <div className="mb-3 flex items-baseline justify-between gap-3 px-1">
-          <h2 id="q-pc" className="text-sm font-semibold">
+          <h2 id="q-pc" className="min-w-0 truncate text-sm font-semibold">
             {device ?? t("home.computer")}
+            {/* What it is and where: only on its old device page before. */}
+            {specs && <span className="ml-2 font-normal text-faint">{specs}</span>}
           </h2>
           <button
             type="button"

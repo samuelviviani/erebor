@@ -332,6 +332,7 @@ impl Fleet {
             let mut last_sample = 0i64;
             let mut last_asic = Instant::now() - Duration::from_secs(60);
             let mut last_compact = 0i64;
+            let mut last_curtail = 0i64;
             while !f.stopped.load(Ordering::SeqCst) {
                 let devs = f.devices();
                 f.sync_watchers(&devs);
@@ -361,6 +362,10 @@ impl Fleet {
                 if now - last_sample >= SAMPLE_EVERY {
                     last_sample = now;
                     f.sample(&rows);
+                }
+                if now - last_curtail >= 60 {
+                    last_curtail = now;
+                    f.curtail_check();
                 }
                 if now - last_compact >= 3600 {
                     last_compact = now;

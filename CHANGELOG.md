@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+- Energy curtailment for ASICs: they sleep (or go to low power) while a kWh costs more than a limit, and resume when it falls back.
+- Clicking a computer among the devices opens its Home; its name, removal and details moved to its Settings and Home.
 - ASIC control without custom firmware: Antminers through their web interface (restart, pools, sleep/wake, low power, locate LED) when the CGMiner API is read-only, and WhatsMiners through their API 2 (the same, after turning the API on). Start/Stop on an ASIC now wakes it or puts it to sleep; low/normal power for many machines at once. The farm's ASIC logins are set once (Settings → Devices, `erebor devices login`). Not yet verified on real machines.
 - Adding a farm: search several networks at once (subnets, ranges and addresses, up to 4096 addresses) and add every machine found in one click; or import the machines from a spreadsheet (CSV: address, name, group, tags, price, gateway), also with `erebor devices import farm.csv`.
 - Always-on device controller: `erebor agent` now also runs the device controller (live state, history, alerts, Telegram/webhook), so a farm's box keeps watching with no window open. A desktop app on that computer uses it; a laptop or phone paired with it can pick it in Settings → Devices → "Devices managed by" and manage the farm from anywhere.

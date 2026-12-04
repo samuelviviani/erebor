@@ -26,6 +26,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 mod commands;
+mod curtail;
+pub use curtail::Curtail;
 mod history;
 mod live;
 mod ops;
@@ -177,6 +179,8 @@ pub struct Settings {
     pub energy_price: Option<f64>,
     pub retention_days: i64,
     pub discovery: bool,
+    /// Sleep or slow the ASICs when energy costs too much.
+    pub curtail: Curtail,
 }
 
 impl Default for Settings {
@@ -186,6 +190,7 @@ impl Default for Settings {
             energy_price: None,
             retention_days: 30,
             discovery: true,
+            curtail: Curtail::default(),
         }
     }
 }
@@ -439,7 +444,10 @@ impl Fleet {
     }
 
     pub fn set_settings(&self, s: &Settings) -> Result<(), String> {
-        if s.retention_days < 1 || s.energy_price.is_some_and(|p| !(0.0..100.0).contains(&p)) {
+        if s.retention_days < 1
+            || s.energy_price.is_some_and(|p| !(0.0..100.0).contains(&p))
+            || !(0.0..100.0).contains(&s.curtail.above)
+        {
             return Err("invalid_settings".into());
         }
         let v = serde_json::to_string(s).map_err(|e| e.to_string())?;

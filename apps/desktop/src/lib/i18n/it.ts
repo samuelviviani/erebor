@@ -1199,6 +1199,13 @@ export const it = {
   "err.asic_no_locate": "Questo firmware non può far lampeggiare il LED da Erebor",
   "err.only_for_asic": "Solo per gli ASIC",
   "err.invalid_asic_login": "Utente o password non validi",
+  "fleet.curtail": "Sospendi gli ASIC quando l'energia costa troppo",
+  "fleet.curtail.hint":
+    "Controllato ogni minuto con il prezzo attuale di questo computer (tariffa dinamica, fasce, solare), altrimenti con il prezzo qui sopra. Ripartono da soli quando scende; quelli fermati a mano restano fermi.",
+  "fleet.curtail.above": "Sopra",
+  "fleet.curtail.mode": "Cosa fanno",
+  "fleet.ev.curtail_on": "Energia troppo cara: ASIC ridotti",
+  "fleet.ev.curtail_off": "Energia di nuovo conveniente: ASIC ripartiti",
   "fleet.controller": "Dispositivi gestiti da",
   "fleet.controller.hint":
     "Questo computer, o un computer abbinato che tiene il controller sempre acceso (il PC di controllo di una farm con erebor agent): qui compaiono i suoi dispositivi, avvisi e storico.",
@@ -1333,8 +1340,6 @@ export const it = {
   "switcher.empty": "Nessun computer con questo nome",
   "remote.localOnly": "Solo sul computer stesso",
   "remote.manage": "Questo dispositivo nella flotta",
-  "remote.manage.hint": "I suoi dati, lo storico e gli eventi tra i dispositivi",
-  "remote.manage.open": "Panoramica",
   "remote.open": "Apri",
   "err.agent_update_required":
     "Quel computer ha un Erebor più vecchio: aggiornalo per gestirlo da qui",

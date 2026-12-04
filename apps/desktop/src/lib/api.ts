@@ -761,6 +761,8 @@ export interface FleetSettings {
   energyPrice: number | null;
   retentionDays: number;
   discovery: boolean;
+  /** Sleep (or slow) the ASICs while a kWh costs more than `above`. */
+  curtail: { enabled: boolean; above: number; lowPower: boolean };
 }
 
 export interface FleetHistory {

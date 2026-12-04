@@ -1183,6 +1183,13 @@ export const en: Record<Key, string> = {
   "err.asic_no_locate": "This firmware can't blink its LED from Erebor",
   "err.only_for_asic": "Only for ASICs",
   "err.invalid_asic_login": "User or password not valid",
+  "fleet.curtail": "Sleep the ASICs when energy costs too much",
+  "fleet.curtail.hint":
+    "Checked every minute against this computer's price now (dynamic tariff, bands, solar), else the price above. They resume by themselves when it falls back; ones you stopped stay stopped.",
+  "fleet.curtail.above": "Above",
+  "fleet.curtail.mode": "What they do",
+  "fleet.ev.curtail_on": "Energy too expensive: ASICs curtailed",
+  "fleet.ev.curtail_off": "Energy cheaper again: ASICs resumed",
   "fleet.controller": "Devices managed by",
   "fleet.controller.hint":
     "This computer, or a paired computer that runs the controller all the time (a farm's control box running erebor agent): its devices, alerts and history show here.",
@@ -1316,8 +1323,6 @@ export const en: Record<Key, string> = {
   "switcher.empty": "No computer with that name",
   "remote.localOnly": "Only on the computer itself",
   "remote.manage": "This device in your fleet",
-  "remote.manage.hint": "Its figures, history and events among your devices",
-  "remote.manage.open": "Overview",
   "remote.open": "Open",
   "err.agent_update_required":
     "That computer runs an older Erebor: update it to manage it from here",

@@ -722,3 +722,39 @@ fn a_farm_comes_in_from_a_spreadsheet() {
         Err(json!("csv_no_address_column"))
     );
 }
+
+#[test]
+fn asics_sleep_when_energy_costs_too_much() {
+    let d = tempfile::tempdir().unwrap();
+    let price = Arc::new(Mutex::new(0.10));
+    let p2 = price.clone();
+    let local: LocalCall = Arc::new(move |c, _| match c {
+        "get_status" => Ok(json!({"energyPrice": *p2.lock().unwrap()})),
+        _ => Err(json!("unsupported")),
+    });
+    let f = Fleet::open(d.path(), Some(local)).unwrap();
+    let wm = SimAsic::start(SimKind::Whatsminer).unwrap();
+    let a = f.add_asic("127.0.0.1", wm.port, "m30", None).unwrap();
+    let mut s = f.settings();
+    s.curtail = Curtail {
+        enabled: true,
+        above: 0.20,
+        low_power: false,
+    };
+    f.set_settings(&s).unwrap();
+    f.refresh_once();
+    assert_eq!(f.curtail_check(), None, "cheap: nothing to do");
+
+    *price.lock().unwrap() = 0.30;
+    assert_eq!(f.curtail_check(), Some("curtailed"));
+    assert_eq!(f.curtailed(), vec![a.id.clone()]);
+    f.refresh_once();
+    assert_eq!(f.curtail_check(), None, "already curtailed");
+
+    *price.lock().unwrap() = 0.12;
+    assert_eq!(f.curtail_check(), Some("resumed"));
+    assert!(f.curtailed().is_empty());
+    f.refresh_once();
+    let row = f.rows().into_iter().find(|r| r.id == a.id).unwrap();
+    assert_eq!(row.mining, Mining::Mining, "woken again");
+}
