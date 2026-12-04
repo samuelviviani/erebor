@@ -46,15 +46,10 @@ test("onboarding: three simple steps, Kryptex ID, miner installed automatically,
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   next();
 
-  // Account: secrets are rejected, Next stays disabled until the ID/address is valid.
+  // Account: invalid input is rejected, Next stays disabled until the ID/address is valid.
   const [input, pcName] = screen.getAllByRole("textbox");
-  fireEvent.change(input, {
-    target: {
-      value:
-        "abbey ability able about above absent absorb abstract absurd abuse access accident account",
-    },
-  });
-  expect(await screen.findByText(/seed phrase/)).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: "not an address" } });
+  expect(await screen.findByText(/Here you need a Kryptex ID/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   fireEvent.change(input, { target: { value: "krxTEST01" } });
   expect(await screen.findByText(/Valid Kryptex ID/)).toBeInTheDocument();

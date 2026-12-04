@@ -79,7 +79,7 @@ taken into account, next to a link to your real balance on the pool.
 
 **You stay in charge**<br>
 Mining starts only when you say so, stops when you quit, and stops by itself when the
-computer runs too hot. Erebor never holds funds or asks for a seed phrase.
+computer runs too hot. Erebor only needs a public address and never holds funds.
 
 </td>
 </tr>

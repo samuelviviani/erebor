@@ -79,8 +79,8 @@ Runs by itself the first time you launch `erebor` with no arguments. It shows **
 option, in sections, each with a default (Enter accepts it):
 
 1. **Mode**: real mining or demo (simulated miner).
-2. **Payout**: your Kryptex ID, validated on the spot; seed phrases and private keys are
-   recognised and refused.
+2. **Payout**: your Kryptex ID, validated on the spot. Erebor only needs a public address
+   and never holds funds.
 3. **Mining**: coin (auto, or one this computer can mine), CPU threads (eco 25%, balanced
    50%, max 100%, custom %), worker name.
 4. **Electricity**: currency and price per kWh (optional), stop when mining costs more than it
@@ -161,7 +161,7 @@ Shared with the desktop app: `~/.local/share/org.erebor.desktop` (Linux),
 | `erebor hardware list` | CPU and GPUs | ✓ |
 | `erebor hardware info` | Details, live sensors, capabilities | ✓ |
 | `erebor wallet show` | Payout address | ✓ |
-| `erebor wallet set <ADDR>` | Set and validate the payout (never seed phrases or private keys) | ✓ |
+| `erebor wallet set <ADDR>` | Set and validate the payout (public address only) | ✓ |
 | `erebor pools list` | Pool catalog (`*` = in use) | ✓ |
 | `erebor pools test [--all]` | Wallet compatibility and reachability (TCP latency) | ✓ |
 | `erebor pools set <POOL_ID>` | Use a pool from the catalog | ✓ |

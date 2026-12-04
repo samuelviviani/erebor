@@ -139,10 +139,6 @@ fn available(k: MinerKind) -> bool {
 fn check_wallet(w: &str) -> Result<String, String> {
     match wallet::validate_user_payout(w.trim()) {
         Ok(i) => Ok(format!("{:?}", i.kind)),
-        Err(wallet::WalletError::LooksLikeSecret) => Err(
-            "this looks like a seed phrase or private key: never share it. Use your public address."
-                .into(),
-        ),
         Err(_) => Err("enter a Kryptex ID (krx…) or a Bitcoin address; other coins: `erebor wallet set ADDRESS --coin KAS`".into()),
     }
 }
@@ -996,10 +992,10 @@ mod tests {
     }
 
     #[test]
-    fn secrets_are_refused_with_a_clear_message() {
-        assert!(check_wallet("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about")
+    fn invalid_payouts_are_refused_with_a_clear_message() {
+        assert!(check_wallet("not an address")
             .unwrap_err()
-            .contains("seed phrase"));
+            .contains("Kryptex ID"));
         assert_eq!(check_wallet("krxABC123").unwrap(), "Kryptex");
         assert_eq!(short(XMR), "48edfHu7…GUicoD");
     }

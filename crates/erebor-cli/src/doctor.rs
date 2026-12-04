@@ -200,7 +200,7 @@ pub fn run(dir: &Path, cfg: &AppConfig, offline: bool) -> Vec<Check> {
             "wallet",
             Fail,
             "no payout wallet set",
-            Some("erebor wallet set <ADDRESS>  (public address only, never a seed phrase)"),
+            Some("erebor wallet set <ADDRESS>  (public address only)"),
         ),
         (w, _) => match wallet::validate_payout(w) {
             Result::Ok(i) => check(

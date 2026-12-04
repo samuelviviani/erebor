@@ -472,7 +472,7 @@ export interface StatsReport {
 export type WalletError =
   | {
       code:
-        "empty" | "looks_like_secret" | "invalid_characters" | "invalid_length";
+        "empty" | "invalid_characters" | "invalid_length";
     }
   | {
       code:

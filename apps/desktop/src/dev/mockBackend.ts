@@ -493,11 +493,7 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
           )
         )
           return { network: "mainnet", kind: "converted" };
-        throw {
-          code: String(a.address).includes(" ")
-            ? "looks_like_secret"
-            : "kryptex_only",
-        };
+        throw { code: "kryptex_only" };
       case "validate_coin_wallet": {
         const ok: Record<string, RegExp> = {
           PRL: /^prl1p[02-9ac-hj-np-z]{58}$/,

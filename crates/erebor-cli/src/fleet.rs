@@ -158,7 +158,7 @@ pub enum ProfilesCmd {
         name: String,
         #[arg(long)]
         coin: Option<String>,
-        /// Public payout address (never a seed phrase or private key).
+        /// Public payout address.
         #[arg(long)]
         wallet: Option<String>,
         #[arg(long)]

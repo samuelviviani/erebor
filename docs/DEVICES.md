@@ -146,8 +146,8 @@ tray); the history stays on the Alerts page.
 
 ## Non-custodial
 
-Erebor never holds funds, never creates wallets, never asks for a seed phrase or a private
-key, and never changes a payout address on its own: pools pay the public addresses you set.
+Erebor only needs a public address and never holds funds. It never creates wallets and
+never changes a payout address on its own: pools pay the public addresses you set.
 Controllers and gateways add nothing on top of what each computer's own engine does.
 
 ## Command line

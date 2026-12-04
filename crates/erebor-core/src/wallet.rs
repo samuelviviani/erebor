@@ -1,7 +1,7 @@
 //! Payout identifiers: Monero addresses (syntax, Monero base58, Keccak checksum,
 //! network), Bitcoin mainnet addresses (bech32/bech32m or base58check) and Kryptex
 //! account IDs (`krx…`, earnings credited to the Kryptex account).
-//! Erebor never asks for seeds or private keys: only public identifiers are handled.
+//! Only public payout identifiers are handled.
 
 use serde::Serialize;
 use tiny_keccak::{Hasher, Keccak};
@@ -85,8 +85,6 @@ pub struct AddressInfo {
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum WalletError {
     Empty,
-    /// Looks like a seed phrase or private key: never accepted.
-    LooksLikeSecret,
     InvalidCharacters,
     InvalidLength,
     InvalidEncoding,
@@ -162,12 +160,6 @@ fn parse_monero_address(input: &str) -> Result<AddressInfo, WalletError> {
     if s.is_empty() {
         return Err(WalletError::Empty);
     }
-    // Seed phrases contain spaces; 64-hex strings are private keys.
-    if s.split_whitespace().count() >= 12
-        || (s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()))
-    {
-        return Err(WalletError::LooksLikeSecret);
-    }
     if !s.bytes().all(|b| ALPHABET.contains(&b)) {
         return Err(WalletError::InvalidCharacters);
     }
@@ -214,7 +206,6 @@ pub fn validate_user_payout(input: &str) -> Result<AddressInfo, WalletError> {
         {
             Ok(i)
         }
-        Err(WalletError::LooksLikeSecret) => Err(WalletError::LooksLikeSecret),
         _ => Err(WalletError::KryptexOnly),
     }
 }
@@ -250,14 +241,14 @@ pub fn validate_payout(input: &str) -> Result<AddressInfo, WalletError> {
 
 /// Own wallet address for a specific coin (mined on Kryptex as `address/worker`).
 /// Formats from unMineable's published patterns (api.unminable.com/v4/coin/<TICKER>);
-/// Monero gets the full checksum check. Seed phrases and private keys are refused.
+/// Monero gets the full checksum check.
 pub fn validate_coin_address(coin: &str, input: &str) -> Result<(), WalletError> {
     let s = input.trim();
     if s.is_empty() {
         return Err(WalletError::Empty);
     }
     let hex64 = s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
-    // Iron Fish public addresses are 64 hex characters, like a private key elsewhere.
+    // Iron Fish public addresses are 64 hex characters.
     if coin == "IRON" {
         return if hex64 {
             Ok(())
@@ -265,8 +256,9 @@ pub fn validate_coin_address(coin: &str, input: &str) -> Result<(), WalletError>
             Err(WalletError::UnknownPrefix)
         };
     }
-    if s.split_whitespace().count() >= 12 || hex64 {
-        return Err(WalletError::LooksLikeSecret);
+    // 64-hex strings aren't addresses for these coins (the generic fallback would accept them).
+    if s.contains(char::is_whitespace) || hex64 {
+        return Err(WalletError::UnknownPrefix);
     }
     let alnum = |t: &str| t.bytes().all(|b| b.is_ascii_alphanumeric());
     let ok = match coin {
@@ -495,17 +487,10 @@ mod tests {
     }
 
     #[test]
-    fn rejects_secrets() {
-        let seed = "abbey ability able about above absent absorb abstract absurd abuse access accident account";
-        assert_eq!(
-            validate_mainnet_address(seed),
-            Err(WalletError::LooksLikeSecret)
-        );
-        let key = "a".repeat(64);
-        assert_eq!(
-            validate_mainnet_address(&key),
-            Err(WalletError::LooksLikeSecret)
-        );
+    fn rejects_non_addresses() {
+        assert!(validate_mainnet_address("not an address").is_err());
+        assert!(validate_mainnet_address(&"a".repeat(64)).is_err());
+        assert!(validate_user_payout("not an address").is_err());
     }
 
     #[test]
@@ -601,10 +586,8 @@ mod tests {
         assert!(validate_coin_address("RVN", &format!("R{}", "a".repeat(33))).is_ok());
         assert!(validate_coin_address("IRON", &"a1".repeat(32)).is_ok());
         assert!(validate_coin_address("IRON", "not-hex").is_err());
-        assert_eq!(
-            validate_coin_address("PRL", "abbey ability able about above absent absorb abstract absurd abuse access accident"),
-            Err(WalletError::LooksLikeSecret)
-        );
+        assert!(validate_coin_address("PRL", "not an address").is_err());
+        assert!(validate_coin_address("KAS", &"a".repeat(64)).is_err());
         assert!(validate_coin_address("BTC", "anything").is_err());
     }
 }

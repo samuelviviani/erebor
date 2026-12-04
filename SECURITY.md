@@ -43,8 +43,8 @@ The following describes the project's documented implementation and intended sec
 
 ### Wallet and payout data
 
-- Erebor is non-custodial and does not require cryptocurrency wallet seed phrases or wallet private keys.
-- Public payout identifiers are stored. Inputs recognized as seed phrases or wallet private keys are refused.
+- Erebor is non-custodial: it only needs a public address and never holds funds.
+- Only public payout addresses are accepted; anything that isn't a valid address format is rejected.
 - Remote management uses separate authentication credentials. ASIC pool credentials may also be handled where required. These are distinct from wallet secrets.
 - Public payout addresses can still reveal financial activity and should be treated as potentially privacy-sensitive.
 
