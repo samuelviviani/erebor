@@ -66,8 +66,22 @@ Erebor on their network reads them (a paired agent, the "gateway", or this compu
   hashrate); **Add** on each. Nothing is added by itself.
 - Away from home they're seen through that computer, reachable p2p like any agent. Read by
   this computer instead, they're seen only while it is on their network.
-- Not listed (another VLAN, a wider subnet): "Add it by address", or from a terminal with
-  `--asic CIDR`.
+- Other VLANs or wider subnets: write them in *Networks to search* (subnets, ranges and
+  addresses separated by commas, e.g. `10.10.1.0/24, 10.10.2.10-200`, up to 4096 addresses),
+  then **Add all** adds every machine found. Terminal: `erebor devices discover --asic …`.
+- A whole farm from a spreadsheet: *Import from a spreadsheet (CSV)*, or
+  `erebor devices import farm.csv`. Header row, then one machine per row:
+
+  ```csv
+  address,name,group,tags,price,via
+  10.10.1.11,A-R01-01,Hall A,rack A-R01;S21,0.035,
+  10.10.2.11:4028,B-R01-01,Hall B,rack B-R01,,gateway-b
+  ```
+
+  Only `address` is required. Groups are created when missing; `price` is per kWh; `via`
+  names the gateway computer. Semicolon-separated files work too (tags then use `|`).
+  Machines are added even when off, and show up once they answer; each row that can't be
+  added says why.
 
 The same ASIC is one device whichever path reaches it (id `asic:<ip>:<port>`): adding it
 twice is refused. Limit: the same ASIC behind NAT under two different addresses would not be

@@ -665,3 +665,54 @@ fn a_laptop_drives_the_farms_always_on_controller() {
         Err(json!("no_controller"))
     );
 }
+
+#[test]
+fn a_farm_comes_in_from_a_spreadsheet() {
+    let d = tempfile::tempdir().unwrap();
+    let f = controller(d.path());
+    let csv = "Address,Name,Group,Tags,Price\n\
+        10.10.1.11,A-R01-01,Hall A,rack A-R01;S21,0.035\n\
+        10.10.1.12:4029,\"A-R01-02, spare\",Hall A,rack A-R01,\n\
+        \n\
+        10.10.2.11,B-R01-01,hall a,,\"0,04\"\n\
+        10.10.2.12,B-R01-02,,,abc\n\
+        8.8.8.8,outside,,,\n\
+        10.10.1.11,again,,,\n";
+    let r = call(&f, "fleet_import_csv", &json!({"csv": csv})).unwrap();
+    assert_eq!(r["added"], 3, "{r}");
+    let errs: Vec<_> = r["skipped"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["line"].clone(), s["error"].clone()))
+        .collect();
+    assert_eq!(
+        errs,
+        vec![
+            (json!(6), json!("invalid_price")),
+            (json!(7), json!("asic_address_not_private")),
+            (json!(8), json!("device_exists")),
+        ]
+    );
+    let devs = f.devices();
+    let a = devs.iter().find(|x| x.name == "A-R01-01").unwrap();
+    assert_eq!(a.address, "10.10.1.11:4028");
+    assert_eq!(a.tags, vec!["S21".to_string(), "rack A-R01".to_string()]);
+    assert_eq!(a.energy_price, Some(0.035));
+    let b = devs.iter().find(|x| x.name == "A-R01-02, spare").unwrap();
+    assert_eq!(b.address, "10.10.1.12:4029");
+    // One group, found again whatever the case; a decimal comma in quotes.
+    assert_eq!(f.groups().len(), 1);
+    assert_eq!(a.group, b.group);
+    let c = devs.iter().find(|x| x.name == "B-R01-01").unwrap();
+    assert_eq!((c.group, c.energy_price), (a.group, Some(0.04)));
+    // Semicolon-separated, as spreadsheets in many locales save it.
+    let r = f
+        .import_csv("address;name;tags\n10.10.3.1;C-01;x|y\n")
+        .unwrap();
+    assert_eq!(r["added"], 1);
+    assert_eq!(
+        call(&f, "fleet_import_csv", &json!({"csv": "name\nx"})),
+        Err(json!("csv_no_address_column"))
+    );
+}

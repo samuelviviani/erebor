@@ -616,33 +616,88 @@ pub fn act(entry: &AsicEntry, action: &AsicAction) -> Result<Value, String> {
     }
 }
 
-/// Look for CGMiner-compatible APIs in one private subnet (CIDR, at most /22 = 1024
-/// addresses). Only explicit, user-started scans; nothing is added by itself.
-pub fn scan(cidr: &str, port: u16) -> Result<Vec<AsicEntry>, String> {
-    let (base, bits) = cidr.split_once('/').ok_or("invalid_cidr")?;
-    let base: std::net::Ipv4Addr = base.parse().map_err(|_| "invalid_cidr")?;
-    let bits: u32 = bits.parse().map_err(|_| "invalid_cidr")?;
-    if !(22..=32).contains(&bits) {
-        return Err("scan_range_too_large".into());
+/// At most this many addresses per scan (a /20, or several /24s of a farm's VLANs).
+pub const SCAN_MAX: usize = 4096;
+
+/// The addresses of `spec`: subnets (`10.10.1.0/24`), ranges (`10.10.2.10-10.10.2.200`
+/// or `10.10.2.10-200`) and single addresses, separated by commas or spaces. All private,
+/// at most `SCAN_MAX` in total.
+pub fn scan_targets(spec: &str) -> Result<Vec<std::net::Ipv4Addr>, String> {
+    use std::net::Ipv4Addr;
+    let ip = |s: &str| {
+        s.trim()
+            .parse::<Ipv4Addr>()
+            .map_err(|_| "invalid_cidr".to_string())
+    };
+    let mut out: Vec<u32> = vec![];
+    for item in spec
+        .split([',', ' ', '\n', ';'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let (from, to) = if let Some((base, bits)) = item.split_once('/') {
+            let bits: u32 = bits.parse().map_err(|_| "invalid_cidr")?;
+            if bits > 32 {
+                return Err("invalid_cidr".into());
+            }
+            if bits < 20 {
+                return Err("scan_range_too_large".into());
+            }
+            let mask = if bits == 32 {
+                u32::MAX
+            } else {
+                !(u32::MAX >> bits)
+            };
+            let net = u32::from(ip(base)?) & mask;
+            // Network and broadcast addresses aren't hosts (except /31 and /32).
+            if bits >= 31 {
+                (net, net | !mask)
+            } else {
+                (net + 1, (net | !mask) - 1)
+            }
+        } else if let Some((a, b)) = item.split_once('-') {
+            let a = ip(a)?;
+            let b = match b.trim().parse::<u8>() {
+                Ok(last) => {
+                    let [x, y, z, _] = a.octets();
+                    Ipv4Addr::new(x, y, z, last)
+                }
+                Err(_) => ip(b)?,
+            };
+            (u32::from(a), u32::from(b))
+        } else {
+            let a = u32::from(ip(item)?);
+            (a, a)
+        };
+        if to < from {
+            return Err("invalid_cidr".into());
+        }
+        if (to - from) as usize + out.len() >= SCAN_MAX {
+            return Err("scan_range_too_large".into());
+        }
+        out.extend(from..=to);
     }
-    if !is_private(IpAddr::V4(base)) {
+    if out.is_empty() {
+        return Err("invalid_cidr".into());
+    }
+    out.sort_unstable();
+    out.dedup();
+    let hosts: Vec<Ipv4Addr> = out.into_iter().map(Ipv4Addr::from).collect();
+    if hosts.iter().any(|h| !is_private(IpAddr::V4(*h))) {
         return Err("asic_address_not_private".into());
     }
-    let mask = if bits == 32 {
-        u32::MAX
-    } else {
-        !(u32::MAX >> bits)
-    };
-    let net = u32::from(base) & mask;
-    let hosts: Vec<std::net::Ipv4Addr> = (0..=(!mask))
-        .map(|i| std::net::Ipv4Addr::from(net | i))
-        .filter(|ip| bits >= 31 || (u32::from(*ip) != net && u32::from(*ip) != (net | !mask)))
-        .collect();
+    Ok(hosts)
+}
+
+/// Look for CGMiner-compatible APIs at the addresses of `spec` (`scan_targets`). Only
+/// explicit, user-started scans; nothing is added by itself.
+pub fn scan(spec: &str, port: u16) -> Result<Vec<AsicEntry>, String> {
+    let hosts = scan_targets(spec)?;
     let port = if port == 0 { API_PORT } else { port };
     let found = std::sync::Mutex::new(Vec::new());
-    // 64 probes at a time, 400 ms each: a /24 takes about 2 s.
+    // 128 probes at a time, 400 ms each: a /24 takes about 1 s, 4096 addresses about 13 s.
     std::thread::scope(|s| {
-        for chunk in hosts.chunks(hosts.len().div_ceil(64).max(1)) {
+        for chunk in hosts.chunks(hosts.len().div_ceil(128).max(1)) {
             let found = &found;
             s.spawn(move || {
                 for ip in chunk {
@@ -671,7 +726,8 @@ pub fn scan(cidr: &str, port: u16) -> Result<Vec<AsicEntry>, String> {
 }
 
 /// The ASICs this computer can see, each read once so people pick them by model and
-/// hashrate instead of by address. `cidr` empty: this computer's own network.
+/// hashrate instead of by address. `cidr` (any `scan_targets` spec) empty: this
+/// computer's own network.
 pub fn find(cidr: &str) -> Result<Vec<AsicStatus>, String> {
     let cidr = if cidr.is_empty() {
         local_cidr()?
@@ -741,6 +797,25 @@ mod tests {
             Err("asic_address_not_private".into())
         );
         assert_eq!(scan("10.0.0.0/16", 0), Err("scan_range_too_large".into()));
+        // A farm's VLANs: subnets, ranges and single addresses together.
+        let t = scan_targets("10.10.1.0/24, 10.10.2.10-20 10.10.3.5;10.10.2.15").unwrap();
+        assert_eq!(t.len(), 254 + 11 + 1);
+        assert_eq!(t[0].to_string(), "10.10.1.1");
+        assert_eq!(t.last().unwrap().to_string(), "10.10.3.5");
+        assert_eq!(scan_targets("10.10.0.0/20").unwrap().len(), 4094);
+        assert_eq!(
+            scan_targets("10.10.0.0/20, 10.11.0.0/24"),
+            Err("scan_range_too_large".into())
+        );
+        assert_eq!(
+            scan_targets("10.0.0.9-10.0.0.1"),
+            Err("invalid_cidr".into())
+        );
+        assert_eq!(
+            scan_targets("10.0.0.1-11.0.0.1"),
+            Err("scan_range_too_large".into())
+        );
+        assert_eq!(scan_targets(" , "), Err("invalid_cidr".into()));
         let e = AsicEntry {
             host: "example.com".into(),
             port: 4028,

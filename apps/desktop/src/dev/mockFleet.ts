@@ -403,6 +403,17 @@ export function mockFleet(withDevices: boolean | "asic" | "farm") {
         return { erebor: "controller-export", version: 1, devices, groups, profiles, settings };
       case "fleet_import":
         return { added: 0 };
+      case "fleet_import_csv": {
+        const rows = String(a.csv).trim().split(/\r?\n/).slice(1).filter(Boolean);
+        for (const r of rows) {
+          const host = r.split(/[,;]/)[0].split(":")[0];
+          if (!devices.some((d) => d.address.startsWith(host + ":")))
+            devices.push(
+              row({ id: `asic:${host}:4028`, name: host, kind: "asic", address: `${host}:4028` }),
+            );
+        }
+        return { added: rows.length, skipped: [] };
+      }
       default:
         throw `mock: unknown command ${cmd}`;
     }

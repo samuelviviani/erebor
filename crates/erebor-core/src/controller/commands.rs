@@ -156,6 +156,7 @@ pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {
             .map(|_| json!(f.settings())),
         "fleet_export" => Ok(f.export(arg::<Option<bool>>(args, "secrets")?.unwrap_or(false))),
         "fleet_import" => f.import(&arg::<Value>(args, "data")?),
+        "fleet_import_csv" => f.import_csv(&arg::<String>(args, "csv")?),
         _ => return Err("unknown_command".into()),
     };
     r.map_err(Value::from)

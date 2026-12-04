@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  FileSpreadsheet,
   HardDrive,
   Monitor,
   QrCode,
@@ -48,6 +49,9 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
   // The computer that reads the ASICs: one that stays on their network (a paired one if any).
   const [via, setVia] = useState(gateways[0]?.id ?? "");
   const [found, setFound] = useState<AsicStatus[] | null>(null);
+  // Networks to search (a farm's VLANs); empty: the reader's own.
+  const [cidr, setCidr] = useState("");
+  const [skipped, setSkipped] = useState<{ line: number; address: string; error: string }[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const added = new Set((list?.devices ?? []).map((d) => d.id));
@@ -108,7 +112,25 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
       await refreshFleet();
       setAddress("");
     });
-  const rescan = () => run("scan", async () => setFound(await fleet.scan(via || null)));
+  const rescan = () =>
+    run("scan", async () => setFound(await fleet.scan(via || null, cidr.trim() || null)));
+  /** Machines in a table (CSV), or every machine the search found, in one go. */
+  const importCsv = (key: string, csv: string) =>
+    run(key, async () => {
+      const r = await fleet.importCsv(csv);
+      setSkipped(r.skipped);
+      toast("info", t("fleet.add.imported", { n: r.added }));
+      await refreshFleet();
+    });
+  const fresh = (found ?? []).filter((a) => !added.has(a.id));
+  const addAll = () =>
+    importCsv(
+      "all",
+      [
+        via ? "address,via" : "address",
+        ...fresh.map((a) => (via ? `${a.host}:${a.port},${via}` : `${a.host}:${a.port}`)),
+      ].join("\n"),
+    );
   const showOwn = () => {
     setMode("own");
     setCopied(false);
@@ -308,12 +330,33 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
                 ]}
               />
             </Field>
+            <Field label={t("fleet.add.networks")} hint={t("fleet.add.networks.hint")}>
+              <Input
+                value={cidr}
+                onChange={(e) => setCidr(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && rescan()}
+                placeholder="10.10.1.0/24, 10.10.2.10-200"
+                spellCheck={false}
+              />
+            </Field>
             <div>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-muted">{t("fleet.add.found")}</span>
-                <Button size="sm" variant="ghost" onClick={rescan} loading={busy === "scan"}>
-                  {busy !== "scan" && <RefreshCw />} {t("fleet.add.searchAgain")}
-                </Button>
+                <span className="flex gap-1">
+                  {fresh.length > 1 && (
+                    <Button
+                      size="sm"
+                      onClick={addAll}
+                      loading={busy === "all"}
+                      disabled={busy !== "" && busy !== "all"}
+                    >
+                      {t("fleet.add.addAll", { n: fresh.length })}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="ghost" onClick={rescan} loading={busy === "scan"}>
+                    {busy !== "scan" && <RefreshCw />} {t("fleet.add.searchAgain")}
+                  </Button>
+                </span>
               </div>
               {found === null ? (
                 <p
@@ -390,6 +433,51 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
                     {t("fleet.add.addOne")}
                   </Button>
                 </div>
+              </CollapsibleContent>
+            </Collapsible>
+            <Collapsible className="group rounded-xl border border-line px-4 py-3">
+              <CollapsibleTrigger className="w-full text-left flex cursor-pointer items-center justify-between gap-2 text-sm text-muted">
+                <span className="flex items-center gap-2">
+                  <FileSpreadsheet className="size-4" aria-hidden /> {t("fleet.add.csv")}
+                </span>
+                <ChevronDown
+                  className="size-4 text-faint transition-transform group-data-[state=open]:rotate-180"
+                  aria-hidden
+                />
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <p className="mt-3 text-xs leading-relaxed text-muted">{t("fleet.add.csv.hint")}</p>
+                <pre className="mt-2 overflow-x-auto rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
+                  {"address,name,group,tags,price\n10.10.1.11,A-R01-01,Hall A,rack A-R01;S21,0.035"}
+                </pre>
+                <label className="mt-3 inline-flex">
+                  <input
+                    type="file"
+                    accept=".csv,text/csv,text/plain"
+                    className="sr-only"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) await importCsv("csv", await f.text());
+                    }}
+                  />
+                  <span className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border border-line-strong bg-surface-2 px-3 text-xs font-medium hover:bg-surface-3">
+                    <FileSpreadsheet className="size-3.5" /> {t("fleet.add.csv.pick")}
+                  </span>
+                </label>
+                {skipped.length > 0 && (
+                  <ul className="mt-3 space-y-1 text-xs text-muted">
+                    {skipped.slice(0, 20).map((x) => (
+                      <li key={x.line} className="num">
+                        {t("fleet.add.csv.skipped", {
+                          line: x.line,
+                          address: x.address,
+                          why: translateError(lang, x.error),
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </CollapsibleContent>
             </Collapsible>
           </>

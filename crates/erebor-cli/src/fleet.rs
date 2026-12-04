@@ -63,8 +63,9 @@ pub enum DevicesCmd {
     List,
     /// Agents on this network (and, with --asic, ASIC APIs in a subnet you own).
     Discover {
-        /// Scan this private subnet for ASICs (CIDR, at most /22), e.g. 192.168.1.0/24.
-        #[arg(long, value_name = "CIDR")]
+        /// Scan these private networks for ASICs: subnets, ranges and addresses separated
+        /// by commas, up to 4096 addresses, e.g. "10.10.1.0/24,10.10.2.10-200".
+        #[arg(long, value_name = "NETWORKS")]
         asic: Option<String>,
         /// Scan from this gateway agent instead of this computer.
         #[arg(long, value_name = "GATEWAY")]
@@ -120,7 +121,8 @@ pub enum DevicesCmd {
         #[arg(long)]
         secrets: bool,
     },
-    /// Import an export (merged with what is here).
+    /// Import an export (merged with what is here), or a farm's machines from a .csv with a
+    /// header: address (required), name, group, tags (separated by ;), price, via.
     Import { file: std::path::PathBuf },
     /// Alerts and operations, newest first.
     Events {
@@ -560,6 +562,26 @@ pub fn devices(dir: &Path, cmd: Option<DevicesCmd>, json: bool) -> Result<(), Fa
         DevicesCmd::Export { secrets } => print_json(&f.export(secrets)),
         DevicesCmd::Import { file } => {
             let text = std::fs::read_to_string(&file).map_err(|e| Fail::from(e.to_string()))?;
+            if file
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("csv"))
+            {
+                let r = f.import_csv(&text)?;
+                if json {
+                    print_json(&r);
+                    return Ok(());
+                }
+                println!("{}", ui::ok(format!("Added {} device(s).", r["added"])));
+                for s in r["skipped"].as_array().into_iter().flatten() {
+                    println!(
+                        "  row {} ({}): {}",
+                        s["line"],
+                        s["address"].as_str().unwrap_or_default(),
+                        s["error"].as_str().unwrap_or_default()
+                    );
+                }
+                return Ok(());
+            }
             let v: Value =
                 serde_json::from_str(&text).map_err(|_| Fail::from("not_an_export".to_string()))?;
             let r = f.import(&v)?;

@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+- Adding a farm: search several networks at once (subnets, ranges and addresses, up to 4096 addresses) and add every machine found in one click; or import the machines from a spreadsheet (CSV: address, name, group, tags, price, gateway), also with `erebor devices import farm.csv`.
 - Always-on device controller: `erebor agent` now also runs the device controller (live state, history, alerts, Telegram/webhook), so a farm's box keeps watching with no window open. A desktop app on that computer uses it; a laptop or phone paired with it can pick it in Settings → Devices → "Devices managed by" and manage the farm from anywhere.
 - Licence: Erebor moves from the Erebor Source-Available License to the Business Source License 1.1. Free on up to 10 devices with the official releases and the fee enabled; larger setups need a commercial licence. Each version becomes open source (GPLv3 or later) four years after its release. Releases up to 0.2.1 keep the licence they shipped with.
 - The desktop app's controls are rebuilt on one component set (shadcn/ui): selectors, menus, dialogs, charts and tooltips look and behave the same everywhere.

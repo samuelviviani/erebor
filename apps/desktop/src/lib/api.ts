@@ -876,6 +876,12 @@ export const fleet = {
     devices<FleetSettings>("fleet_set_settings", { settings }),
   exportAll: (secrets = false) => devices<unknown>("fleet_export", { secrets }),
   importAll: (data: unknown) => devices<{ added: number }>("fleet_import", { data }),
+  /** Machines from a CSV (`address,name,group,tags,price,via`), one result per row. */
+  importCsv: (csv: string) =>
+    devices<{ added: number; skipped: { line: number; address: string; error: string }[] }>(
+      "fleet_import_csv",
+      { csv },
+    ),
 };
 
 /** A system notification from the window (test button, updater); asks permission once. */

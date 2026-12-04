@@ -222,6 +222,128 @@ impl Fleet {
         Ok(d)
     }
 
+    /// Machines from a spreadsheet: CSV with a header row and the columns `address` (an
+    /// ASIC's IP[:port], required), `name`, `group` (created when missing), `tags`
+    /// (separated by `;` or `|`), `price` (per kWh) and `via` (the gateway computer). Direct ASICs
+    /// are added without being reached, so a farm can be listed before its racks are
+    /// powered: their live state follows at the next poll. One result per row.
+    pub fn import_csv(&self, csv: &str) -> Result<Value, String> {
+        let mut lines = csv
+            .lines()
+            .enumerate()
+            .filter(|(_, l)| !l.trim().is_empty());
+        let (_, header) = lines.next().ok_or("csv_empty")?;
+        // Commas, or semicolons as spreadsheets in many locales save them: the header says.
+        let sep = if header.contains(',') { ',' } else { ';' };
+        let cols: Vec<String> = csv_fields(header, sep)
+            .iter()
+            .map(|c| c.trim().to_ascii_lowercase())
+            .collect();
+        let col = |name: &str| cols.iter().position(|c| c == name);
+        let address = col("address").ok_or("csv_no_address_column")?;
+        let (name, group, tags, price, via) = (
+            col("name"),
+            col("group"),
+            col("tags"),
+            col("price"),
+            col("via"),
+        );
+        let (mut added, mut skipped) = (0, vec![]);
+        for (n, line) in lines.take(5000) {
+            let f = csv_fields(line, sep);
+            let get = |i: Option<usize>| i.and_then(|i| f.get(i)).map(|s| s.trim()).unwrap_or("");
+            let r = (|| -> Result<(), String> {
+                let addr = get(Some(address));
+                let (host, port) = match addr.rsplit_once(':') {
+                    Some((h, p)) if !h.contains(':') => {
+                        (h, p.parse::<u16>().map_err(|_| "asic_address_must_be_ip")?)
+                    }
+                    _ => (addr, 0),
+                };
+                let price = match get(price) {
+                    "" => None,
+                    p => Some(
+                        p.replace(',', ".")
+                            .parse::<f64>()
+                            .map_err(|_| "invalid_price")?,
+                    ),
+                };
+                let tags: Vec<String> = get(tags)
+                    .split([';', '|'])
+                    .map(|t| t.trim().to_string())
+                    .filter(|t| !t.is_empty())
+                    .collect();
+                if !tags.iter().all(|t| valid_tag(t)) {
+                    return Err("invalid_tag".into());
+                }
+                let d = match get(via) {
+                    "" => {
+                        let e = AsicEntry {
+                            host: host.into(),
+                            port: if port == 0 { asic::API_PORT } else { port },
+                            name: get(name).into(),
+                        };
+                        asic::validate_entry(&e)?;
+                        let d = DeviceRec {
+                            id: e.id(),
+                            kind: DeviceKind::Asic,
+                            name: if e.name.is_empty() {
+                                e.host.clone()
+                            } else {
+                                e.name.clone()
+                            },
+                            address: format!("{}:{}", e.host, e.port),
+                            fingerprint: None,
+                            gateway: None,
+                            group: None,
+                            tags: vec![],
+                            energy_price: None,
+                            alerts: None,
+                            added_at: crate::now_unix(),
+                            last_seen: None,
+                        };
+                        self.insert(&d)?;
+                        d
+                    }
+                    g => self.add_asic(host, port, get(name), Some(g))?,
+                };
+                let g = get(group);
+                if !g.is_empty() {
+                    let id = match self
+                        .groups()
+                        .into_iter()
+                        .find(|x| x.name.eq_ignore_ascii_case(g))
+                    {
+                        Some(x) => x.id,
+                        None => {
+                            self.save_group(&Group {
+                                id: 0,
+                                name: g.into(),
+                                energy_price: None,
+                            })?
+                            .id
+                        }
+                    };
+                    self.assign_group(std::slice::from_ref(&d.id), Some(id))?;
+                }
+                if !tags.is_empty() {
+                    self.tag(std::slice::from_ref(&d.id), &tags, true)?;
+                }
+                if price.is_some() {
+                    self.set_energy_price(&d.id, price)?;
+                }
+                Ok(())
+            })();
+            match r {
+                Ok(()) => added += 1,
+                Err(e) => {
+                    skipped.push(json!({"line": n + 1, "address": get(Some(address)), "error": e}))
+                }
+            }
+        }
+        Ok(json!({"added": added, "skipped": skipped}))
+    }
+
     pub fn remove(&self, id: &str) -> Result<(), String> {
         let d = self.device(id)?;
         if d.id == LOCAL_ID {
@@ -614,4 +736,23 @@ impl Fleet {
         }
         Ok(json!({"added": added}))
     }
+}
+
+/// One CSV line's fields: `sep` separates, double quotes keep one inside a field.
+fn csv_fields(line: &str, sep: char) -> Vec<String> {
+    let (mut out, mut cur, mut quoted) = (vec![], String::new(), false);
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                cur.push('"');
+                chars.next();
+            }
+            '"' => quoted = !quoted,
+            c if c == sep && !quoted => out.push(std::mem::take(&mut cur)),
+            c => cur.push(c),
+        }
+    }
+    out.push(cur);
+    out
 }
