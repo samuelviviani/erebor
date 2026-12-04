@@ -697,7 +697,10 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
                 .into_iter()
                 .find(|x| x.id() == id)
                 .ok_or_else(|| Value::from("asic_not_found"))?;
-            asic::act(&e, &action).map_err(Value::from)
+            // The controller's farm logins when it sends them, else this agent's own.
+            let logins = serde_json::from_value(args["login"].clone())
+                .unwrap_or_else(|_| crate::asic_write::Logins::load(&ctx.data_dir));
+            asic::act(&e, &action, &logins).map_err(Value::from)
         }
         // No cidr: this computer's own network. Each found ASIC comes back read.
         "asics.scan" => asic::find(args["cidr"].as_str().unwrap_or(""))

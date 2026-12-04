@@ -843,6 +843,17 @@ export const fleet = {
   setPrice: (id: string, price: number | null) => devices<void>("fleet_set_price", { id, price }),
   /** An ASIC's alert thresholds (a computer's are in its config). */
   setAlerts: (id: string, alerts: Alerts) => devices<void>("fleet_set_alerts", { id, alerts }),
+  /** ASIC-only actions (Antminer web interface, WhatsMiner API 2), a result per device. */
+  asicAction: (
+    ids: string[],
+    action: { action: "powerMode"; low: boolean } | { action: "locate"; on: boolean },
+  ) => devices<OpResult[]>("fleet_asic_action", { ids, action }),
+  /** The farm's ASIC logins: which users are set (never the passwords), or new ones. */
+  asicLogin: (set?: {
+    antminer?: { user: string; password: string };
+    whatsminer?: { user: string; password: string };
+  }) =>
+    devices<{ antminer: string | null; whatsminer: string | null }>("fleet_asic_login", set ?? {}),
   mining: (ids: string[], action: "start" | "stop" | "restart") =>
     devices<OpResult[]>("fleet_mining", { ids, action }),
   applyProfile: (ids: string[], profileId: number) =>

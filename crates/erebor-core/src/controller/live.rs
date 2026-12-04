@@ -129,12 +129,18 @@ impl Fleet {
         }
     }
 
-    /// A gateway's ASIC (through the agent) or a direct one.
+    /// A gateway's ASIC (through the agent, which gets the farm's ASIC logins with the
+    /// request) or a direct one.
     pub(super) fn asic_action(&self, d: &DeviceRec, a: &AsicAction) -> Result<Value, String> {
+        let logins = crate::asic_write::Logins::load(&self.data_dir);
         match d.gateway.as_deref() {
             Some(g) => {
                 let gw = self.device(g)?;
-                self.agent_call(&gw, "asics.action", &json!({"id": d.id, "action": a}))
+                self.agent_call(
+                    &gw,
+                    "asics.action",
+                    &json!({"id": d.id, "action": a, "login": logins}),
+                )
             }
             None => {
                 let (host, port) = d.address.rsplit_once(':').ok_or("bad_address")?;
@@ -143,7 +149,7 @@ impl Fleet {
                     port: port.parse().unwrap_or(asic::API_PORT),
                     name: d.name.clone(),
                 };
-                asic::act(&e, a)
+                asic::act(&e, a, &logins)
             }
         }
     }

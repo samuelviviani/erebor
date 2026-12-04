@@ -403,6 +403,10 @@ export function mockFleet(withDevices: boolean | "asic" | "farm") {
         return { erebor: "controller-export", version: 1, devices, groups, profiles, settings };
       case "fleet_import":
         return { added: 0 };
+      case "fleet_asic_action":
+        return results(a.ids, (d) => (d.kind === "asic" ? null : "only_for_asic"));
+      case "fleet_asic_login":
+        return { antminer: a.antminer?.user ?? null, whatsminer: a.whatsminer ? "admin" : null };
       case "fleet_import_csv": {
         const rows = String(a.csv).trim().split(/\r?\n/).slice(1).filter(Boolean);
         for (const r of rows) {

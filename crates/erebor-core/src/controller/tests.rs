@@ -93,10 +93,15 @@ fn manages_agents_asics_and_this_pc_together() {
     );
     let wr = rows.iter().find(|r| r.id == w.id).unwrap();
     assert_eq!(wr.gateway.as_deref(), Some(g.id.as_str()));
-    assert!(
-        !wr.actions.restart.supported
-            && wr.actions.restart.reason.as_deref() == Some("whatsminer_write_api_not_implemented")
-    );
+    // WhatsMiner writes go through its API 2 (token, AES), behind the gateway too.
+    assert!(wr.actions.restart.supported && wr.actions.start.supported);
+    let r = call(
+        &f,
+        "fleet_asic_action",
+        &json!({"ids": [w.id], "action": {"action": "powerMode", "low": true}}),
+    )
+    .unwrap();
+    assert_eq!(r[0]["state"], "completed", "{r}");
 
     // Every desktop page command, on whichever computer is picked.
     let eng = |id: &str, cmd: &str| call(&f, "fleet_engine", &json!({"id": id, "cmd": cmd}));
@@ -108,7 +113,8 @@ fn manages_agents_asics_and_this_pc_together() {
     );
     assert_eq!(eng(&a.id, "get_status"), Err(json!("unsupported_for_asic")));
 
-    // Mining on a selection, verified per device; ASICs can't start/stop.
+    // Mining on a selection, verified per device; an ASIC wakes from sleep through its
+    // web interface (none on the simulator).
     let res = f.mining(
         &f.select(&[d1.id.clone(), d2.id.clone(), a.id.clone()], None, false)
             .unwrap(),
@@ -118,7 +124,7 @@ fn manages_agents_asics_and_this_pc_together() {
         res.iter().map(|r| r.state.as_str()).collect::<Vec<_>>(),
         ["completed", "completed", "failed"]
     );
-    assert_eq!(res[2].error.as_deref(), Some("asic_no_stop_command"));
+    assert_eq!(res[2].error.as_deref(), Some("asic_web_unreachable"));
     f.refresh_once();
     let rows = f.rows();
     let ov = f.overview(&rows);

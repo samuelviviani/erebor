@@ -105,6 +105,22 @@ pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {
             .set_alerts(&arg::<String>(args, "id")?, &arg(args, "alerts")?)
             .map(|_| Value::Null),
         "fleet_mining" => Ok(json!(f.mining(&ids()?, &arg::<String>(args, "action")?))),
+        "fleet_asic_action" => Ok(json!(f.asic_bulk(&ids()?, &arg(args, "action")?))),
+        // The farm's ASIC logins: which are set (never the passwords), or new ones.
+        "fleet_asic_login" => {
+            let mut l = crate::asic_write::Logins::load(&f.data_dir);
+            if let Some(v) = args.get("antminer").filter(|v| !v.is_null()) {
+                l.antminer = serde_json::from_value(v.clone()).map_err(|_| "invalid_asic_login")?;
+            }
+            if let Some(v) = args.get("whatsminer").filter(|v| !v.is_null()) {
+                l.whatsminer =
+                    serde_json::from_value(v.clone()).map_err(|_| "invalid_asic_login")?;
+            }
+            if args.get("antminer").is_some() || args.get("whatsminer").is_some() {
+                l.save(&f.data_dir)?;
+            }
+            Ok(l.public())
+        }
         "fleet_push" => Ok(json!(
             f.push_token(arg::<Option<String>>(args, "token")?.as_deref())
         )),

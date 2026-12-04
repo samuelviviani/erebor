@@ -2,6 +2,7 @@
 
 pub mod asic;
 pub mod asic_sim;
+pub mod asic_write;
 pub mod autostart;
 pub mod coins;
 pub mod config;

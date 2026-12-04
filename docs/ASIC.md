@@ -21,21 +21,34 @@ Commands used: `version` (or `get_version`), `summary`, `stats` (BMMiner), `devs
 
 ## Adapters and capabilities
 
-Each read declares what the device really allows (`capabilities` with a reason when not):
+Each read declares what the device allows (`capabilities`, with a reason when not). Writes go
+through the CGMiner API when the firmware allows them (`privileged`), else through the
+maker's own channel ([`asic_write.rs`](../crates/erebor-core/src/asic_write.rs)):
 
-| | Monitor | Restart | Set pool | Start / stop |
-|---|---|---|---|---|
-| Antminer (BMMiner/CGMiner API) | ✓ | if `privileged` is allowed | if `privileged` is allowed | ✗ `asic_no_stop_command` |
-| WhatsMiner (btminer API 2.x) | ✓ | ✗ `whatsminer_write_api_not_implemented` | ✗ | ✗ |
-| Other CGMiner-compatible (Avalon, Innosilicon, Braiins/LuxOS compat layer, …) | ✓ | if allowed | if allowed | ✗ |
+| | Monitor | Restart | Set pool | Sleep / wake | Low power | Locate LED |
+|---|---|---|---|---|---|---|
+| Antminer (stock Bitmain firmware) | ✓ CGMiner API | ✓ API or web | ✓ API or web | ✓ web | ✓ web | ✓ web |
+| WhatsMiner (btminer API 2.x) | ✓ | ✓ API 2 | ✓ API 2 | ✓ API 2 | ✓ API 2 | ✓ API 2 |
+| Other CGMiner-compatible (Avalon, Innosilicon, Braiins/LuxOS compat layer, …) | ✓ | if allowed | if allowed | ✗ | ✗ | ✗ |
 
-- **Privileged access.** Stock Antminer firmware usually sets `api-allow` so that write
-  commands work only from localhost: then Erebor shows the ASIC read-only and says so. Pools
-  must then be changed on the ASIC's web page.
-- **No stop.** The CGMiner API's `quit` ends the miner process, which the firmware's watchdog
-  restarts: not a real stop, so Erebor doesn't offer it.
-- **WhatsMiner writes** need a token derived from the admin password and AES-encrypted
-  commands (API 2.0.x). Not implemented: monitoring only.
+- **Antminer web interface** (port 80, HTTP digest auth): `reboot.cgi`, `get_miner_conf.cgi` /
+  `set_miner_conf.cgi` (pools; `miner-mode` 0 normal, 1 sleep, 3 low power) and
+  `blink.cgi`. The rest of the configuration (fans, frequency level) is sent back as read.
+- **WhatsMiner API 2.x**: `get_token`, then each command encrypted (AES-256-ECB, key from the
+  admin password through MD5-crypt): `reboot`, `update_pools`, `power_off`/`power_on`,
+  `set_low_power`/`set_normal_power`, `set_led`. Turn the API on once with the WhatsMiner
+  tool.
+- **Logins**: one per maker for the whole farm, factory ones (root/root, admin) until set in
+  Settings → Devices or with `erebor devices login --antminer user:pass --whatsminer pass`.
+  Kept in `<data dir>/asic-login.json` (owner-only), never in the registry or its export;
+  sent to a gateway agent with each action, over the paired TLS link.
+- **Sleep, not stop**: Start/Stop on an ASIC wakes it or puts it to sleep; it stays on and
+  reachable (the CGMiner API's `quit` is restarted by the firmware watchdog, so it's never
+  used).
+- **Not yet verified on real machines.** Written from the makers' published interfaces and the
+  open-source pyasic project; the crypto and digest are tested against openssl/RFC vectors and
+  the WhatsMiner flow against the simulator. Firmware versions differ: each refusal says why
+  (`asic_login_failed`, `whatsminer_api_disabled`, `asic_web_unsupported`…).
 - **Model ≠ API.** Models of the same vendor differ (old S9 vs S19 vs S21 firmware, btminer
   API 1/2/3). The adapter reads what the device sends (`Type`, `Model`, `GHS 5s`/`MHS 5s`,
   `chain_rateN`, `temp2_N` or `temp_chipN`, `fanN`) and leaves out what isn't there.

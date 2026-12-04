@@ -97,10 +97,15 @@ impl Fleet {
             let now = crate::now_unix();
             self.set_live(&d.id, |l| l.pending = Some((pending, now)));
             let r = if d.kind == DeviceKind::Asic {
-                match action {
-                    "restart" => self.asic_action(d, &AsicAction::Restart),
-                    _ => Err("asic_no_stop_command".into()),
-                }
+                // An ASIC sleeps rather than stops: it stays on and reachable.
+                self.asic_action(
+                    d,
+                    match action {
+                        "restart" => &AsicAction::Restart,
+                        "stop" => &AsicAction::Sleep,
+                        _ => &AsicAction::Wake,
+                    },
+                )
             } else {
                 self.computer(d, cmd, &Value::Null)
             };
@@ -282,6 +287,31 @@ impl Fleet {
             Err(e) if e == "unknown_command" => Err("agent_update_required".into()),
             r => r,
         }
+    }
+
+    /// One ASIC action (power mode, locate LED…) on many machines at once, a result each.
+    pub fn asic_bulk(&self, devs: &[DeviceRec], a: &AsicAction) -> Vec<OpResult> {
+        let res = self.for_each(devs, |d| {
+            if d.kind != DeviceKind::Asic {
+                return Err("only_for_asic".into());
+            }
+            self.asic_action(d, a)
+        });
+        let code = match a {
+            AsicAction::PowerMode { low: true } => "command_low_power",
+            AsicAction::PowerMode { low: false } => "command_normal_power",
+            AsicAction::Locate { .. } => return res,
+            _ => "command_asic",
+        };
+        for r in &res {
+            self.event(
+                Some(&r.id),
+                if r.error.is_some() { "warning" } else { "info" },
+                code,
+                r.error.as_deref(),
+            );
+        }
+        res
     }
 
     /// A `fleet_*` command run by the device controller of agent `id` (an always-on

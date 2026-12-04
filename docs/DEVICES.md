@@ -118,7 +118,7 @@ A computer's device page is an overview (state, figures, history, hardware, even
 start/stop and buttons to its own sections: its settings (type, group, tags among them) and
 Energy, where its electricity price is. An ASIC has no sections of its own, so its page also
 holds its group, tags, price and pools. Actions a device can't do are disabled with the
-reason (for example "ASIC firmware has no reliable stop through its API").
+reason (for example "This firmware has no power modes Erebor can set").
 
 ## Groups, tags, profiles
 

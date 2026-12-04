@@ -1,4 +1,5 @@
 import {
+  Gauge,
   ArrowDown,
   ArrowUp,
   ExternalLink,
@@ -429,6 +430,38 @@ export default function Devices() {
           <Button size="sm" disabled={busy} onClick={() => setChanging(ids)}>
             <SlidersHorizontal /> {t("fleet.change")}
           </Button>
+          {sel.some((d) => d.kind === "asic") && (
+            <>
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  ask(t("fleet.asic.lowPower"), () =>
+                    fleet.asicAction(
+                      sel.filter((d) => d.kind === "asic").map((d) => d.id),
+                      { action: "powerMode", low: true },
+                    ),
+                  )
+                }
+              >
+                <Gauge /> {t("fleet.asic.lowPower")}
+              </Button>
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  run(() =>
+                    fleet.asicAction(
+                      sel.filter((d) => d.kind === "asic").map((d) => d.id),
+                      { action: "powerMode", low: false },
+                    ),
+                  )
+                }
+              >
+                <Gauge /> {t("fleet.asic.normalPower")}
+              </Button>
+            </>
+          )}
           <GroupPicker
             className="h-8 rounded-full border-line-strong bg-surface-2 px-3 text-xs"
             onPick={(g) => run(async () => void (await fleet.assignGroup(ids, g)))}

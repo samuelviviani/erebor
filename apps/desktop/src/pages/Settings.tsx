@@ -196,6 +196,7 @@ function DevicesGroup({ c, save }: Props) {
   return (
     <Group title={t("settings.group.devices")}>
       <ControllerPicker />
+      <AsicLogins />
       {/* A laptop that only manages the others: off, nothing starts mining on it. On
           again before mining was ever set up here: the three setup steps follow. */}
       <Item
@@ -279,6 +280,97 @@ function DevicesGroup({ c, save }: Props) {
         </div>
       </Item>
     </Group>
+  );
+}
+
+/**
+ * The farm's ASIC logins (one per maker): what Erebor uses for the writes the CGMiner API
+ * can't do. Factory logins until set; passwords are never read back.
+ */
+function AsicLogins() {
+  const t = useT();
+  const toast = useApp((s) => s.toast);
+  const lang = useApp((s) => s.config?.language ?? "en");
+  const [set, setSet] = useState<{ antminer: string | null; whatsminer: string | null } | null>(
+    null,
+  );
+  const [am, setAm] = useState({ user: "root", password: "" });
+  const [wm, setWm] = useState("");
+  useEffect(() => {
+    fleet
+      .asicLogin()
+      .then((v) => {
+        setSet(v);
+        if (v.antminer) setAm((x) => ({ ...x, user: v.antminer! }));
+      })
+      .catch(() => {});
+  }, []);
+  if (!set) return null;
+  const save = async (which: "antminer" | "whatsminer") => {
+    try {
+      setSet(
+        await fleet.asicLogin(
+          which === "antminer" ? { antminer: am } : { whatsminer: { user: "admin", password: wm } },
+        ),
+      );
+      toast("info", t("fleet.asicLogin.saved"));
+    } catch (e) {
+      toast("error", translateError(lang, errorText(e)));
+    }
+  };
+  return (
+    <>
+      <Item
+        label={t("fleet.asicLogin.antminer")}
+        hint={
+          set.antminer
+            ? t("fleet.asicLogin.set")
+            : t("fleet.asicLogin.factory", { l: "root / root" })
+        }
+      >
+        <div className="flex gap-2">
+          <Input
+            className="w-24"
+            aria-label={t("fleet.asicLogin.user")}
+            value={am.user}
+            onChange={(e) => setAm({ ...am, user: e.target.value })}
+          />
+          <Input
+            className="w-32"
+            type="password"
+            autoComplete="off"
+            aria-label={t("fleet.asicLogin.password")}
+            placeholder={t("fleet.asicLogin.password")}
+            value={am.password}
+            onChange={(e) => setAm({ ...am, password: e.target.value })}
+          />
+          <Button size="sm" disabled={!am.user || !am.password} onClick={() => save("antminer")}>
+            {t("fleet.asicLogin.save")}
+          </Button>
+        </div>
+      </Item>
+      <Item
+        label={t("fleet.asicLogin.whatsminer")}
+        hint={
+          set.whatsminer ? t("fleet.asicLogin.set") : t("fleet.asicLogin.factory", { l: "admin" })
+        }
+      >
+        <div className="flex gap-2">
+          <Input
+            className="w-32"
+            type="password"
+            autoComplete="off"
+            aria-label={t("fleet.asicLogin.password")}
+            placeholder={t("fleet.asicLogin.password")}
+            value={wm}
+            onChange={(e) => setWm(e.target.value)}
+          />
+          <Button size="sm" disabled={!wm} onClick={() => save("whatsminer")}>
+            {t("fleet.asicLogin.save")}
+          </Button>
+        </div>
+      </Item>
+    </>
   );
 }
 

@@ -118,7 +118,14 @@ pub struct Capabilities {
     pub restart: Capability,
     /// Add a pool and switch to it (wallet and worker go in the pool's user field).
     pub set_pool: Capability,
+    /// Stop and start hashing (sleep / wake), the machine staying reachable.
     pub start_stop: Capability,
+    /// Low power / normal work mode.
+    #[serde(default)]
+    pub power_mode: Capability,
+    /// Blink the locate LED, to find the machine in its rack.
+    #[serde(default)]
+    pub locate: Capability,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -328,6 +335,8 @@ pub fn read(entry: &AsicEntry) -> AsicStatus {
                 restart: no("asic_unreachable"),
                 set_pool: no("asic_unreachable"),
                 start_stop: no("asic_unreachable"),
+                power_mode: no("asic_unreachable"),
+                locate: no("asic_unreachable"),
             };
             return st;
         }
@@ -491,17 +500,21 @@ pub fn read(entry: &AsicEntry) -> AsicStatus {
 
 /// What this device allows. Write commands of the CGMiner API need "privileged" access,
 /// which most stock firmware grants only to localhost.
+/// What each maker's machine allows. Antminer and WhatsMiner writes go through their own
+/// channel (`asic_write`) when the CGMiner API is read-only: whether the login works is
+/// known only when an action runs, and its error says so.
 fn capabilities(vendor: Vendor, host: &str, port: u16) -> Capabilities {
     let privileged = command(host, port, "privileged", None).is_ok();
     match vendor {
-        Vendor::Whatsminer => Capabilities {
+        Vendor::Antminer | Vendor::Whatsminer => Capabilities {
             monitor: yes(),
-            // btminer API 2.x: writes need a token and AES with the admin password.
-            restart: no("whatsminer_write_api_not_implemented"),
-            set_pool: no("whatsminer_write_api_not_implemented"),
-            start_stop: no("whatsminer_write_api_not_implemented"),
+            restart: yes(),
+            set_pool: yes(),
+            start_stop: yes(),
+            power_mode: yes(),
+            locate: yes(),
         },
-        _ => Capabilities {
+        Vendor::Cgminer => Capabilities {
             monitor: yes(),
             restart: if privileged {
                 yes()
@@ -516,6 +529,8 @@ fn capabilities(vendor: Vendor, host: &str, port: u16) -> Capabilities {
             // The CGMiner API has no stop that the firmware won't undo (`quit` gets the
             // miner restarted by the watchdog).
             start_stop: no("asic_no_stop_command"),
+            power_mode: no("asic_no_power_mode"),
+            locate: no("asic_no_locate"),
         },
     }
 }
@@ -534,6 +549,15 @@ pub enum AsicAction {
     SwitchPool {
         index: u32,
     },
+    /// Stop hashing, the machine staying on and reachable.
+    Sleep,
+    Wake,
+    PowerMode {
+        low: bool,
+    },
+    Locate {
+        on: bool,
+    },
 }
 
 fn valid_pool_field(s: &str, max: usize) -> bool {
@@ -545,9 +569,15 @@ fn valid_pool_field(s: &str, max: usize) -> bool {
             .any(|c| c == ',' || c == '|' || c.is_control() || c == '"')
 }
 
-/// Run an action, refusing what the device doesn't support. On a failed switch the pool
-/// just added is removed again (the previous configuration stays).
-pub fn act(entry: &AsicEntry, action: &AsicAction) -> Result<Value, String> {
+/// Run an action, refusing what the device doesn't support. The CGMiner API when it
+/// allows writes, else the maker's own channel with the farm's `logins`. On a failed
+/// switch the pool just added is removed again (the previous configuration stays).
+pub fn act(
+    entry: &AsicEntry,
+    action: &AsicAction,
+    logins: &crate::asic_write::Logins,
+) -> Result<Value, String> {
+    use crate::asic_write as w;
     let (h, p) = (
         entry.host.as_str(),
         if entry.port == 0 {
@@ -567,14 +597,24 @@ pub fn act(entry: &AsicEntry, action: &AsicAction) -> Result<Value, String> {
             Err(c.reason.clone().unwrap_or_else(|| "unsupported".into()))
         }
     };
+    let caps = &st.capabilities;
+    let api = st.vendor != Vendor::Whatsminer && command(h, p, "privileged", None).is_ok();
+    let (am, wm) = (logins.antminer(), logins.whatsminer());
+    let wm_cmd = |cmd: &str, params: Value| w::whatsminer(h, p, &wm, cmd, params);
     match action {
         AsicAction::Restart => {
-            need(&st.capabilities.restart)?;
-            command(h, p, "restart", None)?;
-            Ok(json!({"state": "accepted"}))
+            need(&caps.restart)?;
+            match st.vendor {
+                _ if api => command(h, p, "restart", None).map(|_| json!({"state": "accepted"})),
+                Vendor::Antminer => w::antminer_reboot(h, &am),
+                Vendor::Whatsminer => wm_cmd("reboot", json!({})),
+                Vendor::Cgminer => Err("asic_api_read_only".into()),
+            }
         }
         AsicAction::SwitchPool { index } => {
-            need(&st.capabilities.set_pool)?;
+            if !api {
+                return Err("asic_api_read_only".into());
+            }
             command(h, p, "switchpool", Some(&index.to_string()))?;
             Ok(json!({"state": "completed"}))
         }
@@ -583,7 +623,7 @@ pub fn act(entry: &AsicEntry, action: &AsicAction) -> Result<Value, String> {
             user,
             password,
         } => {
-            need(&st.capabilities.set_pool)?;
+            need(&caps.set_pool)?;
             if !(url.starts_with("stratum+tcp://")
                 || url.starts_with("stratum+ssl://")
                 || url.starts_with("stratum2+tcp://"))
@@ -594,6 +634,32 @@ pub fn act(entry: &AsicEntry, action: &AsicAction) -> Result<Value, String> {
                 return Err("invalid_pool".into());
             }
             let pass = if password.is_empty() { "x" } else { password };
+            match st.vendor {
+                Vendor::Antminer if !api => return w::antminer_pool(h, url, user, pass, &am),
+                Vendor::Whatsminer => {
+                    // The new pool first, the two others kept as fallbacks.
+                    let mut params = json!({"pool1": url, "worker1": user, "passwd1": pass});
+                    let others = st
+                        .pools
+                        .iter()
+                        .filter(|x| !(x.url == *url && x.user == *user));
+                    for (i, x) in others.take(2).enumerate() {
+                        params[format!("pool{}", i + 2)] = json!(x.url);
+                        params[format!("worker{}", i + 2)] = json!(x.user);
+                        params[format!("passwd{}", i + 2)] = json!("x");
+                    }
+                    for i in 2..=3 {
+                        for k in ["pool", "worker", "passwd"] {
+                            let k = format!("{k}{i}");
+                            if params.get(&k).is_none() {
+                                params[k] = json!("");
+                            }
+                        }
+                    }
+                    return wm_cmd("update_pools", params);
+                }
+                _ => {}
+            }
             if let Some(existing) = st.pools.iter().find(|x| x.url == *url && x.user == *user) {
                 command(h, p, "switchpool", Some(&existing.index.to_string()))?;
                 return Ok(json!({"state": "completed", "pool": existing.index}));
@@ -612,6 +678,53 @@ pub fn act(entry: &AsicEntry, action: &AsicAction) -> Result<Value, String> {
                 return Err(e);
             }
             Ok(json!({"state": "completed", "pool": added}))
+        }
+        AsicAction::Sleep | AsicAction::Wake => {
+            need(&caps.start_stop)?;
+            let sleep = matches!(action, AsicAction::Sleep);
+            match st.vendor {
+                Vendor::Antminer => w::antminer_mode(
+                    h,
+                    if sleep {
+                        w::Mode::Sleep
+                    } else {
+                        w::Mode::Normal
+                    },
+                    &am,
+                ),
+                Vendor::Whatsminer if sleep => wm_cmd("power_off", json!({"respbefore": "true"})),
+                Vendor::Whatsminer => wm_cmd("power_on", json!({})),
+                Vendor::Cgminer => Err("asic_no_stop_command".into()),
+            }
+        }
+        AsicAction::PowerMode { low } => {
+            need(&caps.power_mode)?;
+            match st.vendor {
+                Vendor::Antminer => {
+                    w::antminer_mode(h, if *low { w::Mode::Low } else { w::Mode::Normal }, &am)
+                }
+                Vendor::Whatsminer => wm_cmd(
+                    if *low {
+                        "set_low_power"
+                    } else {
+                        "set_normal_power"
+                    },
+                    json!({}),
+                ),
+                Vendor::Cgminer => Err("asic_no_power_mode".into()),
+            }
+        }
+        AsicAction::Locate { on } => {
+            need(&caps.locate)?;
+            match st.vendor {
+                Vendor::Antminer => w::antminer_locate(h, *on, &am),
+                Vendor::Whatsminer if *on => wm_cmd(
+                    "set_led",
+                    json!({"color": "red", "period": 1000, "duration": 500, "start": 0}),
+                ),
+                Vendor::Whatsminer => wm_cmd("set_led", json!({"param": "auto"})),
+                Vendor::Cgminer => Err("asic_no_locate".into()),
+            }
         }
     }
 }
@@ -837,7 +950,13 @@ mod tests {
         assert_eq!(st.fans_rpm.len(), 4);
         assert!(st.temp_max_c.is_some());
         assert!(st.capabilities.restart.supported && st.capabilities.set_pool.supported);
-        assert!(!st.capabilities.start_stop.supported);
+        // Sleep, power mode and LED go through the web interface (none on the simulator).
+        assert!(st.capabilities.start_stop.supported && st.capabilities.locate.supported);
+        let none = crate::asic_write::Logins::default();
+        assert_eq!(
+            act(&e, &AsicAction::Sleep, &none),
+            Err("asic_web_unreachable".into())
+        );
 
         let r = act(
             &e,
@@ -846,6 +965,7 @@ mod tests {
                 user: "bc1qexample.rack1".into(),
                 password: String::new(),
             },
+            &none,
         )
         .unwrap();
         let after = read(&e);
@@ -860,28 +980,69 @@ mod tests {
                     url: "http://x".into(),
                     user: "u".into(),
                     password: String::new()
-                }
+                },
+                &none
             ),
             Err("invalid_pool".into())
         );
-        assert_eq!(act(&e, &AsicAction::Restart).unwrap()["state"], "accepted");
+        assert_eq!(
+            act(&e, &AsicAction::Restart, &none).unwrap()["state"],
+            "accepted"
+        );
     }
 
     #[test]
-    fn read_only_whatsminer_broken_and_offline_devices() {
+    fn whatsminer_writes_broken_and_offline_devices() {
+        use crate::asic_write::{Login, Logins};
         let w = SimAsic::start(SimKind::Whatsminer).unwrap();
-        let st = read(&w.entry(""));
+        let e = w.entry("");
+        let st = read(&e);
         assert_eq!(st.vendor, Vendor::Whatsminer);
         assert!(st.power_w.is_some() && st.boards.len() == 3);
+        // btminer API 2: token from the admin password, AES-encrypted commands.
+        let ok = Logins::default();
         assert_eq!(
-            act(&w.entry(""), &AsicAction::Restart),
-            Err("whatsminer_write_api_not_implemented".into())
+            act(&e, &AsicAction::Sleep, &ok).unwrap()["state"],
+            "accepted"
+        );
+        assert_eq!(read(&e).hashrate, Some(0.0));
+        act(&e, &AsicAction::Wake, &ok).unwrap();
+        act(&e, &AsicAction::PowerMode { low: true }, &ok).unwrap();
+        assert!(read(&e).power_w.unwrap() < 3000.0);
+        act(&e, &AsicAction::Locate { on: true }, &ok).unwrap();
+        act(
+            &e,
+            &AsicAction::SetPool {
+                url: "stratum+tcp://btc.example:3333".into(),
+                user: "acct.m30".into(),
+                password: String::new(),
+            },
+            &ok,
+        )
+        .unwrap();
+        let pools = read(&e).pools;
+        assert_eq!(pools[0].url, "stratum+tcp://btc.example:3333");
+        assert_eq!(
+            pools[1].url, "stratum+tcp://sim-pool.invalid:3333",
+            "kept as fallback"
+        );
+        let wrong = Logins {
+            whatsminer: Some(Login {
+                user: "admin".into(),
+                password: "nope".into(),
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            act(&e, &AsicAction::Restart, &wrong),
+            Err("asic_login_failed".into())
         );
 
+        // Stock Antminer firmware with the API read-only: writes go to the web interface.
         let ro = SimAsic::start(SimKind::Antminer { privileged: false }).unwrap();
         assert_eq!(
-            act(&ro.entry(""), &AsicAction::Restart),
-            Err("asic_api_read_only".into())
+            act(&ro.entry(""), &AsicAction::Restart, &ok),
+            Err("asic_web_unreachable".into())
         );
 
         let bad = SimAsic::start(SimKind::Broken).unwrap();

@@ -124,6 +124,16 @@ pub enum DevicesCmd {
     /// Import an export (merged with what is here), or a farm's machines from a .csv with a
     /// header: address (required), name, group, tags (separated by ;), price, via.
     Import { file: std::path::PathBuf },
+    /// The farm's ASIC logins, used for sleep, power mode, pools and restart through the
+    /// maker's own interface (factory logins until set). Without options: which are set.
+    Login {
+        /// Antminer web login, as user:password (factory root:root).
+        #[arg(long, value_name = "USER:PASSWORD")]
+        antminer: Option<String>,
+        /// WhatsMiner admin password (factory admin); its API must be enabled.
+        #[arg(long, value_name = "PASSWORD")]
+        whatsminer: Option<String>,
+    },
     /// Alerts and operations, newest first.
     Events {
         #[arg(long, default_value_t = 50)]
@@ -589,6 +599,32 @@ pub fn devices(dir: &Path, cmd: Option<DevicesCmd>, json: bool) -> Result<(), Fa
                 print_json(&r);
             } else {
                 println!("{}", ui::ok(format!("Imported {} item(s).", r["added"])));
+            }
+        }
+        DevicesCmd::Login {
+            antminer,
+            whatsminer,
+        } => {
+            let mut args = json!({});
+            if let Some(a) = antminer {
+                let (user, password) = a
+                    .split_once(':')
+                    .ok_or_else(|| Fail::from("use --antminer user:password".to_string()))?;
+                args["antminer"] = json!({"user": user, "password": password});
+            }
+            if let Some(p) = whatsminer {
+                args["whatsminer"] = json!({"user": "admin", "password": p});
+            }
+            let r = controller::call(&f, "fleet_asic_login", &args)?;
+            if json {
+                print_json(&r);
+            } else {
+                let show = |v: &Value| {
+                    v.as_str()
+                        .map_or("factory login".to_string(), |u| format!("set ({u})"))
+                };
+                println!("Antminer:   {}", show(&r["antminer"]));
+                println!("WhatsMiner: {}", show(&r["whatsminer"]));
             }
         }
         DevicesCmd::Events { limit } => {

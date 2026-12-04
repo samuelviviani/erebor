@@ -3,6 +3,8 @@ import {
   ArrowUpRight,
   CircleAlert,
   Folder,
+  Gauge,
+  Lightbulb,
   Monitor,
   Pencil,
   Play,
@@ -219,7 +221,16 @@ export default function DeviceDetail() {
                 )
               }
             >
-              {mining ? <Square /> : <Play />} {t(mining ? "fleet.stop" : "fleet.start")}
+              {mining ? <Square /> : <Play />}{" "}
+              {t(
+                mining
+                  ? isAsic
+                    ? "fleet.sleep"
+                    : "fleet.stop"
+                  : isAsic
+                    ? "fleet.wake"
+                    : "fleet.start",
+              )}
             </Button>
           )}
           {canOpen && (
@@ -249,6 +260,44 @@ export default function DeviceDetail() {
                 onClick: () =>
                   act("power", () => fleet.mining([row.id], "restart"), t("fleet.restarted")),
               },
+              // Antminer and WhatsMiner: the same channel as sleep/wake.
+              ...(isAsic
+                ? [
+                    {
+                      label: t("fleet.asic.lowPower"),
+                      icon: <Gauge />,
+                      cap: row.actions.start,
+                      onClick: () =>
+                        act(
+                          "power",
+                          () => fleet.asicAction([row.id], { action: "powerMode", low: true }),
+                          t("fleet.asic.lowPower.done"),
+                        ),
+                    },
+                    {
+                      label: t("fleet.asic.normalPower"),
+                      icon: <Gauge />,
+                      cap: row.actions.start,
+                      onClick: () =>
+                        act(
+                          "power",
+                          () => fleet.asicAction([row.id], { action: "powerMode", low: false }),
+                          t("fleet.asic.normalPower.done"),
+                        ),
+                    },
+                    {
+                      label: t("fleet.asic.locate"),
+                      icon: <Lightbulb />,
+                      cap: row.actions.start,
+                      onClick: () =>
+                        act(
+                          "power",
+                          () => fleet.asicAction([row.id], { action: "locate", on: true }),
+                          t("fleet.asic.locate.done"),
+                        ),
+                    },
+                  ]
+                : []),
               { label: t("fleet.rename"), icon: <Pencil />, onClick: () => setRename(row.name) },
               {
                 label: t("fleet.remove"),

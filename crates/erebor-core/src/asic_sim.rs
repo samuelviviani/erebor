@@ -27,7 +27,16 @@ struct State {
     pools: Vec<(String, String, bool)>,
     started: Instant,
     accepted: u64,
+    /// WhatsMiner: hashing powered off (`power_off`), low power mode, token time.
+    sleeping: bool,
+    low: bool,
+    token_time: String,
 }
+
+/// The simulated WhatsMiner's admin password and token salts.
+pub const WM_PASSWORD: &str = "admin";
+const WM_SALT: &str = "BQ5hoXV9";
+const WM_NEWSALT: &str = "lkxLs8zV";
 
 pub struct SimAsic {
     pub port: u16,
@@ -52,6 +61,9 @@ impl SimAsic {
             )],
             started: Instant::now(),
             accepted: 1200,
+            sleeping: false,
+            low: false,
+            token_time: String::new(),
         }));
         let s2 = stop.clone();
         std::thread::spawn(move || {
@@ -93,6 +105,8 @@ fn serve(mut c: TcpStream, kind: SimKind, st: &Mutex<State>) {
     let param = req["parameter"].as_str().unwrap_or("");
     let body = if kind == SimKind::Broken {
         "<html>busy{".to_string()
+    } else if kind == SimKind::Whatsminer && (req["cmd"] == "get_token" || req["enc"] == 1) {
+        whatsminer_write(&req, &mut st.lock().unwrap_or_else(|p| p.into_inner()))
     } else {
         reply(
             kind,
@@ -104,6 +118,55 @@ fn serve(mut c: TcpStream, kind: SimKind, st: &Mutex<State>) {
     // Real firmware ends replies with a NUL byte.
     let _ = c.write_all(body.as_bytes());
     let _ = c.write_all(b"\0");
+}
+
+/// btminer API 2 writes: a token from the admin password, then AES-encrypted commands.
+fn whatsminer_write(req: &Value, st: &mut State) -> String {
+    use crate::asic_write::{md5crypt, wm_decrypt, wm_encrypt};
+    if req["cmd"] == "get_token" {
+        st.token_time = crate::now_unix().to_string();
+        return json!({"STATUS": "S", "When": crate::now_unix(), "Code": 134,
+            "Msg": {"time": st.token_time, "salt": WM_SALT, "newsalt": WM_NEWSALT}, "Description": ""})
+        .to_string();
+    }
+    let part = |pw: &str, salt: &str| {
+        md5crypt(pw, salt)
+            .rsplit('$')
+            .next()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let key = part(WM_PASSWORD, WM_SALT);
+    let sign = part(&format!("{key}{}", st.token_time), WM_NEWSALT);
+    let c: Value = wm_decrypt(&key, req["data"].as_str().unwrap_or(""))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null);
+    if c["token"] != sign.as_str() {
+        return json!({"STATUS": "E", "When": crate::now_unix(), "Code": 23, "Msg": "invalid token"}).to_string();
+    }
+    match c["cmd"].as_str().unwrap_or("") {
+        "power_off" => st.sleeping = true,
+        "power_on" => st.sleeping = false,
+        "set_low_power" => st.low = true,
+        "set_normal_power" => st.low = false,
+        "update_pools" => {
+            st.pools = (1..=3)
+                .filter_map(|i| {
+                    let url = c[format!("pool{i}")].as_str().filter(|u| !u.is_empty())?;
+                    Some((
+                        url.to_string(),
+                        c[format!("worker{i}")].as_str().unwrap_or("").to_string(),
+                        i == 1,
+                    ))
+                })
+                .collect();
+        }
+        "reboot" | "set_led" => {}
+        _ => return json!({"STATUS": "E", "Code": 14, "Msg": "invalid cmd"}).to_string(),
+    }
+    let r = json!({"STATUS": "S", "When": crate::now_unix(), "Code": 131, "Msg": "", "Description": ""});
+    json!({"enc": wm_encrypt(&key, &r.to_string())}).to_string()
 }
 
 fn status(ok: bool, msg: &str) -> Value {
@@ -143,8 +206,10 @@ fn reply(kind: SimKind, cmd: &str, param: &str, st: &mut State) -> String {
             json!({"STATUS": status(true, "Device Details"), "DEVDETAILS": [{"DEVDETAILS": 0, "Name": "SM", "Model": model}]})
         }
         "summary" if whats => json!({"STATUS": status(true, "Summary"), "SUMMARY": [{
-            "Elapsed": t as u64, "MHS av": 100_000_000.0, "MHS 5s": 100_000_000.0 * wobble,
-            "Accepted": st.accepted, "Rejected": 4, "Temperature": 71.5, "Power": 3_400,
+            "Elapsed": t as u64, "MHS av": 100_000_000.0,
+            "MHS 5s": if st.sleeping { 0.0 } else { 100_000_000.0 * wobble * if st.low { 0.8 } else { 1.0 } },
+            "Accepted": st.accepted, "Rejected": 4, "Temperature": 71.5,
+            "Power": if st.sleeping { 120 } else if st.low { 2_750 } else { 3_400 },
             "Fan Speed In": 4_500, "Fan Speed Out": 4_620}]}),
         "summary" => json!({"STATUS": status(true, "Summary"), "SUMMARY": [{
             "Elapsed": t as u64, "GHS 5s": format!("{:.2}", 95_000.0 * wobble), "GHS av": 94_800.0,
