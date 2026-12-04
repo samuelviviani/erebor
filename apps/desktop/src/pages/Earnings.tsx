@@ -11,10 +11,11 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChartPanel, type Metric } from "../components/fleet";
 import { PageTitle } from "../components/Layout";
 import { Card, Button, cx, Segmented } from "../components/ui";
-import { api, errorText, type StatsReport } from "../lib/api";
+import { api, type StatsReport } from "../lib/api";
 import { btc, dateTime, duration, hashrate, money } from "../lib/format";
-import { translateError, useLocale, useT } from "../lib/i18n";
+import { toastError, useLocale, useT } from "../lib/i18n";
 import { useRemote, useAppPick } from "../lib/store";
+import { everyVisible } from "../lib/visible";
 
 const RANGES = [
   { key: "24h", secs: 86_400 },
@@ -53,10 +54,10 @@ export default function Earnings() {
         .then((x) => alive && setR(x))
         .catch(() => {});
     load();
-    const i = setInterval(load, 60_000);
+    const stop = everyVisible(load, 60_000);
     return () => {
       alive = false;
-      clearInterval(i);
+      stop();
     };
   }, [secs]);
 
@@ -82,7 +83,7 @@ export default function Earnings() {
       const path = await api.saveCsv(366 * 86_400);
       toast("info", t("settings.csv.saved", { path }));
     } catch (e) {
-      toast("error", translateError(config?.language ?? "en", errorText(e)));
+      toastError(e);
     }
   };
 

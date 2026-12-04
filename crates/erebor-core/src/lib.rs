@@ -65,6 +65,12 @@ pub(crate) fn get_json(a: &ureq::Agent, url: &str) -> Result<serde_json::Value, 
         .map_err(|e| e.to_string())
 }
 
+/// A mutex's guard, also after a panic elsewhere poisoned it: reading, stopping or
+/// alerting must never depend on an unrelated bug.
+pub fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 pub fn now_unix() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

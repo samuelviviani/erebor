@@ -245,19 +245,17 @@ test("notifications are one list in a panel: each can be deleted, or all after a
   expect(JSON.parse(localStorage.getItem("erebor.notificationsHidden")!).before).toBeGreaterThan(0);
 });
 
-test("a computer shown before is still sampled in the background: back on it, its charts have no hole", async () => {
+test("back on a computer, its charts show what its engine recorded meanwhile: no hole", async () => {
   installMockBackend({ onboardingCompleted: true, demoMode: true }, { devices: true });
   const s = useApp.getState;
   await s().init();
-  const here = s().history.length; // this computer, read while shown
   await s().selectDevice("agent:rig1");
-  for (let i = 0; i < 3; i++) {
-    await s().refreshStatus(); // the shown computer, and in the background this one
-    await new Promise((r) => setTimeout(r, 0));
-  }
   await s().selectDevice(null);
-  expect(s().history.length).toBeGreaterThanOrEqual(here + 3);
+  // The engine's 5 minutes, nothing polled from here in the background.
+  expect(s().history.length).toBeGreaterThanOrEqual(150);
   expect(s().history.some((x) => x.gap)).toBe(false);
+  const ts = s().history.map((x) => x.ts);
+  expect(ts.every((t, i) => i === 0 || t >= ts[i - 1])).toBe(true);
 });
 
 test("a mode applied to devices sets the graphics card's too, and the maximum drops a leftover power limit", async () => {

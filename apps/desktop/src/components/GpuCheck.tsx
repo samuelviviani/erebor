@@ -1,7 +1,7 @@
 import { CircleAlert, CircleCheck, Sparkles, X } from "lucide-react";
 import { useState } from "react";
-import { api, errorText } from "../lib/api";
-import { translateError, useT } from "../lib/i18n";
+import { api } from "../lib/api";
+import { toastError, useT } from "../lib/i18n";
 import { useAppPick } from "../lib/store";
 import { JobProgress } from "./shared";
 import { Button } from "./ui";
@@ -68,7 +68,7 @@ export function GpuHealth() {
  */
 export function TuneOffer() {
   const t = useT();
-  const { status, config, toast } = useAppPick("status", "config", "toast");
+  const { status, config } = useAppPick("status", "config");
   const [gone, setGone] = useState(() => localStorage.getItem(OFFER_KEY) === "1");
   const job = status?.job;
   if (job?.kind === "tune" && !job.done) return <JobProgress />;
@@ -94,7 +94,7 @@ export function TuneOffer() {
       await api.tunePower();
       localStorage.setItem(OFFER_KEY, "1");
     } catch (e) {
-      toast("error", translateError(config.language, errorText(e)));
+      toastError(e);
     }
   };
   return (

@@ -1,10 +1,11 @@
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, errorText, type CoinOption, type Preset } from "../lib/api";
-import { translateError, useT } from "../lib/i18n";
+import { api, type CoinOption, type Preset } from "../lib/api";
+import { toastError, useT } from "../lib/i18n";
 import { useApp, useAppPick } from "../lib/store";
 import { CoinIcon } from "./CoinIcon";
 import { ConfirmDialog } from "./ui";
+import { everyVisible } from "../lib/visible";
 
 /** Coin options, refreshed while mounted (measured speeds and estimates change). */
 export function useCoinOptions() {
@@ -17,8 +18,7 @@ export function useCoinOptions() {
         .then(setOptions)
         .catch(() => {});
     load();
-    const id = setInterval(load, 10_000);
-    return () => clearInterval(id);
+    return everyVisible(load, 10_000);
   }, [
     config?.wallet,
     config?.srbminer.path,
@@ -35,14 +35,8 @@ export function useCoinOptions() {
  */
 export function useCoinChange() {
   const t = useT();
-  const { config, saveConfig, toast, setCoinBusy } = useAppPick(
-    "config",
-    "saveConfig",
-    "toast",
-    "setCoinBusy",
-  );
+  const { config, saveConfig, setCoinBusy } = useAppPick("config", "saveConfig", "setCoinBusy");
   const [pending, setPending] = useState<{ id: string; name: string } | null>(null);
-  const lang = config?.language ?? "en";
 
   const ask = (id: string, name: string) => {
     if (!config || id === config.coin) return;
@@ -56,7 +50,7 @@ export function useCoinChange() {
     try {
       await saveConfig({ ...config, coin: p.id });
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     } finally {
       setCoinBusy(null);
     }
@@ -90,8 +84,7 @@ export function useCoinChange() {
  * status bar says so). Returns the setter to pass to the selector.
  */
 export function usePresetChange() {
-  const { config, saveConfig, toast } = useAppPick("config", "saveConfig", "toast");
-  const lang = config?.language ?? "en";
+  const { config, saveConfig } = useAppPick("config", "saveConfig");
   return async (preset: Preset) => {
     if (!config || preset === config.performance.preset) return;
     try {
@@ -100,7 +93,7 @@ export function usePresetChange() {
         performance: { ...config.performance, preset },
       });
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     }
   };
 }

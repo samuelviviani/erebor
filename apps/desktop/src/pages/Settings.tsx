@@ -34,7 +34,7 @@ import {
   type FleetSettings,
 } from "../lib/api";
 import { minutesToTime } from "../lib/format";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { toastError, useT } from "../lib/i18n";
 import {
   changed,
   minesHere,
@@ -78,11 +78,8 @@ export default function Settings() {
   const saveOwnAll = async (next: AppConfig) => editOwn(next, true);
   // Language and theme are the app's state: applied at once, never held in the draft.
   const saveNow = useApp((s) => s.saveNow);
-  const toast = useApp((s) => s.toast);
   const saveOwn = (patch: Pick<AppConfig, "language"> | Pick<AppConfig, "theme">) =>
-    saveNow((o) => ({ ...o, ...patch }), true).catch((e) =>
-      toast("error", translateError(c.language, errorText(e))),
-    );
+    saveNow((o) => ({ ...o, ...patch }), true).catch((e) => toastError(e));
 
   return (
     <div className="max-w-2xl">
@@ -182,7 +179,7 @@ function DevicesGroup({ c, save }: Props) {
       setS(await fleet.setSettings({ ...(await fleet.settings()), currency }));
       set((v) => v && { ...v, currency });
     } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
+      toastError(e);
     }
   };
   const exportAll = async () => {
@@ -197,7 +194,7 @@ function DevicesGroup({ c, save }: Props) {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
+      toastError(e);
     }
   };
   const importFile = async (f: File | undefined) => {
@@ -206,7 +203,7 @@ function DevicesGroup({ c, save }: Props) {
       const r = await fleet.importAll(JSON.parse(await f.text()));
       toast("info", t("fleet.import.done", { n: r.added }));
     } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
+      toastError(e);
     }
   };
   return (
@@ -336,7 +333,6 @@ function DevicesGroup({ c, save }: Props) {
 function AsicLogins() {
   const t = useT();
   const toast = useApp((s) => s.toast);
-  const lang = useLang();
   const [set, setSet] = useState<{ antminer: string | null; whatsminer: string | null } | null>(
     null,
   );
@@ -361,7 +357,7 @@ function AsicLogins() {
       );
       toast("info", t("fleet.asicLogin.saved"));
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     }
   };
   return (
@@ -493,7 +489,7 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
       });
       toast("info", t("notify.sent"));
     } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
+      toastError(e);
     }
   };
   const time = (label: string, value: number, key: "quietStart" | "quietEnd") => (

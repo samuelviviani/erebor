@@ -70,11 +70,7 @@ impl Link {
                 }
             })?;
         }
-        let agent_fp = seen
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone()
-            .ok_or("tls_failed")?;
+        let agent_fp = crate::lock(&seen).clone().ok_or("tls_failed")?;
         let _ = tcp.set_read_timeout(Some(REPLY_TIMEOUT));
         let mut link = Self {
             r: BufReader::new(StreamOwned::new(conn, tcp)),
@@ -93,6 +89,28 @@ impl Link {
         link.v = theirs.min(PROTOCOL);
         link.hello = hello;
         Ok(link)
+    }
+
+    /// Still open: the agent hasn't closed it (restarted, or its idle limit) and sent
+    /// nothing unasked. Checked before reusing an idle connection.
+    pub fn open(&self) -> bool {
+        let tcp = &self.r.get_ref().sock;
+        if !self.r.buffer().is_empty() || tcp.set_nonblocking(true).is_err() {
+            return false;
+        }
+        let quiet =
+            matches!(tcp.peek(&mut [0]), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock);
+        tcp.set_nonblocking(false).is_ok() && quiet
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shutdown_for_test(&mut self) {
+        let _ = self.r.get_ref().sock.shutdown(std::net::Shutdown::Both);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn port_for_test(&self) -> u16 {
+        self.r.get_ref().sock.local_addr().unwrap().port()
     }
 
     pub fn call(&mut self, cmd: &str, args: &Value) -> Result<Value, Value> {

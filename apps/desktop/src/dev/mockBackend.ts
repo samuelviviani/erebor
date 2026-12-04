@@ -614,6 +614,29 @@ export function installMockBackend(
       }
       case "get_logs":
         return st.running ? ["[DEMO] simulated miner started"] : [];
+      case "readings": {
+        // Like the engine: the last 5 minutes, every 2 s (here the current readings).
+        const s = status();
+        const h = s.hardware;
+        const now = Date.now();
+        return {
+          now,
+          readings: Array.from({ length: 150 }, (_, i) => ({
+            ts: now - (149 - i) * 2000,
+            cpu: h.cpuUsage,
+            cpuTemp: h.cpuTempC,
+            cpuPower: h.powerW,
+            power: s.powerW ?? h.powerW,
+            hash: s.state === "running" ? (s.stats?.hashrate10s ?? null) : null,
+            gpus: h.gpus.map((g, i) => ({
+              util: g.utilPercent,
+              temp: g.tempC,
+              power: g.powerW,
+              hash: s.gpus[i]?.hashrate ?? null,
+            })),
+          })),
+        };
+      }
       case "get_stats":
         return stats(Number(a.rangeSecs), a.to == null ? undefined : Number(a.to));
       case "coin_pools":
@@ -690,11 +713,14 @@ export function installMockBackend(
         return COINS.map((coin): CoinOption => {
           const hw = coin.device === "gpu" ? (st.config.demoMode ? "not_in_demo" : "no_gpu") : null;
           const own = !!st.config.coinWallets?.[coin.id];
-          const pay = !coin.host && !own ? "own_wallet_required" : null;
+          const main = coin.host ? null : "own_wallet_required";
+          const pay = own ? null : main;
           const installed = st.config.demoMode || !!st.config.miner.path;
           return {
             coin,
             blocker: pay ?? hw,
+            mainPayoutBlocker: main,
+            autoRank: coin.id === "XMR" && !pay && !hw ? 0 : null,
             requirements: [
               {
                 kind: "hardware",

@@ -283,7 +283,7 @@ fn run_until(data_dir: PathBuf, tx: Sender<()>, rx: Receiver<()>) -> Result<(), 
     }
     let _ = rx.recv();
     // Controllers hear goodbye before the miner stops: no "not answering" alert.
-    drop(server.lock().unwrap_or_else(|p| p.into_inner()).take());
+    drop(erebor_core::lock(&server).take());
     engine::lock(&engine).stop("agent_exit");
     println!("erebor-agent stopped");
     Ok(())

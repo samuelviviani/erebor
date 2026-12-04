@@ -22,8 +22,8 @@ import Energy from "./Energy";
 import { MinerTools } from "../components/MinerTools";
 import { Group, Item, type Props } from "../components/rows";
 import { Button, ConfirmDialog, Input, Segmented, Switch as Sw } from "../components/ui";
-import { api, errorText, fleet, type AppConfig } from "../lib/api";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { api, fleet, type AppConfig } from "../lib/api";
+import { toastError, useT } from "../lib/i18n";
 import { useApp, useEdited, useRemote, useAppPick } from "../lib/store";
 import { AlertRows } from "../components/Alerts";
 import { Organize } from "./DeviceDetail";
@@ -40,7 +40,6 @@ export default function ComputerSettings() {
   const { config, info } = useAppPick("config", "info");
   const edit = useApp((s) => s.edit);
   const saveNow = useApp((s) => s.saveNow);
-  const toast = useApp((s) => s.toast);
   const c = useEdited() ?? config!;
   const remote = useRemote();
   const shown = useShown();
@@ -63,7 +62,7 @@ export default function ComputerSettings() {
               // The currency every figure is shown in: applied at once, not held in the draft.
               onChange={(currency) =>
                 saveNow((x) => ({ ...x, energy: { ...x.energy, currency } })).catch((e) =>
-                  toast("error", translateError(c.language, errorText(e))),
+                  toastError(e),
                 )
               }
               options={[
@@ -111,7 +110,7 @@ export default function ComputerSettings() {
           </Group>
         )}
 
-        <DataGroup c={c} />
+        <DataGroup />
 
         {/* Closed by default: someone new never has to look at miners and pools.
             One tinted panel: while scrolling, everything inside it is advanced. */}
@@ -210,7 +209,7 @@ function StartupRows({ c, save }: Props) {
   );
 }
 
-function DataGroup({ c }: { c: AppConfig }) {
+function DataGroup() {
   const t = useT();
   const { setConfig, toast } = useAppPick("setConfig", "toast");
   // Files and deletion act on that computer's disk: only there.
@@ -238,7 +237,7 @@ function DataGroup({ c }: { c: AppConfig }) {
       const path = await api.saveCsv(366 * 86_400);
       toast("info", t("settings.csv.saved", { path }));
     } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
+      toastError(e);
     }
   };
   const doDelete = async () => {
@@ -246,7 +245,7 @@ function DataGroup({ c }: { c: AppConfig }) {
     try {
       setConfig(await api.deleteAllData());
     } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
+      toastError(e);
     }
   };
   return (
@@ -306,12 +305,10 @@ function NameAndRemove() {
     "selectDevice",
     "setPage",
   );
-  const lang = useLang();
   const shown = useShown()!;
   const [name, setName] = useState(shown.name);
   const [confirm, setConfirm] = useState(false);
   useEffect(() => setName(shown.name), [shown.name]);
-  const fail = (e: unknown) => toast("error", translateError(lang, errorText(e)));
   return (
     <Group>
       <Item icon={<Pencil />} tone="blue" label={t("fleet.rename")}>
@@ -322,7 +319,7 @@ function NameAndRemove() {
             fleet
               .rename(shown.id, name.trim())
               .then(refreshFleet)
-              .then(() => toast("info", t("fleet.renamed")), fail);
+              .then(() => toast("info", t("fleet.renamed")), toastError);
           }}
         >
           <Input
@@ -361,7 +358,7 @@ function NameAndRemove() {
             setPage("devices");
             toast("info", t("fleet.removed"));
           } catch (e) {
-            fail(e);
+            toastError(e);
           }
         }}
       />

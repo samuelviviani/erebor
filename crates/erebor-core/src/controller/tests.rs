@@ -167,6 +167,8 @@ fn manages_agents_asics_and_this_pc_together() {
         .collect();
     assert_eq!(failed, [d2.id.as_str()]);
     f.refresh_once();
+    // Silent for longer than a reconnect takes.
+    f.set_live(&d2.id, |l| l.seen = 0);
     f.check_alerts(&f.rows());
     assert!(f
         .events(0, 100)
@@ -807,4 +809,150 @@ fn no_alert_for_what_someone_asked_for() {
     assert!(!codes.contains(&"device_offline".to_string()), "{codes:?}");
     assert!(!codes.contains(&"miner_stopped".to_string()), "{codes:?}");
     f.stop();
+}
+
+fn codes(f: &Fleet, id: &str) -> Vec<String> {
+    f.events(0, 100)
+        .into_iter()
+        .filter(|e| e.device_id.as_deref() == Some(id))
+        .map(|e| e.code)
+        .collect()
+}
+
+#[test]
+fn a_stop_sent_by_another_process_is_known_to_the_one_watching() {
+    // `erebor mining stop` opens its own controller on the same data folder: the app or
+    // agent watching the farm must still know the stop was asked for.
+    let c = tempfile::tempdir().unwrap();
+    let watcher = controller(c.path());
+    let (wa, wb) = (
+        SimAsic::start(SimKind::Whatsminer).unwrap(),
+        SimAsic::start(SimKind::Whatsminer).unwrap(),
+    );
+    let a = watcher.add_asic("127.0.0.1", wa.port, "a", None).unwrap();
+    let b = watcher.add_asic("127.0.0.1", wb.port, "b", None).unwrap();
+    watcher.refresh_once();
+    let with = |mining: Mining| {
+        let mut rows = watcher.rows();
+        for r in &mut rows {
+            (r.conn, r.mining) = (Conn::Online, mining);
+        }
+        rows
+    };
+    watcher.check_alerts(&with(Mining::Mining));
+    let cli = Fleet::open(c.path(), None).unwrap();
+    let res = cli.mining(
+        &cli.select(std::slice::from_ref(&a.id), None, false)
+            .unwrap(),
+        "stop",
+    );
+    assert_eq!(res[0].state, "completed", "{res:?}");
+    drop(cli);
+    // Both stop mining; only `b` was not asked to.
+    watcher.check_alerts(&with(Mining::Idle));
+    assert!(!codes(&watcher, &a.id).contains(&"miner_stopped".into()));
+    assert!(codes(&watcher, &b.id).contains(&"miner_stopped".into()));
+    watcher.stop();
+}
+
+#[test]
+fn a_short_silence_is_not_an_outage_a_long_one_is_said_once() {
+    let c = tempfile::tempdir().unwrap();
+    let f = controller(c.path());
+    let wm = SimAsic::start(SimKind::Whatsminer).unwrap();
+    let d = f.add_asic("127.0.0.1", wm.port, "m", None).unwrap();
+    f.refresh_once();
+    let up = f.rows();
+    assert!(up.iter().all(|r| r.conn == Conn::Online));
+    let mut down = up.clone();
+    for r in &mut down {
+        r.conn = Conn::Offline;
+    }
+    f.check_alerts(&up);
+    // A blip: gone and back within the grace, nothing to say either way.
+    f.check_alerts(&down);
+    f.check_alerts(&up);
+    let said = codes(&f, &d.id);
+    assert!(!said.contains(&"device_offline".into()), "{said:?}");
+    assert!(!said.contains(&"device_reconnected".into()), "{said:?}");
+    // Silent past the grace: an outage, said once however long it lasts.
+    f.check_alerts(&down);
+    f.set_live(&d.id, |l| l.seen -= OFFLINE_GRACE + 1);
+    f.check_alerts(&down);
+    f.check_alerts(&down);
+    let n = codes(&f, &d.id)
+        .iter()
+        .filter(|c| *c == "device_offline")
+        .count();
+    assert_eq!(n, 1);
+    // And its return is.
+    f.check_alerts(&up);
+    assert!(codes(&f, &d.id).contains(&"device_reconnected".into()));
+    f.stop();
+}
+
+#[test]
+fn the_list_and_the_alerts_judge_a_device_the_same_way() {
+    use super::history::issue;
+    let c = tempfile::tempdir().unwrap();
+    let f = controller(c.path());
+    let wm = SimAsic::start(SimKind::Whatsminer).unwrap();
+    f.add_asic("127.0.0.1", wm.port, "m", None).unwrap();
+    f.refresh_once();
+    let mut r = f.rows().remove(0);
+    (r.conn, r.mining, r.error, r.net_day) = (Conn::Online, Mining::Mining, None, Some(1.0));
+    (r.temp_c, r.max_temp_c, r.accepted, r.rejected) = (None, Some(80.0), 0, 0);
+    let code = |r: &DeviceRow| issue(r).map(|i| i.code);
+    assert_eq!(code(&r), None, "missing readings judge nothing");
+    // Temperature: below is fine, at the limit is hot (as `temperature_high`).
+    r.temp_c = Some(79.9);
+    assert_eq!(code(&r), None);
+    r.temp_c = Some(80.0);
+    assert_eq!(code(&r).as_deref(), Some("hot"));
+    r.temp_c = Some(f32::NAN);
+    assert_eq!(code(&r), None, "an invalid reading is not a reading");
+    r.temp_c = None;
+    // Rejected shares: exactly at the limit is not too many, above is (as `rejected_high`);
+    // fewer than 20 shares say nothing.
+    let limit = crate::config::Alerts::default().rejected_percent;
+    let at = (limit / 100.0 * 1000.0).round() as u64;
+    (r.accepted, r.rejected) = (1000 - at, at);
+    assert_eq!(code(&r), None);
+    (r.accepted, r.rejected) = (1000 - at - 10, at + 10);
+    assert_eq!(code(&r).as_deref(), Some("rejected"));
+    (r.accepted, r.rejected) = (0, 19);
+    assert_eq!(code(&r), None);
+    // Offline: a problem, unless it said goodbye on purpose.
+    r.conn = Conn::Offline;
+    assert_eq!(issue(&r).map(|i| i.level).as_deref(), Some("err"));
+    r.error = Some(AGENT_LEFT.into());
+    assert_eq!(code(&r), None);
+    f.stop();
+}
+
+#[test]
+fn polling_another_computer_reuses_one_checked_connection() {
+    let (c, a) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let f = controller(c.path());
+    let (s, code) = agent(a.path(), true);
+    let d = f.add_agent(&s.addr.to_string(), &code, None).unwrap();
+    let port = || f.idle.lock().unwrap()[&d.id].port_for_test();
+    f.engine(&d.id, "get_status", &Value::Null).unwrap();
+    let first = port();
+    for _ in 0..5 {
+        f.engine(&d.id, "get_status", &Value::Null).unwrap();
+        assert_eq!(port(), first, "the same connection");
+    }
+    // An agent that dropped it (restarted): noticed before use, a new one opened.
+    f.idle
+        .lock()
+        .unwrap()
+        .get_mut(&d.id)
+        .unwrap()
+        .close_for_test();
+    f.engine(&d.id, "get_status", &Value::Null).unwrap();
+    assert_ne!(port(), first);
+    // Removed: its connection goes too.
+    f.remove(&d.id).unwrap();
+    assert!(f.idle.lock().unwrap().is_empty());
 }

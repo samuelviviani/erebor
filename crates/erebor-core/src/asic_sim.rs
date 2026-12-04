@@ -106,14 +106,9 @@ fn serve(mut c: TcpStream, kind: SimKind, st: &Mutex<State>) {
     let body = if kind == SimKind::Broken {
         "<html>busy{".to_string()
     } else if kind == SimKind::Whatsminer && (req["cmd"] == "get_token" || req["enc"] == 1) {
-        whatsminer_write(&req, &mut st.lock().unwrap_or_else(|p| p.into_inner()))
+        whatsminer_write(&req, &mut crate::lock(st))
     } else {
-        reply(
-            kind,
-            cmd,
-            param,
-            &mut st.lock().unwrap_or_else(|p| p.into_inner()),
-        )
+        reply(kind, cmd, param, &mut crate::lock(st))
     };
     // Real firmware ends replies with a NUL byte.
     let _ = c.write_all(body.as_bytes());

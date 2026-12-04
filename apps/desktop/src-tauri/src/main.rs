@@ -71,12 +71,46 @@ fn rpc_call(st: &AppState, cmd: &str, args: Value) -> R<Value> {
     }
 }
 
+/// Status and config for the tray and the notifier, which both look every 5 s: one read
+/// serves both (a second asker within 4.9 s gets the same one).
+fn status_and_config(st: &AppState) -> (Value, Value) {
+    static LAST: std::sync::Mutex<Option<(std::time::Instant, Value, Value)>> =
+        std::sync::Mutex::new(None);
+    let mut last = erebor_core::lock(&LAST);
+    if let Some((at, s, c)) = &*last {
+        if at.elapsed() < std::time::Duration::from_millis(4900) {
+            return (s.clone(), c.clone());
+        }
+    }
+    let s = rpc_call(st, "get_status", Value::Null).unwrap_or_default();
+    let c = rpc_call(st, "get_config", Value::Null).unwrap_or_default();
+    *last = Some((std::time::Instant::now(), s.clone(), c.clone()));
+    (s, c)
+}
+
+/// What the tray shows now, per line: a line is rewritten only when its text changes.
+#[derive(Default)]
+struct Shown(std::collections::HashMap<String, String>);
+
+impl Shown {
+    fn changed(&mut self, key: &str, text: &str) -> bool {
+        if self.0.get(key).is_some_and(|t| t == text) {
+            return false;
+        }
+        self.0.insert(key.to_string(), text.to_string());
+        true
+    }
+}
+
 /// Bring the window back (tray, second launch, dock icon).
 fn show_main(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        // The pages poll only while shown (`lib/visible.ts`): hiding to the tray doesn't
+        // change the page's visibility on every system.
+        let _ = tauri::Emitter::emit(&w, "window-visible", true);
     }
 }
 
@@ -244,9 +278,9 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
     std::thread::spawn(move || {
         let mut fleet_shown = false;
         let mut device_lines: Vec<tauri::menu::MenuItem<tauri::Wry>> = Vec::new();
+        let mut shown = Shown::default();
         loop {
-            let s = rpc_call(&live, "get_status", Value::Null).unwrap_or_default();
-            let c = rpc_call(&live, "get_config", Value::Null).unwrap_or_default();
+            let (s, c) = status_and_config(&live);
             let it = c["language"] == "it";
             let l = |i: &str, e: &str| if it { i.to_string() } else { e.to_string() };
             let h = s["stats"]["hashrate10s"]
@@ -254,12 +288,14 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
                 .or_else(|| s["stats"]["hashrate60s"].as_f64())
                 .filter(|h| *h > 0.0 && s["state"] == "running");
             let label = h.map(hashrate);
-            #[cfg(target_os = "macos")]
-            let _ = tray.set_title(label.as_deref());
-            let _ = tray.set_tooltip(Some(match &label {
-                Some(l) => format!("Erebor · {l}"),
-                None => "Erebor".to_string(),
-            }));
+            if shown.changed("title", label.as_deref().unwrap_or_default()) {
+                #[cfg(target_os = "macos")]
+                let _ = tray.set_title(label.as_deref());
+                let _ = tray.set_tooltip(Some(match &label {
+                    Some(l) => format!("Erebor · {l}"),
+                    None => "Erebor".to_string(),
+                }));
+            }
 
             let on =
                 matches!(s["state"].as_str(), Some("running" | "paused")) || !s["held"].is_null();
@@ -282,17 +318,24 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
                     _ => l("Mining inattivo", "Not mining"),
                 }
             };
-            let _ = state_line.set_text(state);
-            let _ = toggle.set_text(if on {
+            if shown.changed("state", &state) {
+                let _ = state_line.set_text(state);
+            }
+            let toggle_text = if on {
                 l("Ferma il mining", "Stop mining")
             } else {
                 l("Avvia il mining", "Start mining")
-            });
+            };
+            if shown.changed("toggle", &toggle_text) {
+                let _ = toggle.set_text(toggle_text);
+            }
             let preset = c["performance"][mode_field(&s)]
                 .as_str()
                 .unwrap_or_default();
-            for (m, id) in modes.iter().zip(MODES) {
-                let _ = m.set_checked(preset == id);
+            if shown.changed("mode", preset) {
+                for (m, id) in modes.iter().zip(MODES) {
+                    let _ = m.set_checked(preset == id);
+                }
             }
 
             // The other devices, when there are any.
@@ -311,10 +354,13 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
                     o["mining"].as_u64(),
                 );
                 let (on, all, mining) = (on.unwrap_or(0), all.unwrap_or(0), mining.unwrap_or(0));
-                let _ = fleet_line.set_text(l(
+                let text = l(
                     &format!("Dispositivi: {on}/{all} online · {mining} in mining"),
                     &format!("Devices: {on}/{all} online · {mining} mining"),
-                ));
+                );
+                if shown.changed("fleet", &text) {
+                    let _ = fleet_line.set_text(text);
+                }
             }
             if others != fleet_shown {
                 fleet_shown = others;
@@ -349,7 +395,10 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
             if let Some(w) = o["powerW"].as_f64().filter(|w| *w > 0.0) {
                 parts.push(format!("{w:.0} W"));
             }
-            let _ = money_line.set_text(parts.join(" · "));
+            let money = parts.join(" · ");
+            if shown.changed("money", &money) {
+                let _ = money_line.set_text(money);
+            }
             // One line per device: name, speed or state, hottest sensor.
             let rows: Vec<String> = if others {
                 f["devices"]
@@ -380,8 +429,9 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
                 Vec::new()
             };
             if rows.len() != device_lines.len() {
-                for d in device_lines.drain(..) {
+                for (i, d) in device_lines.drain(..).enumerate() {
                     let _ = menu.remove(&d);
+                    shown.0.remove(&format!("device_{i}"));
                 }
                 for (i, _) in rows.iter().enumerate() {
                     if let Ok(d) = tauri::menu::MenuItem::with_id(
@@ -396,8 +446,10 @@ fn tray(app: &tauri::App, st: Arc<AppState>) -> tauri::Result<()> {
                     }
                 }
             }
-            for (d, text) in device_lines.iter().zip(&rows) {
-                let _ = d.set_text(text);
+            for (i, (d, text)) in device_lines.iter().zip(&rows).enumerate() {
+                if shown.changed(&format!("device_{i}"), text) {
+                    let _ = d.set_text(text);
+                }
             }
             std::thread::sleep(std::time::Duration::from_secs(5));
         }
@@ -443,12 +495,11 @@ fn notifier(app: tauri::AppHandle, st: Arc<AppState>, data_dir: PathBuf) {
         let problem = |v: &Value| matches!(v["level"].as_str(), Some("warning" | "error"));
         loop {
             std::thread::sleep(std::time::Duration::from_secs(5));
-            let status = rpc_call(&st, "get_status", Value::Null).unwrap_or_default();
+            let (status, config) = status_and_config(&st);
             if status["demo"] == true {
                 (last_alert, last_event) = (None, None);
                 continue;
             }
-            let config = rpc_call(&st, "get_config", Value::Null).unwrap_or_default();
             let lang = config["language"].as_str().unwrap_or("en");
             let n: Notify = serde_json::from_value(config["notify"].clone()).unwrap_or_default();
             let silent = notify::quiet_now(&n);
@@ -758,6 +809,7 @@ fn main() {
                             if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
                                 api.prevent_close();
                                 let _ = w2.hide();
+                                let _ = tauri::Emitter::emit(&w2, "window-visible", false);
                             }
                         });
                     }
@@ -787,7 +839,7 @@ fn main() {
         if let tauri::RunEvent::Exit = event {
             if let Some(s) = handle.try_state::<Arc<AppState>>() {
                 // Controllers hear goodbye: quitting isn't an outage to alert about.
-                drop(s.remote.lock().unwrap_or_else(|p| p.into_inner()).take());
+                drop(erebor_core::lock(&s.remote).take());
                 if let Backend::Local(e) = &s.backend {
                     erebor_core::engine::lock(e).stop("app_exit");
                 }

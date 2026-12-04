@@ -3,7 +3,11 @@
 
 use crate::sys::{Components, System};
 use serde::Serialize;
+use std::io::{BufRead, BufReader};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -75,10 +79,12 @@ pub struct GpuLive {
     pub power_stock_w: Option<f64>,
 }
 
-/// GPU readings spawn a process (nvidia-smi): poll at most every few seconds and back
-/// off for a minute when no source answers.
+/// How often the cards are read; a stopped `nvidia-smi` is started again after
+/// `GPU_RETRY` (no NVIDIA driver, a driver update, a crash).
 const GPU_POLL: std::time::Duration = std::time::Duration::from_secs(4);
 const GPU_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
+/// What `nvidia-smi` is asked for each card, in `parse_nvidia_smi_live`'s order.
+const NVIDIA_FIELDS: &str = "name,temperature.gpu,utilization.gpu,power.draw,fan.speed,memory.used,memory.total,power.limit,power.default_limit";
 
 pub struct Monitor {
     sys: System,
@@ -86,6 +92,98 @@ pub struct Monitor {
     rapl: Rapl,
     gpus: Vec<GpuLive>,
     gpus_at: Option<std::time::Instant>,
+    nvidia: Option<NvidiaStream>,
+}
+
+/// One `nvidia-smi` printing every card's readings each `GPU_POLL` (`-lms`), read on its
+/// own thread: one process (and one driver load) instead of a new one every few seconds.
+/// When it ends it is started again after `GPU_RETRY`; dropped with the monitor, it is
+/// killed, so nothing is left running.
+/// The last whole round of readings and when it came.
+type Round = Arc<Mutex<Option<(Instant, Vec<GpuLive>)>>>;
+
+struct NvidiaStream {
+    latest: Round,
+    child: Arc<Mutex<Option<std::process::Child>>>,
+    stop: Arc<AtomicBool>,
+}
+
+impl NvidiaStream {
+    fn start() -> Self {
+        let s = Self {
+            latest: Arc::default(),
+            child: Arc::default(),
+            stop: Arc::default(),
+        };
+        let (latest, child, stop) = (s.latest.clone(), s.child.clone(), s.stop.clone());
+        let query = format!("--query-gpu=count,index,{NVIDIA_FIELDS}");
+        let every = GPU_POLL.as_millis().to_string();
+        let lock = |m: &Arc<Mutex<Option<std::process::Child>>>| crate::lock(m).take();
+        let _ = std::thread::Builder::new()
+            .name("nvidia-smi".into())
+            .spawn(move || {
+                while !stop.load(Ordering::SeqCst) {
+                    let spawned = crate::command("nvidia-smi")
+                        .args([&query, "--format=csv,noheader,nounits", "-lms", &every])
+                        .stdin(Stdio::null())
+                        .stderr(Stdio::null())
+                        .stdout(Stdio::piped())
+                        .spawn();
+                    if let Ok(mut c) = spawned {
+                        let out = c.stdout.take();
+                        *crate::lock(&child) = Some(c);
+                        let mut round = Vec::new();
+                        for line in out.into_iter().flat_map(|o| BufReader::new(o).lines()) {
+                            let Ok(line) = line else { break };
+                            if let Some(cards) = stream_line(&line, &mut round) {
+                                *crate::lock(&latest) = Some((Instant::now(), cards));
+                            }
+                        }
+                        // Ended (or killed by `drop`): reaped either way.
+                        if let Some(mut c) = lock(&child) {
+                            let _ = c.kill();
+                            let _ = c.wait();
+                        }
+                    }
+                    let t = Instant::now();
+                    while t.elapsed() < GPU_RETRY && !stop.load(Ordering::SeqCst) {
+                        std::thread::sleep(std::time::Duration::from_millis(200));
+                    }
+                }
+            });
+        s
+    }
+
+    /// The last round, unless the stream has gone quiet (stalled or ended).
+    fn latest(&self) -> Option<Vec<GpuLive>> {
+        let l = crate::lock(&self.latest);
+        l.as_ref()
+            .filter(|(t, _)| t.elapsed() < GPU_POLL * 3)
+            .map(|(_, g)| g.clone())
+    }
+}
+
+impl Drop for NvidiaStream {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(mut c) = crate::lock(&self.child).take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+/// One line of the stream, `count, index, <NVIDIA_FIELDS>`: the cards once the last
+/// line of a round is in (a round with a line missing is dropped).
+fn stream_line(line: &str, round: &mut Vec<GpuLive>) -> Option<Vec<GpuLive>> {
+    let mut f = line.splitn(3, ',');
+    let count: usize = f.next()?.trim().parse().ok()?;
+    let index: usize = f.next()?.trim().parse().ok()?;
+    if index == 0 {
+        round.clear();
+    }
+    round.extend(parse_nvidia_smi_live(f.next()?));
+    (index + 1 == count && round.len() == count).then(|| std::mem::take(round))
 }
 
 impl Default for Monitor {
@@ -105,18 +203,28 @@ impl Monitor {
             rapl: Rapl::default(),
             gpus: Vec::new(),
             gpus_at: None,
+            nvidia: None,
         }
     }
 
     fn live_gpus(&mut self) -> Vec<GpuLive> {
-        let wait = if self.gpus.is_empty() {
-            GPU_RETRY
-        } else {
-            GPU_POLL
-        };
-        if self.gpus_at.is_none_or(|t| t.elapsed() >= wait) {
-            self.gpus_at = Some(std::time::Instant::now());
-            self.gpus = read_gpus_live();
+        let first = self.gpus_at.is_none();
+        if first || self.gpus_at.is_some_and(|t| t.elapsed() >= GPU_POLL) {
+            self.gpus_at = Some(Instant::now());
+            // The first read answers at once (one-shot callers: `erebor doctor`); the
+            // stream starts on the second, from a monitor that keeps reading. macOS has
+            // no NVIDIA driver: nothing to start there.
+            let nvidia = if cfg!(target_os = "macos") {
+                Vec::new()
+            } else if first {
+                nvidia_once()
+            } else {
+                self.nvidia
+                    .get_or_insert_with(NvidiaStream::start)
+                    .latest()
+                    .unwrap_or_default()
+            };
+            self.gpus = read_gpus_live(nvidia);
         }
         self.gpus.clone()
     }
@@ -366,16 +474,21 @@ fn foreign_miners(
     v
 }
 
-fn read_gpus_live() -> Vec<GpuLive> {
-    let mut nvidia = run(
+/// One `nvidia-smi` read, for the first reading of a monitor.
+fn nvidia_once() -> Vec<GpuLive> {
+    run(
         "nvidia-smi",
         &[
-            "--query-gpu=name,temperature.gpu,utilization.gpu,power.draw,fan.speed,memory.used,memory.total,power.limit,power.default_limit",
+            &format!("--query-gpu={NVIDIA_FIELDS}"),
             "--format=csv,noheader,nounits",
         ],
     )
     .map(|o| parse_nvidia_smi_live(&o))
-    .unwrap_or_default();
+    .unwrap_or_default()
+}
+
+/// The NVIDIA cards' readings completed, plus the AMD cards'.
+fn read_gpus_live(mut nvidia: Vec<GpuLive>) -> Vec<GpuLive> {
     // Some drivers answer "[N/A]" to every power field of the query (595 on an RTX 4060)
     // yet print the card's power samples in the full report: asked only when needed.
     if nvidia.iter().any(|g| g.power_w.is_none()) {
@@ -715,6 +828,26 @@ mod tests {
         if let Some(t) = l.cpu_temp_c {
             assert!(t > 0.0 && t < 150.0);
         }
+    }
+
+    #[test]
+    fn the_nvidia_stream_gives_whole_rounds_only() {
+        let mut round = Vec::new();
+        let l0 = "2, 0, RTX 4070, 61, 98, 182.35, 55, 7012, 12282, 160.00, 200.00";
+        let l1 = "2, 1, RTX 3060, 55, 90, 120.00, 50, 4000, 12288, 170.00, 170.00";
+        assert!(stream_line(l0, &mut round).is_none());
+        let g = stream_line(l1, &mut round).unwrap();
+        assert_eq!(
+            (g[0].name.as_str(), g[1].name.as_str()),
+            ("RTX 4070", "RTX 3060")
+        );
+        assert_eq!(g[1].power_stock_w, Some(170.0));
+        // A round with a card missing (a line lost) is dropped; the next one starts clean.
+        assert!(stream_line(l1, &mut round).is_none());
+        assert!(stream_line(l0, &mut round).is_none());
+        assert_eq!(stream_line(l1, &mut round).unwrap().len(), 2);
+        // An error line ("No devices were found") changes nothing.
+        assert!(stream_line("No devices were found", &mut round).is_none());
     }
 
     #[test]

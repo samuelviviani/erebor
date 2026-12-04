@@ -33,7 +33,7 @@ impl Fleet {
                         ),
                         Err(e) => ("failed".to_string(), Some(e), Value::Null),
                     };
-                    out.lock().unwrap_or_else(|p| p.into_inner()).push((
+                    crate::lock(&out).push((
                         i,
                         OpResult {
                             id: d.id.clone(),
@@ -275,14 +275,7 @@ impl Fleet {
             let f = self.local.as_ref().ok_or("local_unavailable")?;
             return f(cmd, args);
         }
-        // ponytail: one TLS connection per call (status every 2 s); reuse the stream's
-        // link if the handshake ever shows up.
-        d.fingerprint.as_deref().ok_or("not_paired")?;
-        let mut l = self.link(&d)?;
-        if l.hello["paired"] == false {
-            return Err("unauthorized".into());
-        }
-        match l.call("engine", &json!({"cmd": cmd, "args": args})) {
+        match self.pooled(&d, |l| l.call("engine", &json!({"cmd": cmd, "args": args}))) {
             // An agent from before `engine`.
             Err(e) if e == "unknown_command" => Err("agent_update_required".into()),
             r => r,
@@ -321,15 +314,12 @@ impl Fleet {
         if d.kind == DeviceKind::Asic || d.id == LOCAL_ID {
             return Err("no_controller".into());
         }
-        d.fingerprint.as_deref().ok_or("not_paired")?;
-        let mut l = self.link(&d)?;
-        if l.hello["paired"] == false {
-            return Err("unauthorized".into());
-        }
-        if l.hello["controller"] != true {
-            return Err("no_controller".into());
-        }
-        l.call("controller", &json!({"cmd": cmd, "args": args}))
+        self.pooled(&d, |l| {
+            if l.hello["controller"] != true {
+                return Err("no_controller".into());
+            }
+            l.call("controller", &json!({"cmd": cmd, "args": args}))
+        })
     }
 
     /// Read-only commands for one device: logs, coins, stats, miners, telemetry.

@@ -33,9 +33,9 @@ import {
 } from "../components/PayoutChoice";
 import { DefenderConsent, JobProgress, MinerSetup } from "../components/shared";
 import { Button, cx, Field, IconTile, Input, Segmented } from "../components/ui";
-import { api, errorText, type AppConfig, type HardwareInfo } from "../lib/api";
+import { api, type AppConfig, type HardwareInfo } from "../lib/api";
 import { shortAddress } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
+import { toastError, useT } from "../lib/i18n";
 import { useAppPick } from "../lib/store";
 
 // Three questions at most: where earnings go, prepare the PC, start.
@@ -44,27 +44,18 @@ type Step = (typeof STEPS)[number];
 
 export default function Onboarding() {
   const t = useT();
-  const {
-    config,
-    saveConfig,
-    toast,
-    info,
-    status,
-    refreshStatus,
-    setPage,
-    setupLocal,
-    setSetupLocal,
-  } = useAppPick(
-    "config",
-    "saveConfig",
-    "toast",
-    "info",
-    "status",
-    "refreshStatus",
-    "setPage",
-    "setupLocal",
-    "setSetupLocal",
-  );
+  const { config, saveConfig, info, status, refreshStatus, setPage, setupLocal, setSetupLocal } =
+    useAppPick(
+      "config",
+      "saveConfig",
+      "toast",
+      "info",
+      "status",
+      "refreshStatus",
+      "setPage",
+      "setupLocal",
+      "setSetupLocal",
+    );
   // First choice: mine here, or manage devices (no mining setup needed for that).
   const [use, setUse] = useState<"mining" | "devices">(
     config!.defaultView === "devices" ? "devices" : "mining",
@@ -79,7 +70,6 @@ export default function Onboarding() {
   const [ownLater, setOwnLater] = useState(false);
   const [saving, setSaving] = useState(false);
   const [skipDefender, setSkipDefender] = useState(false);
-  const lang = draft.language;
   const demo = draft.demoMode;
   const live = config!; // backend copy: the installed miner lands there directly
   const job = status?.job;
@@ -120,7 +110,7 @@ export default function Onboarding() {
     api
       .installMiner(kind)
       .then(refreshStatus)
-      .catch((e) => toast("error", translateError(lang, errorText(e))));
+      .catch((e) => toastError(e));
   }, [
     step,
     hw,
@@ -154,7 +144,7 @@ export default function Onboarding() {
       setSetupLocal(false);
       setPage("devices");
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     } finally {
       setSaving(false);
     }
@@ -175,7 +165,7 @@ export default function Onboarding() {
         await refreshStatus();
       }
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     } finally {
       setSaving(false);
     }

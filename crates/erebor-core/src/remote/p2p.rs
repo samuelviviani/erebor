@@ -64,9 +64,7 @@ fn run<T: Send + 'static>(f: impl std::future::Future<Output = T> + Send + 'stat
     rx.recv().ok()
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|p| p.into_inner())
-}
+use crate::lock;
 
 fn key(data_dir: &Path) -> Result<SecretKey, String> {
     let p = dir(data_dir).join("p2p.key");

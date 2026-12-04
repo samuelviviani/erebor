@@ -121,6 +121,20 @@ impl Performance {
         (self.limits(), self.gpu_percent(), self.gpu_power_limit_w)
     }
 
+    /// Max on the graphics card is its stock power: a power limit still set (typed in,
+    /// or left by the efficiency search) is dropped when a change moves the card to Max
+    /// without touching the limit, so the driver goes back to the card's default limit
+    /// (never above it: Erebor has no overclocking). One rule for every interface: the
+    /// engine applies it to each saved config (app, tray, CLI, fleet profiles, agents).
+    pub fn settle(&mut self, before: &Performance) {
+        if self.gpu_preset == Preset::Performance
+            && before.gpu_preset != Preset::Performance
+            && self.gpu_power_limit_w == before.gpu_power_limit_w
+        {
+            self.gpu_power_limit_w = None;
+        }
+    }
+
     /// Share of the graphics card to use, percent (100: the miner's own full load).
     pub fn gpu_percent(&self) -> u8 {
         match self.gpu_preset {
@@ -734,23 +748,14 @@ impl AppConfig {
                 return Err(format!("coin_pools.{id}: invalid backup pool"));
             }
         }
-        if self.coin != AUTO_COIN && !self.coin_wallets.contains_key(&self.coin) {
+        if self.coin != AUTO_COIN {
             let c = crate::coins::find(&self.coin).ok_or("coin: unknown")?;
-            let payout = wallet::payout_kind(&self.wallet);
-            let unmineable = wallet::via_unmineable(payout);
-            // GPU coins are mined on Kryptex or unMineable: Kryptex ID or unMineable payout.
-            if c.device == crate::coins::Device::Gpu
-                && !self.wallet.is_empty()
-                && payout != Some(wallet::AddressKind::Kryptex)
-                && !unmineable
-            {
-                return Err("kryptex_or_btc_required".into());
-            }
-            if c.host.is_none() && !(unmineable && c.unmineable_host.is_some()) {
-                return Err("own_wallet_required".into());
-            }
-            if unmineable && c.unmineable_host.is_none() {
-                return Err("not_on_unmineable".into());
+            // The engine's rule (Engine::can_start): a coin saved here can also be started.
+            // A missing payout is not an invalid setting, only one still to make.
+            let own = self.coin_wallets.contains_key(&self.coin);
+            match wallet::payout_blocker(c, &self.wallet, own, self.demo_mode) {
+                None | Some("wallet_missing") => {}
+                Some(b) => return Err(b.into()),
             }
         }
         Ok(())

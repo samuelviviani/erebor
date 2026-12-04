@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import {
-  errorText,
   fleet,
   type Capability,
   type Conn,
@@ -25,7 +24,7 @@ import {
   type OpResult,
 } from "../lib/api";
 import { hashrate, money } from "../lib/format";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { toastError, translateError, useLang, useT } from "../lib/i18n";
 import { useApp, useAppPick } from "../lib/store";
 import {
   DropdownMenu,
@@ -42,6 +41,7 @@ import {
 } from "./shadcn/chart";
 import { Tabs, TabsList, TabsTrigger } from "./shadcn/tabs";
 import { Badge, Button, Card, cx, Input, Modal, Segmented, Select, Tip } from "./ui";
+import { everyVisible } from "../lib/visible";
 
 export const KIND_ICON: Record<DeviceKind, typeof Cpu> = {
   local_pc: Monitor,
@@ -57,8 +57,7 @@ export function useFleetPolling() {
   const refresh = useApp((s) => s.refreshFleet);
   useEffect(() => {
     refresh();
-    const id = setInterval(refresh, 3000);
-    return () => clearInterval(id);
+    return everyVisible(refresh, 3000);
   }, [refresh]);
 }
 
@@ -224,10 +223,10 @@ export function HistoryChart({ id }: { id: string | null }) {
         .then((x) => alive && setH(x))
         .catch(() => {});
     load();
-    const i = setInterval(load, 60_000);
+    const stop = everyVisible(load, 60_000);
     return () => {
       alive = false;
-      clearInterval(i);
+      stop();
     };
   }, [id, secs]);
   const currency = useApp((s) => s.fleet?.overview.money[0]?.currency ?? "EUR");
@@ -550,40 +549,36 @@ export function tempTone(r: Pick<DeviceRow, "tempC" | "maxTempC">) {
 export type Issue = { level: "err" | "warn"; text: string };
 
 /**
- * What needs looking at on a device, the most serious first; null when it is fine. The
- * same reasons the alerts use, in words, so the list says why without opening it.
+ * What needs looking at on a device, in words: the engine judges it (`row.issue`, the
+ * alerts' own thresholds), the list only says why without opening it.
  */
 export function useIssue() {
   const t = useT();
   const lang = useLang();
   const ago = useAgo();
   return (r: DeviceRow): Issue | null => {
-    if (r.conn !== "online")
-      return {
-        level: "err",
-        text:
-          r.conn === "offline"
-            ? t("fleet.why.offline", { ago: ago(r.lastSeen) })
-            : t(`fleet.conn.${r.conn}`),
-      };
-    if (r.mining === "error")
-      return {
-        level: "err",
-        text: r.error ? translateError(lang, r.error) : t("fleet.mining.error"),
-      };
-    const max = r.maxTempC;
-    if (r.tempC != null && max != null && r.tempC >= max)
-      return { level: "warn", text: t("fleet.why.hot", { t: Math.round(r.tempC), max }) };
-    if (r.error) return { level: "warn", text: translateError(lang, r.error) };
-    const shares = r.accepted + r.rejected;
-    if (r.alerts && shares >= 20 && (r.rejected / shares) * 100 >= r.alerts.rejectedPercent)
-      return {
-        level: "warn",
-        text: t("fleet.why.rejected", { p: Math.round((r.rejected / shares) * 100) }),
-      };
-    if (r.netDay != null && r.netDay < 0 && r.mining === "mining")
-      return { level: "warn", text: t("fleet.why.loss", { v: money(r.netDay, r.currency, lang) }) };
-    return null;
+    const i = r.issue;
+    if (!i) return null;
+    const v = i.value ?? 0;
+    const text = (() => {
+      switch (i.code) {
+        case "offline":
+          return t("fleet.why.offline", { ago: ago(r.lastSeen) });
+        case "conn":
+          return t(`fleet.conn.${r.conn}`);
+        case "mining_error":
+          return r.error ? translateError(lang, r.error) : t("fleet.mining.error");
+        case "hot":
+          return t("fleet.why.hot", { t: Math.round(v), max: r.maxTempC ?? "" });
+        case "error":
+          return translateError(lang, r.error ?? "");
+        case "rejected":
+          return t("fleet.why.rejected", { p: Math.round(v) });
+        case "loss":
+          return t("fleet.why.loss", { v: money(v, r.currency, lang) });
+      }
+    })();
+    return { level: i.level, text };
   };
 }
 
@@ -663,10 +658,8 @@ export function GroupPicker({
   className?: string;
 }) {
   const t = useT();
-  const lang = useLang();
-  const { fleet: data, refreshFleet, toast } = useAppPick("fleet", "refreshFleet", "toast");
+  const { fleet: data, refreshFleet } = useAppPick("fleet", "refreshFleet");
   const [naming, setNaming] = useState<string | null>(null);
-  const fail = (e: unknown) => toast("error", translateError(lang, errorText(e)));
   if (naming != null)
     return (
       <form
@@ -681,7 +674,7 @@ export function GroupPicker({
             await onPick(g.id);
             await refreshFleet();
           } catch (err) {
-            fail(err);
+            toastError(err);
           }
         }}
       >
@@ -709,7 +702,7 @@ export function GroupPicker({
       label={value === undefined ? t("fleet.assignGroup") : t("fleet.group")}
       onChange={(v) => {
         if (v === "new") setNaming("");
-        else if (v !== "pick") onPick(v === "none" ? null : Number(v)).catch(fail);
+        else if (v !== "pick") onPick(v === "none" ? null : Number(v)).catch(toastError);
       }}
       items={[
         ...(value === undefined ? [{ value: "pick", label: t("fleet.assignGroup") }] : []),

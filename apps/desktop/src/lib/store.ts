@@ -8,7 +8,6 @@ import {
   fleet,
   own,
   setTarget,
-  statusOf,
   type AppConfig,
   type AppInfo,
   type FleetEvent,
@@ -16,6 +15,7 @@ import {
   type Preset,
   type Status,
 } from "./api";
+import { onShown } from "./visible";
 
 export type Page =
   | "dashboard"
@@ -77,27 +77,12 @@ const launch = (p: AppConfig["performance"]) =>
 export const HISTORY = 150;
 
 /**
- * Each computer's readings, kept while another one is shown and still read in the
- * background (`readKept`): back on it, its charts have no hole. What is older than the
- * charts' span is dropped; a break only for a time it could not be read (offline).
+ * Each computer's readings as last drawn. The engine keeps its own 5 minutes
+ * (`readings`), read back when a computer is shown again or the window comes back: the
+ * charts have no hole. Only an engine too old to keep them falls back to these, with a
+ * break for the time it was not read.
  */
 const kept = new Map<string, Sample[]>();
-const reading = new Set<string>();
-/** Computers shown before go on being sampled, every 2 s like the shown one. */
-function readKept() {
-  const shown = useApp.getState().target ?? "local";
-  for (const key of kept.keys()) {
-    if (key === shown || reading.has(key)) continue;
-    reading.add(key);
-    statusOf(key === "local" ? null : key)
-      .then((st) => {
-        if ((useApp.getState().target ?? "local") === key) return; // shown meanwhile
-        kept.set(key, [...(kept.get(key) ?? []), toSample(st)].slice(-HISTORY));
-      })
-      .catch(() => {})
-      .finally(() => reading.delete(key));
-  }
-}
 function toSample(status: Status): Sample {
   const h = status.hardware;
   return {
@@ -203,6 +188,8 @@ interface AppStore {
   clearNotes: () => void;
   init: () => Promise<void>;
   refreshStatus: () => Promise<void>;
+  /** The shown computer's last 5 minutes of readings, from its engine. */
+  loadHistory: () => Promise<void>;
   /** Persist a modified config; returns the saved config or throws an error string. */
   saveConfig: (next: AppConfig) => Promise<AppConfig>;
   exitDemo: () => Promise<void>;
@@ -385,6 +372,7 @@ export const useApp = create<AppStore>((set, get) => ({
     if (s.target == null) set({ ownConfig: s.config, ownInfo: s.info });
     setTarget(id);
     kept.set(s.target ?? "local", s.history);
+    if (kept.size > 50) kept.delete(kept.keys().next().value!);
     set({
       target: id,
       status: null,
@@ -403,6 +391,7 @@ export const useApp = create<AppStore>((set, get) => ({
       const [info, config] = await Promise.all([api.appInfo(), api.getConfig()]);
       if (get().target !== id) return;
       set({ info, config: view(config) });
+      await get().loadHistory();
       await get().refreshStatus();
     } catch (e) {
       // Unreachable or too old: back to this computer, the caller says why.
@@ -484,6 +473,7 @@ export const useApp = create<AppStore>((set, get) => ({
           ? { page: "devices" as Page }
           : {}),
       });
+      await get().loadHistory();
       await Promise.all([get().refreshFleet(), get().refreshStatus()]);
       // Back on the computer last shown, if it is still there and answering.
       const saved = readTarget();
@@ -512,8 +502,20 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ loadError: errorText(e) });
     }
   },
+  loadHistory: async () => {
+    const target = get().target;
+    try {
+      const { now, readings } = await api.readings();
+      if (get().target !== target || readings.length === 0) return;
+      // Its clock, lined up with this one's.
+      const shift = Date.now() - now;
+      set({ history: readings.map((r) => ({ ...r, ts: r.ts + shift })) });
+    } catch {
+      // An engine without its own history: the one drawn here, with a break.
+      if (get().target === target) set({ history: resume(get().history) });
+    }
+  },
   refreshStatus: async () => {
-    readKept();
     try {
       const prev = get().status;
       const target = get().target;
@@ -609,3 +611,8 @@ export function useAppPick<K extends keyof AppStore>(...keys: K[]): Pick<AppStor
     }),
   );
 }
+
+// Back on screen: the readings recorded meanwhile, from the engine.
+onShown((v) => {
+  if (v) void useApp.getState().loadHistory();
+});

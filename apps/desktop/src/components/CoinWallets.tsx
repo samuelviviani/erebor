@@ -3,7 +3,6 @@ import { RadioGroup, RadioGroupCard } from "./shadcn/radio-group";
 import { useEffect, useState } from "react";
 import {
   api,
-  errorText,
   openExternal,
   type CoinOption,
   type CoinPool,
@@ -11,7 +10,7 @@ import {
   type Requirement,
   type WalletError,
 } from "../lib/api";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { toastError, useT } from "../lib/i18n";
 import { useApp, useAppPick } from "../lib/store";
 import { Checkbox } from "./shadcn/checkbox";
 import { CoinIcon } from "./CoinIcon";
@@ -27,14 +26,6 @@ const NO_CHOICE: CoinPoolChoice = {
   tls: false,
   backup: "",
 };
-
-/** Blockers an own wallet for that coin removes (the others are about the hardware). */
-export const PAYOUT_BLOCKERS = [
-  "wallet_missing",
-  "own_wallet_required",
-  "not_on_unmineable",
-  "kryptex_or_btc_required",
-];
 
 /** Pools per coin from the engine, loaded once per page. */
 export function useCoinPools() {
@@ -75,14 +66,8 @@ export function CoinSheet({
   const savedChoice = c.coinPools?.[coin.id] ?? NO_CHOICE;
   const mode = payoutMode(c.wallet);
   const payout = c.wallet ? t(`payout.${mode}.short`) : t("wallet.none");
-  // With an own wallet saved the engine reports no payout blocker: redo its checks.
-  const unmineable = mode === "bitcoin" || mode === "convert";
-  const viaUnmineable = unmineable && !!c.wallet && !!coin.unmineableHost;
-  const mainBlocked = saved
-    ? (!c.wallet && !c.demoMode) ||
-      (!coin.host && !viaUnmineable) ||
-      (!!c.wallet && unmineable && !coin.unmineableHost)
-    : PAYOUT_BLOCKERS.includes(option.blocker ?? "");
+  // Whether the main payout alone reaches this coin, as the engine decides it.
+  const mainBlocked = option.mainPayoutBlocker != null;
 
   const [own, setOwn] = useState(!!saved || mainBlocked);
   const [inAuto, setInAuto] = useState(!c.autoExclude?.includes(coin.id));
@@ -159,7 +144,7 @@ export function CoinSheet({
       toast("info", t("sheet.saved", { c: coin.name }));
       onClose();
     } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
+      toastError(e);
     } finally {
       setSaving(false);
     }
@@ -448,7 +433,6 @@ const REQ_ICON = {
 function Checklist({ option }: { option: CoinOption }) {
   const t = useT();
   const toast = useApp((s) => s.toast);
-  const lang = useLang();
   const { coin } = option;
   const [installing, setInstalling] = useState(false);
   const text = (r: Requirement) =>
@@ -461,7 +445,7 @@ function Checklist({ option }: { option: CoinOption }) {
       await api.installMiner(coin.miner);
       toast("info", t("req.installing", { m: MINER_LABEL[coin.miner] }));
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
       setInstalling(false);
     }
   };

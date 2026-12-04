@@ -352,6 +352,8 @@ impl Fleet {
         // Best effort: tell the agent to forget us; tell a gateway to drop the ASIC.
         if d.kind != DeviceKind::Asic {
             let _ = self.agent_call(&d, "unpair", &Value::Null);
+            // Its kept connection goes with it.
+            crate::lock(&self.idle).remove(&d.id);
         } else if let Some(g) = d.gateway.as_deref().and_then(|g| self.device(g).ok()) {
             let _ = self.agent_call(&g, "asics.remove", &json!({"id": d.id}));
         }
@@ -359,12 +361,7 @@ impl Fleet {
             .execute("DELETE FROM devices WHERE id = ?1", params![d.id])
             .map_err(db_err)?;
         self.live().remove(&d.id);
-        if let Some(stop) = self
-            .watchers
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .remove(&d.id)
-        {
+        if let Some(stop) = crate::lock(&self.watchers).remove(&d.id) {
             stop.store(true, Ordering::SeqCst);
         }
         self.event(None, "info", "device_removed", Some(&d.name));

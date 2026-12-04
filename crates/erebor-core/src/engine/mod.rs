@@ -248,6 +248,11 @@ pub struct CoinOption {
     pub coin: Coin,
     /// Why it cannot be mined here, if so ("no_gpu", "kryptex_or_btc_required", …).
     pub blocker: Option<&'static str>,
+    /// Why the main payout alone could not reach it (its own wallet aside), if so.
+    pub main_payout_blocker: Option<&'static str>,
+    /// Place in the automatic choice's order (0: what it mines), when it is a candidate
+    /// and can be compared. Same order as the switches, so lists never guess it.
+    pub auto_rank: Option<usize>,
     /// Everything mining it takes on this PC, met or not (hardware, system, miner, payout).
     pub requirements: Vec<Requirement>,
     pub miner_installed: bool,
@@ -256,6 +261,35 @@ pub struct CoinOption {
     pub btc_per_day: Option<f64>,
     pub value_per_day: Option<f64>,
 }
+
+/// One tick's live readings, as the charts draw them: the engine keeps the last
+/// `READINGS` (5 minutes), so a window that was hidden, or a computer shown again,
+/// draws them without a hole.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveSample {
+    /// Unix time in milliseconds.
+    pub ts: i64,
+    pub cpu: f32,
+    pub cpu_temp: Option<f32>,
+    pub cpu_power: Option<f64>,
+    /// The whole machine's draw, as the status's `power_w` (else the processor's).
+    pub power: Option<f64>,
+    /// While mining (paused or stopped: none).
+    pub hash: Option<f64>,
+    pub gpus: Vec<GpuSample>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GpuSample {
+    pub util: Option<f32>,
+    pub temp: Option<f32>,
+    pub power: Option<f64>,
+    pub hash: Option<f64>,
+}
+
+/// Ticks of readings kept: 2 s each, 5 minutes.
+pub const READINGS: usize = 150;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -372,6 +406,8 @@ pub struct Engine {
     /// then kept up to date sample by sample, so status reads never scan the history.
     mined: Vec<crate::store::CoinAmount>,
     mined_loaded: bool,
+    /// The last `READINGS` ticks' live readings, oldest first (bounded).
+    readings: std::collections::VecDeque<LiveSample>,
     has_gpu: bool,
     /// Miner updates already announced ("srbminer-3.9.0"), so the notice is not repeated.
     update_notified: std::collections::HashSet<String>,
@@ -593,6 +629,7 @@ impl Engine {
             gpu_names,
             mined: Vec::new(),
             mined_loaded: false,
+            readings: std::collections::VecDeque::with_capacity(READINGS),
             has_gpu,
             update_notified: Default::default(),
             gpu_platform: install::manifest_for(MinerKind::Srbminer)
@@ -764,10 +801,9 @@ fn kill_orphan(data_dir: &Path) {
     let _ = std::fs::remove_file(pid_file);
 }
 
-/// The engine lock, also after a panic elsewhere poisoned it: reading or stopping the
-/// engine must never depend on an unrelated bug.
+/// The engine lock, also after a panic elsewhere poisoned it (`crate::lock`).
 pub fn lock(e: &Mutex<Engine>) -> MutexGuard<'_, Engine> {
-    e.lock().unwrap_or_else(|p| p.into_inner())
+    crate::lock(e)
 }
 
 fn set_job(job: &Arc<Mutex<Option<JobStatus>>>, s: JobStatus) {

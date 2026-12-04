@@ -19,28 +19,17 @@ impl Engine {
     }
 
     pub(super) fn coin_blocker(&self, coin: &Coin) -> Option<&'static str> {
-        // Order matters: payout reasons first (an own wallet fixes them), then hardware.
-        let own = self.coin_wallet(coin).is_some();
-        let payout = self.payout();
-        if !own && self.config.wallet.is_empty() && !self.config.demo_mode {
-            return Some("wallet_missing");
+        // Where the coin's earnings would go first (an own wallet fixes those), then this
+        // PC; "needs a Kryptex ID or BTC payout" is said only once the PC can mine it.
+        match self.payout_blocker(coin, self.coin_wallet(coin).is_some()) {
+            p @ (None | Some("kryptex_or_btc_required")) => self.hardware_blocker(coin).or(p),
+            p => p,
         }
-        let unmineable = wallet::via_unmineable(payout);
-        let via_unmineable = unmineable && coin.unmineable_host.is_some();
-        // Not on Kryptex: only an own wallet (or unMineable with a BTC payout) reaches it.
-        if !own && coin.host.is_none() && !via_unmineable {
-            return Some("own_wallet_required");
-        }
-        if !own && unmineable && coin.unmineable_host.is_none() {
-            return Some("not_on_unmineable");
-        }
-        if let Some(b) = self.hardware_blocker(coin) {
-            return Some(b);
-        }
-        if coin.own_endpoint() && !own && payout != Some(AddressKind::Kryptex) && !unmineable {
-            return Some("kryptex_or_btc_required");
-        }
-        None
+    }
+
+    /// `wallet::payout_blocker` with this config; `own`: the coin's own wallet counts.
+    fn payout_blocker(&self, coin: &Coin, own: bool) -> Option<&'static str> {
+        wallet::payout_blocker(coin, &self.config.wallet, own, self.config.demo_mode)
     }
 
     /// Every requirement of `coin` on this PC, so the user sees all that is missing (the
@@ -71,16 +60,13 @@ impl Engine {
                 status: if coin.asic { "warn" } else { "ok" },
                 code: if coin.asic { "asic" } else { "cpu" },
             });
-            let built = install::manifest_for(coin.miner)
-                .asset_for_platform()
-                .is_ok()
-                || self.config.miner_for(coin.miner).path.is_some();
-            let missing = if coin.miner == MinerKind::Cpuminer {
-                "windows_only"
-            } else {
-                "platform_unsupported"
-            };
-            out.push(req("system", demo || built, "system", missing));
+            let missing = self.no_build(coin);
+            out.push(req(
+                "system",
+                missing.is_none(),
+                "system",
+                missing.unwrap_or_default(),
+            ));
         }
         let installed = demo || self.config.miner_for(coin.miner).path.is_some();
         out.push(Requirement {
@@ -102,15 +88,26 @@ impl Engine {
         out
     }
 
+    /// A processor coin whose miner has no official build for this system (cpuminer-opt
+    /// outside Windows) and none picked by hand: why, as the user reads it.
+    fn no_build(&self, coin: &Coin) -> Option<&'static str> {
+        let built = install::manifest_for(coin.miner)
+            .asset_for_platform()
+            .is_ok()
+            || self.config.miner_for(coin.miner).path.is_some();
+        if built || self.config.demo_mode {
+            None
+        } else if coin.miner == MinerKind::Cpuminer {
+            Some("windows_only")
+        } else {
+            Some("platform_unsupported")
+        }
+    }
+
     /// Why this PC cannot mine `coin`, whatever the payout.
     fn hardware_blocker(&self, coin: &Coin) -> Option<&'static str> {
         if coin.device != Device::Gpu {
-            // No official build here (cpuminer-opt outside Windows) and none picked by hand.
-            let no_build = install::manifest_for(coin.miner)
-                .asset_for_platform()
-                .is_err()
-                && self.config.miner_for(coin.miner).path.is_none();
-            (no_build && !self.config.demo_mode).then_some("platform_unsupported")
+            self.no_build(coin)
         } else if self.config.demo_mode {
             Some("not_in_demo")
         } else if !self.has_gpu {
@@ -202,17 +199,32 @@ impl Engine {
             .copied()
     }
 
-    /// Most profitable candidate by today's market data and this PC's (expected)
-    /// hashrate; the first candidate when nothing can be compared.
-    fn pick_auto(&self) -> &'static Coin {
-        let c = self.candidates();
-        let speeds = c
-            .iter()
-            .filter_map(|c| Some((c.id.to_string(), self.hashrate(c.id)?)))
+    /// Candidates that can be compared (a measured or expected hashrate and market data),
+    /// most profitable first by today's market data: what the automatic choice mines, then
+    /// what it would switch to.
+    pub(super) fn ranked_candidates(&self) -> Vec<(&'static Coin, f64)> {
+        let markets = self.markets();
+        let mut r: Vec<_> = self
+            .candidates()
+            .into_iter()
+            .filter_map(|c| {
+                let h = self.hashrate(c.id)?;
+                let m = markets.iter().find(|m| m.id == c.id)?;
+                Some((c, coins::btc_per_day(h, m, c)))
+            })
             .collect();
-        coins::best(&c, &speeds, &self.markets())
-            .map(|(c, _)| c)
-            .unwrap_or(c[0])
+        // On a tie the later candidate first, as `coins::best` has always picked it.
+        r.reverse();
+        r.sort_by(|a, b| b.1.total_cmp(&a.1));
+        r
+    }
+
+    /// Most profitable candidate; the first candidate when nothing can be compared.
+    fn pick_auto(&self) -> &'static Coin {
+        match self.ranked_candidates().first() {
+            Some((c, _)) => c,
+            None => self.candidates()[0],
+        }
     }
 
     /// New GPU table downloaded from the repository.
@@ -321,6 +333,7 @@ impl Engine {
     }
 
     pub fn coin_options(&self) -> Vec<CoinOption> {
+        let ranked = self.ranked_candidates();
         coins::COINS
             .iter()
             .map(|c| {
@@ -331,6 +344,8 @@ impl Engine {
                 CoinOption {
                     coin: c.clone(),
                     blocker: self.coin_blocker(c),
+                    main_payout_blocker: self.payout_blocker(c, false),
+                    auto_rank: ranked.iter().position(|(r, _)| r.id == c.id),
                     requirements: self.requirements(c),
                     miner_installed: self.config.demo_mode
                         || self.config.miner_for(c.miner).path.is_some(),

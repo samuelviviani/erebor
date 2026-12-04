@@ -206,7 +206,7 @@ impl Fleet {
     fn alert(&self, id: &str, level: &str, code: &str, detail: Option<String>, cooldown: i64) {
         let now = crate::now_unix();
         let key = (id.to_string(), code.to_string());
-        let mut a = self.alerted.lock().unwrap_or_else(|p| p.into_inner());
+        let mut a = crate::lock(&self.alerted);
         if a.get(&key).is_some_and(|t| now - t < cooldown) {
             return;
         }
@@ -215,12 +215,7 @@ impl Fleet {
         self.event(Some(id), level, code, detail.as_deref());
         // This computer's own problems are pushed by its engine.
         if level != "info" && id != LOCAL_ID {
-            self.outbox.lock().unwrap_or_else(|p| p.into_inner()).push((
-                now,
-                id.to_string(),
-                code.to_string(),
-                detail,
-            ));
+            crate::lock(&self.outbox).push((now, id.to_string(), code.to_string(), detail));
         }
     }
 
@@ -230,7 +225,7 @@ impl Fleet {
     pub(super) fn flush_outbox(&self) {
         let now = crate::now_unix();
         let batch = {
-            let mut o = self.outbox.lock().unwrap_or_else(|p| p.into_inner());
+            let mut o = crate::lock(&self.outbox);
             match o.iter().map(|x| x.0).max() {
                 Some(t) if now - t >= 20 || o.len() >= 500 => std::mem::take(&mut *o),
                 _ => return,
@@ -276,13 +271,13 @@ impl Fleet {
     pub(super) fn check_alerts(&self, rows: &[DeviceRow]) {
         let mine = env!("CARGO_PKG_VERSION");
         let now = crate::now_unix();
-        let quiet: Vec<String> = self
+        let quiet = self.quiet_ids();
+        let seen: HashMap<String, i64> = self
             .live()
             .iter()
-            .filter(|(_, l)| l.quiet_until > now)
-            .map(|(id, _)| id.clone())
+            .map(|(id, l)| (id.clone(), l.seen))
             .collect();
-        let mut prev = self.prev.lock().unwrap_or_else(|p| p.into_inner());
+        let mut prev = crate::lock(&self.prev);
         for r in rows {
             let (pc, pm, ph, pp) = prev
                 .get(&r.id)
@@ -294,9 +289,14 @@ impl Fleet {
             // Only what nobody asked for: not a stop or a shutdown someone made (here, on
             // the computer itself, by a schedule or a pause rule) nor a command's reboot.
             let asked = quiet.contains(&r.id);
+            // Answering until a moment ago (a reconnect, a network blip): still online as far
+            // as alerts go, until it has been silent for `OFFLINE_GRACE`.
+            let settling = pc == Conn::Online
+                && r.conn != Conn::Online
+                && now - seen.get(&r.id).copied().unwrap_or(0) < OFFLINE_GRACE;
             if pc == Conn::Online
                 && r.conn != Conn::Online
-                && r.conn != Conn::Connecting
+                && !settling
                 && !asked
                 // A gateway's ASICs: the gateway's own alert (or goodbye) says it.
                 && !matches!(r.error.as_deref(), Some(AGENT_LEFT | "gateway_offline"))
@@ -325,7 +325,7 @@ impl Fleet {
             {
                 self.alert(&r.id, "warning", "miner_stopped", None, cd);
             }
-            if let Some(t) = r.temp_c.filter(|t| r.max_temp_c.is_some_and(|m| *t >= m)) {
+            if let Some(t) = too_hot(r) {
                 self.alert(
                     &r.id,
                     "warning",
@@ -361,13 +361,12 @@ impl Fleet {
                     }
                     bp = if bp == 0.0 { p } else { bp * 0.95 + p * 0.05 };
                 }
-                let shares = r.accepted + r.rejected;
-                if shares >= 20 && r.rejected as f64 / shares as f64 * 100.0 > s.rejected_percent {
+                if rejected_high(r).is_some() {
                     self.alert(
                         &r.id,
                         "warning",
                         "rejected_high",
-                        Some(format!("{}/{}", r.rejected, shares)),
+                        Some(format!("{}/{}", r.rejected, r.accepted + r.rejected)),
                         cd,
                     );
                 }
@@ -386,7 +385,64 @@ impl Fleet {
                     );
                 }
             }
-            prev.insert(r.id.clone(), (r.conn, r.mining, bh, bp));
+            let conn = if settling { Conn::Online } else { r.conn };
+            prev.insert(r.id.clone(), (conn, r.mining, bh, bp));
         }
+    }
+}
+
+/// At or above its limit is hot: the alert and the device list agree. No reading (or
+/// no limit): not judged.
+pub(super) fn too_hot(r: &DeviceRow) -> Option<f32> {
+    r.temp_c
+        .filter(|t| t.is_finite() && r.max_temp_c.is_some_and(|m| *t >= m))
+}
+
+/// The share of rejected shares (%), when strictly above the device's limit; judged
+/// from 20 shares on, fewer say nothing.
+pub(super) fn rejected_high(r: &DeviceRow) -> Option<f64> {
+    let limit = r.alerts.clone().unwrap_or_default().rejected_percent;
+    let shares = r.accepted + r.rejected;
+    let p = r.rejected as f64 / shares as f64 * 100.0;
+    (shares >= 20 && p > limit).then_some(p)
+}
+
+/// What needs looking at on a device, the most serious first, with the alerts' rules:
+/// every view shows this instead of judging the readings itself.
+pub(super) fn issue(r: &DeviceRow) -> Option<Issue> {
+    let it = |level: &str, code: &str, value: Option<f64>| {
+        Some(Issue {
+            level: level.into(),
+            code: code.into(),
+            value,
+        })
+    };
+    if r.conn != Conn::Online {
+        // Turned off or closed on purpose (it said goodbye): nothing to look at.
+        if r.error.as_deref() == Some(AGENT_LEFT) {
+            return None;
+        }
+        let code = if r.conn == Conn::Offline {
+            "offline"
+        } else {
+            "conn"
+        };
+        return it("err", code, None);
+    }
+    if r.mining == Mining::Error {
+        return it("err", "mining_error", None);
+    }
+    if let Some(t) = too_hot(r) {
+        return it("warn", "hot", Some(t.into()));
+    }
+    if r.error.is_some() {
+        return it("warn", "error", None);
+    }
+    if let Some(p) = rejected_high(r) {
+        return it("warn", "rejected", Some(p));
+    }
+    match r.net_day {
+        Some(n) if n < 0.0 && r.mining == Mining::Mining => it("warn", "loss", Some(n)),
+        _ => None,
     }
 }

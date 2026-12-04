@@ -16,6 +16,27 @@ export const cap = (supported: boolean, reason: string | null = null) => ({
   reason: supported ? null : reason,
 });
 
+/** The engine's `history::issue`, for the browser preview (keep in step with it). */
+function issueOf(r: DeviceRow): DeviceRow["issue"] {
+  const it = (
+    level: "err" | "warn",
+    code: NonNullable<DeviceRow["issue"]>["code"],
+    value: number | null = null,
+  ) => ({ level, code, value });
+  if (r.conn !== "online")
+    return r.error === "agent_left" ? null : it("err", r.conn === "offline" ? "offline" : "conn");
+  if (r.mining === "error") return it("err", "mining_error");
+  if (r.tempC != null && r.maxTempC != null && r.tempC >= r.maxTempC)
+    return it("warn", "hot", r.tempC);
+  if (r.error) return it("warn", "error");
+  const shares = r.accepted + r.rejected;
+  const p = shares ? (r.rejected / shares) * 100 : 0;
+  if (shares >= 20 && p > (r.alerts?.rejectedPercent ?? 5)) return it("warn", "rejected", p);
+  if (r.netDay != null && r.netDay < 0 && r.mining === "mining")
+    return it("warn", "loss", r.netDay);
+  return null;
+}
+
 export function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kind">): DeviceRow {
   const asic = p.kind === "asic";
   return {
@@ -55,6 +76,7 @@ export function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kin
     rejected: 1,
     lastSeen: Math.floor(Date.now() / 1000),
     gateway: null,
+    issue: null,
     actions: {
       start: cap(!asic, "asic_no_stop_command"),
       stop: cap(!asic, "asic_no_stop_command"),
@@ -222,6 +244,7 @@ export function mockFleet(withDevices: boolean | "asic" | "farm") {
           ...d,
           groupName: groups.find((g) => g.id === d.group)?.name ?? null,
         }));
+        devices = devices.map((d) => ({ ...d, issue: issueOf(d) }));
         return {
           overview: overview(),
           licence: { devices: devices.filter((d) => !d.simulated).length, free: 10 },

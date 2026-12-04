@@ -1,3 +1,4 @@
+import { errorText } from "../api";
 import { useApp } from "../store";
 import { en } from "./en";
 import { it, type Key } from "./it";
@@ -18,6 +19,12 @@ export function translateError(lang: "it" | "en", code: string) {
   const key = `err.${code}`;
   const s = translate(lang, key);
   return s === key ? code : s;
+}
+
+/** A failed action, said in a toast in the user's language. */
+export function toastError(e: unknown) {
+  const s = useApp.getState();
+  s.toast("error", translateError(s.config?.language ?? "en", errorText(e)));
 }
 
 /** Number and date formatting for each UI language. */

@@ -15,9 +15,9 @@ import { Group, Item, NumberField, StepButton, Sub } from "../components/rows";
 import { JobProgress } from "../components/shared";
 import { Meter, useSeries } from "../components/Spark";
 import { Button, Switch as Sw } from "../components/ui";
-import { api, errorText, type AppConfig, type HardwareInfo } from "../lib/api";
+import { api, type AppConfig, type HardwareInfo } from "../lib/api";
 import { bytes, hashrate } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
+import { toastError, useT } from "../lib/i18n";
 import { type Sample, useApp, useEdited, useAppPick } from "../lib/store";
 
 /**
@@ -326,14 +326,14 @@ function GpuChip({
 /** Efficiency search: tries lower power limits on the running miner and keeps the best. */
 function TuneRow() {
   const t = useT();
-  const { status, toast, config } = useAppPick("status", "toast", "config");
+  const { status } = useAppPick("status");
   const job = status?.job;
   const gpuMining = status?.state === "running" && status.coin.device === "gpu";
   const start = async () => {
     try {
       await api.tunePower();
     } catch (e) {
-      toast("error", translateError(config?.language ?? "en", errorText(e)));
+      toastError(e);
     }
   };
   return (

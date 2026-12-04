@@ -204,6 +204,53 @@ impl Engine {
         self.monitor.detect_with(gpus)
     }
 
+    /// The last 5 minutes of live readings (`LiveSample`), oldest first, and this engine's
+    /// clock (ms) to line them up with the viewer's.
+    pub fn readings(&self) -> serde_json::Value {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64);
+        serde_json::json!({"now": now, "readings": self.readings})
+    }
+
+    /// This tick's readings, kept for the charts (the oldest dropped past `READINGS`).
+    pub(super) fn keep_reading(&mut self) {
+        let device = if self.is_active() {
+            self.coin.device
+        } else {
+            self.wanted_coin().device
+        };
+        let h = &self.live;
+        let gpu_rows = self.gpu_rows();
+        let r = LiveSample {
+            ts: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as i64),
+            cpu: h.cpu_usage,
+            cpu_temp: h.cpu_temp_c,
+            cpu_power: h.power_w,
+            power: self.power(device).or(h.power_w),
+            hash: (self.state == RunState::Running)
+                .then(|| self.stats.as_ref().and_then(|s| s.hashrate_10s))
+                .flatten(),
+            gpus: h
+                .gpus
+                .iter()
+                .enumerate()
+                .map(|(i, g)| GpuSample {
+                    util: g.util_percent,
+                    temp: g.temp_c,
+                    power: g.power_w,
+                    hash: gpu_rows.get(i).and_then(|r| r.hashrate),
+                })
+                .collect(),
+        };
+        if self.readings.len() >= READINGS {
+            self.readings.pop_front();
+        }
+        self.readings.push_back(r);
+    }
+
     pub fn market(&self) -> &Market {
         &self.market
     }

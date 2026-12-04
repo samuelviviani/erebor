@@ -322,7 +322,7 @@ static HW: std::sync::Mutex<Option<(std::time::Instant, HardwareInfo)>> =
 
 /// Hardware detection runs external tools (nvidia-smi, …): reuse the result for 10 minutes.
 pub fn hardware_cached(e: &crate::rpc::Shared, refresh: bool) -> HardwareInfo {
-    let mut c = HW.lock().unwrap_or_else(|p| p.into_inner());
+    let mut c = crate::lock(&HW);
     match &*c {
         Some((t, h)) if !refresh && t.elapsed() < std::time::Duration::from_secs(600) => h.clone(),
         _ => {

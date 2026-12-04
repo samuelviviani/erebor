@@ -19,7 +19,7 @@ import { useState, type ReactNode } from "react";
 import { CoinAdvice } from "../components/Advice";
 import { useCoinChange, useCoinOptions } from "../components/CoinChange";
 import { CoinIcon } from "../components/CoinIcon";
-import { CoinSheet, PAYOUT_BLOCKERS, poolName, useCoinPools } from "../components/CoinWallets";
+import { CoinSheet, poolName, useCoinPools } from "../components/CoinWallets";
 import { PageTitle } from "../components/Layout";
 import {
   applyDestination,
@@ -31,9 +31,9 @@ import {
 } from "../components/PayoutChoice";
 import { KRYPTEX_LOGIN } from "../components/shared";
 import { Badge, Button, cx, Explain, Modal, Tip } from "../components/ui";
-import { errorText, openExternal, type CoinOption } from "../lib/api";
+import { openExternal, type CoinOption } from "../lib/api";
 import { hashrate, money } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
+import { toastError, useT } from "../lib/i18n";
 import { useApp, useAppPick } from "../lib/store";
 
 /**
@@ -143,7 +143,6 @@ export default function Coins() {
           } else setManual(true);
         }}
         options={options}
-        exclude={exclude}
         locale={locale}
         currency={currency}
       />
@@ -186,14 +185,12 @@ function MineCard({
   manual,
   onMode,
   options,
-  exclude,
   locale,
   currency,
 }: {
   manual: boolean;
   onMode: (m: "auto" | "manual") => void;
   options: CoinOption[];
-  exclude: Set<string>;
   locale: string;
   currency: string;
 }) {
@@ -208,10 +205,10 @@ function MineCard({
   const net = p?.energyCostPerDay != null ? p.netPerDay : null;
   const perDay = net ?? p?.valuePerDay ?? option?.valuePerDay ?? null;
   const fmt = (v: number) => money(v, currency, locale);
+  // The engine's own order (candidates, best first): what it would switch to.
   const contenders = options
-    .filter((o) => !o.blocker && !o.coin.asic && !exclude.has(o.coin.id) && o.coin.id !== coin?.id)
-    .filter((o) => o.valuePerDay != null)
-    .sort((a, b) => b.valuePerDay! - a.valuePerDay!)
+    .filter((o) => o.autoRank != null && o.valuePerDay != null && o.coin.id !== coin?.id)
+    .sort((a, b) => a.autoRank! - b.autoRank!)
     .slice(0, CONTENDERS);
   const base = option?.valuePerDay ?? null;
   const tab = (m: "auto" | "manual", label: string) => {
@@ -385,7 +382,7 @@ function PayoutCard() {
       setEditing(false);
       toast("info", t("wallet.saved"));
     } catch (e) {
-      toast("error", translateError(c.language, errorText(e)));
+      toastError(e);
     } finally {
       setSaving(false);
     }
@@ -513,7 +510,8 @@ function rowBlocker(o: CoinOption) {
 /** 0: mineable now; 1: only needs a wallet; 2: this PC can't mine it. */
 function rank(o: CoinOption) {
   const b = rowBlocker(o);
-  return !b ? 0 : PAYOUT_BLOCKERS.includes(b) ? 1 : 2;
+  const payout = o.requirements.some((r) => r.kind === "payout" && r.code === b);
+  return !b ? 0 : payout ? 1 : 2;
 }
 
 function Row({

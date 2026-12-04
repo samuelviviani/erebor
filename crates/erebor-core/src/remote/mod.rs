@@ -211,7 +211,7 @@ impl ServerCertVerifier for PinnedServer {
         _: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
         let fp = fingerprint(cert);
-        *self.seen.lock().unwrap_or_else(|p| p.into_inner()) = Some(fp.clone());
+        *crate::lock(&self.seen) = Some(fp.clone());
         match &self.pin {
             Some(p) if *p != fp => Err(rustls::Error::General("fingerprint_mismatch".into())),
             _ => Ok(ServerCertVerified::assertion()),

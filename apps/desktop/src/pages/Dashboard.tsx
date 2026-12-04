@@ -39,10 +39,11 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "../components/shadcn/popover";
 import { api, errorText, own, type SeriesPoint } from "../lib/api";
 import { coinAmount, duration, hashrate, money } from "../lib/format";
-import { LOCALES, translateError, useLang, useLocale, useT } from "../lib/i18n";
+import { LOCALES, toastError, translateError, useLang, useLocale, useT } from "../lib/i18n";
 import { shareOf, useApp, useRemote, useAppPick } from "../lib/store";
 import { useShown } from "../components/Layout";
 import { TrendChart } from "../components/fleet";
+import { everyVisible } from "../lib/visible";
 
 const MONTH_DAYS = 30;
 /** Breaks offered by "Stop for…", in minutes. */
@@ -201,7 +202,7 @@ export default function Dashboard() {
     try {
       await fn();
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     } finally {
       await refreshStatus();
       setBusy(false);
@@ -712,10 +713,10 @@ function HashCard() {
         .then((r) => alive && setPts(r.series))
         .catch(() => {});
     void load();
-    const id = setInterval(load, 60_000);
+    const stop = everyVisible(load, 60_000);
     return () => {
       alive = false;
-      clearInterval(id);
+      stop();
     };
   }, [target, span]);
   const values = (pts ?? []).map((p) => p.hashrate);

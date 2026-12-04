@@ -1219,3 +1219,166 @@ fn every_coin_has_a_project_destination() {
         .collect();
     assert!(missing.is_empty(), "no project destination: {missing:?}");
 }
+
+#[test]
+fn a_coin_the_settings_accept_is_never_refused_at_start_for_its_payout() {
+    // `AppConfig::validate` and the engine share one payout rule (`wallet::payout_blocker`).
+    const BTC: &str = "bc1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysn4v0345";
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    // Hardware never in the way: only the payout decides.
+    e.has_gpu = true;
+    e.gpu_platform = true;
+    for k in [
+        MinerKind::Xmrig,
+        MinerKind::Srbminer,
+        MinerKind::Lolminer,
+        MinerKind::Cpuminer,
+    ] {
+        e.config.miner_for_mut(k).path = Some("/mock/miner".into());
+    }
+    for main in [KRX, WALLET, BTC, ""] {
+        e.config.wallet = main.into();
+        for c in coins::COINS {
+            let mut cfg = e.config().clone();
+            cfg.coin = c.id.into();
+            let accepted = cfg.validate();
+            let at_start = e.coin_blocker(c);
+            match at_start {
+                None | Some("wallet_missing") => assert!(accepted.is_ok(), "{main:?} {}", c.id),
+                Some(b) => assert_eq!(accepted, Err(b.to_string()), "{main:?} {}", c.id),
+            }
+        }
+    }
+    // The case that used to slip through: a Monero payout and a processor coin on Kryptex.
+    if let Some(c) = coins::COINS
+        .iter()
+        .find(|c| c.device == Device::Cpu && c.host.is_some() && c.id != "XMR")
+    {
+        let mut cfg = e.config().clone();
+        cfg.wallet = WALLET.into();
+        cfg.coin = c.id.into();
+        assert_eq!(cfg.validate(), Err("kryptex_or_btc_required".to_string()));
+    }
+}
+
+#[test]
+fn coin_options_carry_the_automatic_choices_order() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    e.has_gpu = true;
+    e.gpu_platform = true;
+    e.config.srbminer.path = Some("/mock/SRBMiner-MULTI".into());
+    e.hashrates.clear();
+    e.gpu_names = vec!["NVIDIA GeForce RTX 3060".into()];
+    e.set_gpu_table(&coins::bundled_gpu_table());
+    e.market.coins = coins::COINS.iter().map(|c| market(c.id, 1e-6)).collect();
+    let opts = e.coin_options();
+    let mut line: Vec<_> = opts
+        .iter()
+        .filter_map(|o| Some((o.auto_rank?, o)))
+        .collect();
+    line.sort_by_key(|(r, _)| *r);
+    assert!(line.len() > 1);
+    // First in line is what the automatic choice mines; then by value, best first.
+    assert_eq!(line[0].1.coin.id, e.wanted_coin().id);
+    assert!(line
+        .windows(2)
+        .all(|w| w[0].1.btc_per_day >= w[1].1.btc_per_day));
+    // A usable graphics card: processor coins are never in line, nor blocked ones.
+    assert!(line
+        .iter()
+        .all(|(_, o)| o.coin.device == Device::Gpu && o.blocker.is_none()));
+    // An excluded coin leaves the line.
+    let first = line[0].1.coin.id;
+    e.config.auto_exclude.insert(first.to_string());
+    assert!(e
+        .coin_options()
+        .iter()
+        .all(|o| o.coin.id != first || o.auto_rank.is_none()));
+}
+
+#[test]
+fn max_on_the_graphics_card_means_its_stock_power_limit() {
+    use crate::config::Preset;
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let set = |e: &mut Engine, preset: Preset, limit: Option<u32>| {
+        let mut c = e.config().clone();
+        c.performance.gpu_preset = preset;
+        c.performance.gpu_power_limit_w = limit;
+        e.update_config(c).unwrap();
+        e.config().performance.gpu_power_limit_w
+    };
+    // A limit with a lower mode stays (typed in, or left by the efficiency search).
+    assert_eq!(set(&mut e, Preset::Balanced, Some(150)), Some(150));
+    assert_eq!(set(&mut e, Preset::Eco, Some(150)), Some(150));
+    // Moving to Max without touching the limit drops it: the driver's default again.
+    assert_eq!(set(&mut e, Preset::Performance, Some(150)), None);
+    // A limit typed while in Max is the user's: kept.
+    assert_eq!(set(&mut e, Preset::Performance, Some(140)), Some(140));
+    // Max to Max changes nothing; a change typed together with the move is kept too.
+    assert_eq!(set(&mut e, Preset::Performance, Some(140)), Some(140));
+    assert_eq!(set(&mut e, Preset::Custom, Some(140)), Some(140));
+    assert_eq!(set(&mut e, Preset::Performance, Some(120)), Some(120));
+    // The processor's mode never touches the graphics card's limit.
+    let mut c = e.config().clone();
+    c.performance.preset = Preset::Performance;
+    e.update_config(c).unwrap();
+    assert_eq!(e.config().performance.gpu_power_limit_w, Some(120));
+}
+
+#[test]
+fn switching_to_max_while_mining_gives_the_card_back_its_stock_limit() {
+    use crate::config::Preset;
+    use std::sync::Mutex as M;
+    static CALLS: M<Vec<Option<u32>>> = M::new(Vec::new());
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, s) = engine(d.path(), false);
+    e.has_gpu = true;
+    e.gpu_platform = true;
+    e.config.srbminer.path = Some("/mock/srbminer".into());
+    e.power_setter = |w| {
+        CALLS.lock().unwrap().push(w);
+        Ok(())
+    };
+    let mut c = e.config().clone();
+    c.coin = "PRL".into();
+    c.performance.gpu_preset = Preset::Balanced;
+    c.performance.gpu_power_limit_w = Some(180);
+    e.update_config(c).unwrap();
+    e.start(false).unwrap();
+    let starts = s.starts.load(Ordering::SeqCst);
+    let mut c = e.config().clone();
+    c.performance.gpu_preset = Preset::Performance;
+    e.update_config(c).unwrap();
+    // Restarted at stock: the limit restored by the driver and not set again.
+    assert!(e.is_active());
+    assert_eq!(s.starts.load(Ordering::SeqCst), starts + 1);
+    assert_eq!(*CALLS.lock().unwrap(), vec![Some(180), None]);
+    e.stop("user");
+    assert_eq!(*CALLS.lock().unwrap(), vec![Some(180), None]);
+}
+
+#[test]
+fn the_engine_keeps_five_minutes_of_readings_whoever_watches() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), true);
+    e.start(false).unwrap();
+    for _ in 0..READINGS + 20 {
+        e.tick();
+    }
+    let v = e.readings();
+    let r = v["readings"].as_array().unwrap();
+    assert_eq!(r.len(), READINGS, "bounded");
+    // Recorded while nothing polls the status: mining speed included, oldest first.
+    assert_eq!(r.last().unwrap()["hash"], 1000.0);
+    assert!(r
+        .windows(2)
+        .all(|w| w[0]["ts"].as_i64() <= w[1]["ts"].as_i64()));
+    assert!(v["now"].as_i64().unwrap() >= r.last().unwrap()["ts"].as_i64().unwrap());
+    e.stop("user");
+    e.tick();
+    let v = e.readings();
+    assert!(v["readings"].as_array().unwrap().last().unwrap()["hash"].is_null());
+}

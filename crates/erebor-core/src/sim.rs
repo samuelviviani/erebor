@@ -67,7 +67,7 @@ fn agent(
     )?));
     engine::spawn_loops(e.clone());
     if mine {
-        e.lock().unwrap_or_else(|p| p.into_inner()).start(false)?;
+        crate::lock(&e).start(false)?;
     }
     let cfg = RemoteConfig {
         enabled: true,
@@ -201,7 +201,7 @@ impl Hub {
         if !demo_mode {
             return self.real.clone().ok_or_else(|| "fleet_unavailable".into());
         }
-        let mut d = self.demo.lock().unwrap_or_else(|p| p.into_inner());
+        let mut d = crate::lock(&self.demo);
         if d.is_none() {
             *d = Some(demo(&self.data_dir, self.local.clone()));
         }

@@ -212,6 +212,7 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
         }
         "telemetry" => ok(fleet::telemetry(e)),
         "market" => ok(lock(e).market()),
+        "readings" => ok(lock(e).readings()),
         "device_info" => fleet::report(&mut lock(e)).map(|r| json!(r)).map_err(err),
         "set_device_name" => {
             let name: String = arg(args, "name")?;

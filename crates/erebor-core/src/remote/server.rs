@@ -73,13 +73,13 @@ impl Ctx {
     }
 
     fn locked_out(&self, ip: IpAddr) -> bool {
-        let mut f = self.failures.lock().unwrap_or_else(|p| p.into_inner());
+        let mut f = crate::lock(&self.failures);
         f.retain(|_, (_, t)| t.elapsed() < LOCKOUT);
         f.get(&ip).is_some_and(|(n, _)| *n >= MAX_FAILURES)
     }
 
     fn failed(&self, ip: IpAddr) {
-        let mut f = self.failures.lock().unwrap_or_else(|p| p.into_inner());
+        let mut f = crate::lock(&self.failures);
         f.entry(ip).or_insert((0, Instant::now())).0 += 1;
     }
 }
@@ -154,7 +154,7 @@ pub fn serve(engine: Shared, cfg: &RemoteConfig) -> Result<Server, String> {
     std::thread::spawn(move || loop {
         let list = RemoteConfig::load(&c.data_dir).asics;
         let read = read_asics(&list);
-        *c.asics.lock().unwrap_or_else(|p| p.into_inner()) = read;
+        *crate::lock(&c.asics) = read;
         let t = Instant::now();
         while t.elapsed() < ASIC_POLL {
             if s.load(Ordering::SeqCst) {
@@ -301,6 +301,11 @@ fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream, via: Op
     let mut r = BufReader::new(rustls::StreamOwned::new(conn, tcp));
     let peer_s = via.unwrap_or_else(|| peer.ip().to_string());
     while let Ok(Some(line)) = read_line(&mut r) {
+        // Remote control turned off (or the agent quitting): an open connection, a kept
+        // command one included, is not served past it.
+        if ctx.leaving.load(Ordering::SeqCst) {
+            return;
+        }
         let Ok(req) = serde_json::from_str::<Request>(&line) else {
             let _ = reply(r.get_mut(), "", Err("bad_request".into()));
             return;
@@ -356,30 +361,8 @@ fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream, via: Op
             cmd => {
                 let who = trusted.map(|t| t.name).unwrap_or_default();
                 let r = dispatch(ctx, &fp, cmd, &req.args);
-                let inner = req.args["cmd"].as_str().unwrap_or("");
-                if MUTATING.contains(&cmd) {
-                    audit(&ctx.data_dir, &who, &peer_s, cmd, r.is_ok());
-                } else if cmd == "controller"
-                    && !CONTROLLER_READ.contains(&inner)
-                    && !(inner == "fleet_engine"
-                        && !ENGINE_MUTATING
-                            .contains(&req.args["args"]["cmd"].as_str().unwrap_or("")))
-                {
-                    audit(
-                        &ctx.data_dir,
-                        &who,
-                        &peer_s,
-                        &format!("controller.{inner}"),
-                        r.is_ok(),
-                    );
-                } else if cmd == "engine" && ENGINE_MUTATING.contains(&inner) {
-                    audit(
-                        &ctx.data_dir,
-                        &who,
-                        &peer_s,
-                        &format!("engine.{inner}"),
-                        r.is_ok(),
-                    );
+                if let Some(name) = audit_name(cmd, &req.args) {
+                    audit(&ctx.data_dir, &who, &peer_s, &name, r.is_ok());
                 }
                 r
             }
@@ -396,13 +379,13 @@ fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream, via: Op
 static FLEETS: Mutex<Vec<(PathBuf, crate::ipc::FleetCall)>> = Mutex::new(Vec::new());
 
 pub fn provide_fleet(data_dir: &Path, f: crate::ipc::FleetCall) {
-    let mut l = FLEETS.lock().unwrap_or_else(|p| p.into_inner());
+    let mut l = crate::lock(&FLEETS);
     l.retain(|(d, _)| d != data_dir);
     l.push((data_dir.to_path_buf(), f));
 }
 
 fn fleet_for(data_dir: &Path) -> Option<crate::ipc::FleetCall> {
-    let l = FLEETS.lock().unwrap_or_else(|p| p.into_inner());
+    let l = crate::lock(&FLEETS);
     l.iter()
         .find(|(d, _)| d == data_dir)
         .map(|(_, f)| f.clone())
@@ -411,6 +394,48 @@ fn fleet_for(data_dir: &Path) -> Option<crate::ipc::FleetCall> {
 /// `fleet_*` commands a paired controller may not run here: the registry export holds
 /// secrets, and an import would replace the farm's devices wholesale.
 const CONTROLLER_DENIED: &[&str] = &["fleet_export", "fleet_import"];
+/// The audit log's name for a request, `None` for one that only reads. Everything not
+/// listed as read-only is recorded, refused or not: a new command is audited until someone
+/// decides it only reads, never silently skipped. Recording is not permission (`dispatch`
+/// decides that), and only the command's name is kept, never its arguments.
+fn audit_name(cmd: &str, args: &Value) -> Option<String> {
+    // Names chosen by the controller are cut short: an unknown one is still recorded.
+    let named = |s: &str| s.chars().take(64).collect::<String>();
+    let inner = args["cmd"].as_str().unwrap_or("");
+    let read = match cmd {
+        "controller" if inner == "fleet_engine" => {
+            ENGINE_READ.contains(&args["args"]["cmd"].as_str().unwrap_or(""))
+        }
+        "controller" => CONTROLLER_READ.contains(&inner),
+        "engine" => ENGINE_READ.contains(&inner),
+        _ => READ.contains(&cmd),
+    };
+    if read {
+        return None;
+    }
+    Some(match cmd {
+        "controller" | "engine" => format!("{cmd}.{}", named(inner)),
+        _ => named(cmd),
+    })
+}
+
+/// Commands that only read: not audited (they come every few seconds).
+const READ: &[&str] = &[
+    "device",
+    "health",
+    "hardware",
+    "telemetry",
+    "mining.status",
+    "mining.config",
+    "miners",
+    "coins",
+    "logs",
+    "stats",
+    "asics",
+    "controllers",
+    "audit",
+];
+
 /// `fleet_*` commands that only read (the others go to the audit log).
 const CONTROLLER_READ: &[&str] = &[
     "fleet_list",
@@ -422,22 +447,6 @@ const CONTROLLER_READ: &[&str] = &[
     "fleet_history",
     "fleet_events",
     "fleet_settings",
-];
-
-const MUTATING: &[&str] = &[
-    "p2p",
-    "push.register",
-    "mining.start",
-    "mining.stop",
-    "mining.restart",
-    "mining.config.set",
-    "miners.install",
-    "device.rename",
-    "asics.add",
-    "asics.remove",
-    "asics.action",
-    "asics.scan",
-    "unpair",
 ];
 
 /// Engine commands (`rpc::call`) a controller may run through `engine`: everything the
@@ -473,25 +482,34 @@ const REMOTE_ENGINE: &[&str] = &[
     "export_config",
     "test_notify",
     "market",
+    "readings",
 ];
 
-/// The `REMOTE_ENGINE` commands written to the audit log.
-const ENGINE_MUTATING: &[&str] = &[
-    "update_config",
-    "install_miner",
-    "run_benchmark",
-    "cancel_job",
-    "start_mining",
-    "stop_mining",
-    "pause_mining",
-    "resume_mining",
-    "stop_for",
-    "tune_power",
-    "test_notify",
+/// The `REMOTE_ENGINE` commands that only read; the others (and any command not
+/// classified) go to the audit log.
+const ENGINE_READ: &[&str] = &[
+    "app_info",
+    "get_status",
+    "get_config",
+    "coin_options",
+    "coin_pools",
+    "pool_catalog",
+    "check_pool",
+    "pool_account",
+    "validate_wallet",
+    "recognise_wallet",
+    "validate_coin_wallet",
+    "detect_hardware",
+    "get_logs",
+    "get_stats",
+    "export_csv",
+    "export_config",
+    "market",
+    "readings",
 ];
 
 fn pair(ctx: &Ctx, controller_fp: &str, args: &Value) -> Result<Value, Value> {
-    let _g = ctx.pairing.lock().unwrap_or_else(|p| p.into_inner());
+    let _g = crate::lock(&ctx.pairing);
     let Some(mut p) = pending_pairing(&ctx.data_dir) else {
         return Err("pairing_not_active".into());
     };
@@ -654,7 +672,7 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
                 .map(|d| json!(d))
                 .map_err(Value::from)
         }
-        "asics" => Ok(json!(*ctx.asics.lock().unwrap_or_else(|p| p.into_inner()))),
+        "asics" => Ok(json!(*crate::lock(&ctx.asics))),
         "asics.add" => {
             let e: AsicEntry = arg(args, "asic")?;
             let e = AsicEntry {
@@ -669,10 +687,7 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
             cfg.asics.push(e.clone());
             cfg.save(&ctx.data_dir).map_err(Value::from)?;
             let st = asic::read(&e);
-            ctx.asics
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .push(st.clone());
+            crate::lock(&ctx.asics).push(st.clone());
             Ok(json!(st))
         }
         "asics.remove" => {
@@ -684,10 +699,7 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
                 return Err("asic_not_found".into());
             }
             cfg.save(&ctx.data_dir).map_err(Value::from)?;
-            ctx.asics
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .retain(|s| s.id != id);
+            crate::lock(&ctx.asics).retain(|s| s.id != id);
             Ok(Value::Null)
         }
         // Only ASICs configured on this gateway can be reached through it.
@@ -755,7 +767,7 @@ fn stream(ctx: &Ctx, w: &mut impl Write, fp: &str, every: Duration) {
         events.push(json!({"event": "telemetry", "ts": ts, "device": device, "data": t}));
         if last_asics.elapsed() >= ASIC_POLL {
             last_asics = Instant::now();
-            let a = ctx.asics.lock().unwrap_or_else(|p| p.into_inner()).clone();
+            let a = crate::lock(&ctx.asics).clone();
             if !a.is_empty() {
                 events.push(json!({"event": "asics", "ts": ts, "device": device, "data": a}));
             }
@@ -780,6 +792,61 @@ fn stream(ctx: &Ctx, w: &mut impl Write, fp: &str, every: Duration) {
 mod tests {
     use super::client::{self, Link};
     use super::*;
+
+    #[test]
+    fn everything_but_reads_is_audited_even_commands_nobody_classified() {
+        let a = |cmd: &str, args: Value| audit_name(cmd, &args);
+        // Reads every few seconds: not logged.
+        for c in READ {
+            assert_eq!(a(c, Value::Null), None, "{c}");
+        }
+        assert_eq!(a("engine", json!({"cmd": "get_status"})), None);
+        assert_eq!(a("controller", json!({"cmd": "fleet_list"})), None);
+        let read_via_fleet = json!({"cmd": "fleet_engine", "args": {"cmd": "get_status"}});
+        assert_eq!(a("controller", read_via_fleet), None);
+        // Changes are.
+        assert_eq!(
+            a("mining.stop", Value::Null).as_deref(),
+            Some("mining.stop")
+        );
+        assert_eq!(
+            a("engine", json!({"cmd": "update_config"})).as_deref(),
+            Some("engine.update_config")
+        );
+        let start_via_fleet = json!({"cmd": "fleet_engine", "args": {"cmd": "start_mining"}});
+        assert_eq!(
+            a("controller", start_via_fleet).as_deref(),
+            Some("controller.fleet_engine")
+        );
+        // A command no list knows (a new one, or a refused one) is recorded, its name cut.
+        assert_eq!(a("brand.new", Value::Null).as_deref(), Some("brand.new"));
+        assert_eq!(
+            a("engine", json!({"cmd": "delete_all_data"})).as_deref(),
+            Some("engine.delete_all_data")
+        );
+        let long = "x".repeat(500);
+        assert_eq!(a(&long, Value::Null).map(|n| n.len()), Some(64));
+        // Every remote engine command is classified on purpose: the reads are a subset,
+        // and the commands that change something are not among them.
+        for c in ENGINE_READ {
+            assert!(REMOTE_ENGINE.contains(c), "{c}");
+        }
+        for c in [
+            "update_config",
+            "install_miner",
+            "start_mining",
+            "stop_mining",
+            "pause_mining",
+            "resume_mining",
+            "stop_for",
+            "tune_power",
+            "run_benchmark",
+            "cancel_job",
+            "test_notify",
+        ] {
+            assert!(!ENGINE_READ.contains(&c), "{c}");
+        }
+    }
 
     #[test]
     fn pairing_qr_is_an_svg() {

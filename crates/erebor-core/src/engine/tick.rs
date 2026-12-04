@@ -16,6 +16,7 @@ impl Engine {
         }
         self.live = self.monitor.live();
         self.refresh_mined();
+        self.keep_reading();
 
         if let Some(at) = self.restart_at {
             if now >= at {

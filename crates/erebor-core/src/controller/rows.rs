@@ -65,6 +65,7 @@ impl Fleet {
                     },
                     gateway: d.gateway.clone(),
                     actions: Actions::default(),
+                    issue: None,
                 };
                 if d.kind == DeviceKind::Asic {
                     let st = match &d.gateway {
@@ -289,6 +290,7 @@ impl Fleet {
                         row.mining = m;
                     }
                 }
+                row.issue = super::history::issue(&row);
                 row
             })
             .collect()

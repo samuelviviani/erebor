@@ -5,10 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { Group, Item, Sub } from "./rows";
 import { DefenderConsent, JobProgress, PoolForm, useMiner } from "./shared";
 import { Badge, Button, ConfirmDialog, Explain, Tip } from "./ui";
-import { api, errorText, type AppConfig, type MinerKind } from "../lib/api";
+import { api, type AppConfig, type MinerKind } from "../lib/api";
 import { dateTime, hashrate } from "../lib/format";
-import { LOCALES, translateError, useT } from "../lib/i18n";
+import { LOCALES, toastError, useT } from "../lib/i18n";
 import { useApp, useAppPick } from "../lib/store";
+import { everyVisible } from "../lib/visible";
 
 /** For people who already mine (Settings › Advanced): miners, the Monero pool, benchmark, log. */
 export function MinerTools() {
@@ -117,7 +118,7 @@ function PoolGroup() {
       await saveConfig({ ...config!, pool });
       toast("info", t("settings.saved"));
     } catch (e) {
-      toast("error", translateError(config!.language, errorText(e)));
+      toastError(e);
     }
   };
   return (
@@ -152,7 +153,7 @@ function PoolGroup() {
 
 function BenchmarkGroup() {
   const t = useT();
-  const { status, config, toast } = useAppPick("status", "config", "toast");
+  const { status, config } = useAppPick("status", "config");
   const c = config!;
   const locale = LOCALES[c.language];
   const active = status?.state === "running" || status?.state === "paused";
@@ -163,8 +164,7 @@ function BenchmarkGroup() {
     performance: 100,
     custom: c.performance.customThreadsPercent,
   }[c.performance.preset];
-  const run = () =>
-    api.runBenchmark().catch((e) => toast("error", translateError(c.language, errorText(e))));
+  const run = () => api.runBenchmark().catch((e) => toastError(e));
   return (
     <Group title={t("mining.benchmark")}>
       <Item
@@ -208,8 +208,7 @@ function MinerLog() {
         .then(setLogs)
         .catch(() => {});
     load();
-    const id = setInterval(load, 3000);
-    return () => clearInterval(id);
+    return everyVisible(load, 3000);
   }, [open]);
   useEffect(() => {
     // The scrolling element is ScrollArea's viewport, inside the root the ref holds.

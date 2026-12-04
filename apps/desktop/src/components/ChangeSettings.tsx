@@ -9,7 +9,7 @@ import {
   type OpResult,
   type PoolInfo,
 } from "../lib/api";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { toastError, translateError, useLang, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { Button, Field, Input, Modal, Select, Toggle } from "./ui";
 
@@ -119,7 +119,7 @@ export function ChangeSettings({
                     fleet
                       .deleteProfile(from.id)
                       .then(() => (setFrom(null), setName(""), load()))
-                      .catch((e) => toast("error", translateError(lang, errorText(e))))
+                      .catch((e) => toastError(e))
                   }
                 >
                   <Trash2 />

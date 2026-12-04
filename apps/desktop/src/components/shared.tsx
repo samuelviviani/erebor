@@ -10,7 +10,7 @@ import {
   type PoolInfo,
 } from "../lib/api";
 import { hashrate } from "../lib/format";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { toastError, translateError, useLang, useT } from "../lib/i18n";
 import { useApp, useRemote, useAppPick } from "../lib/store";
 import { Badge, Button, Field, Input, Notice, Progress, Tip, Toggle } from "./ui";
 
@@ -180,7 +180,7 @@ export function JobProgress() {
  *  with the user's consent, exclude Erebor's miners folder (Windows asks for admin approval). */
 export function DefenderConsent({ onSkip }: { onSkip?: () => void }) {
   const t = useT();
-  const { info, config, setConfig, toast } = useAppPick("info", "config", "setConfig", "toast");
+  const { info, config, setConfig } = useAppPick("info", "config", "setConfig");
   const [busy, setBusy] = useState(false);
   // Windows asks for admin approval on that computer's own screen.
   const remote = useRemote();
@@ -191,7 +191,7 @@ export function DefenderConsent({ onSkip }: { onSkip?: () => void }) {
     try {
       setConfig(await api.allowInDefender());
     } catch (e) {
-      toast("error", translateError(config.language, errorText(e)));
+      toastError(e);
     } finally {
       setBusy(false);
     }
@@ -226,15 +226,8 @@ export const MINER_LABEL: Record<MinerKind, string> = {
 /** Install the pinned, hash-verified miner or select an existing binary. */
 /** One miner's state and the two ways to get it: install the verified build, or pick a file. */
 export function useMiner(kind: MinerKind) {
-  const { info, config, setConfig, toast, status } = useAppPick(
-    "info",
-    "config",
-    "setConfig",
-    "toast",
-    "status",
-  );
+  const { info, config, setConfig, status } = useAppPick("info", "config", "setConfig", "status");
   const remote = useRemote();
-  const lang = config?.language ?? "en";
   const busy = !!status?.job && !status.job.done;
   if (!info || !config) return null;
   const m = kind === "xmrig" ? config.miner : config[kind];
@@ -247,7 +240,7 @@ export function useMiner(kind: MinerKind) {
     try {
       await api.installMiner(kind);
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     }
   };
   const select = async () => {
@@ -260,7 +253,7 @@ export function useMiner(kind: MinerKind) {
     try {
       setConfig(await api.selectMiner(path, kind));
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     }
   };
   // A file on another computer can't be picked from here.

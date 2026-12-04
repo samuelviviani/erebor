@@ -24,6 +24,7 @@ import Earnings from "./pages/Earnings";
 import Onboarding from "./pages/Onboarding";
 import Settings from "./pages/Settings";
 import ComputerSettings from "./pages/ComputerSettings";
+import { everyVisible } from "./lib/visible";
 
 const PAGES = {
   dashboard: Dashboard,
@@ -57,8 +58,7 @@ export default function App() {
     // Loaded hidden behind the launch window (Splash.tsx); shown once its data is in and
     // the first page has had a moment to fetch its own.
     void init().finally(() => inApp() && setTimeout(launchReady, 600));
-    const id = setInterval(refreshStatus, 2000);
-    return () => clearInterval(id);
+    return everyVisible(refreshStatus, 2000);
   }, [init, refreshStatus]);
 
   useEffect(() => {
@@ -210,7 +210,6 @@ function useFleetAlerts(on: boolean) {
       }
     };
     poll();
-    const id = setInterval(poll, 5000);
-    return () => clearInterval(id);
+    return everyVisible(poll, 5000);
   }, [on, lang]);
 }

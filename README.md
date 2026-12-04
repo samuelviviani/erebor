@@ -1,167 +1,296 @@
+
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="brand/erebor-mark-dark.svg">
-  <img src="brand/erebor-mark-light.svg" alt="Erebor" width="112">
+  <source media="(prefers-color-scheme: light)" srcset="brand/erebor-mark-light.svg">
+  <img src="brand/erebor-mark-dark.svg" alt="Erebor" width="112">
 </picture>
 
 <h1>Erebor</h1>
 
-<p><b>Cryptocurrency mining, simplified.</b></p>
+<h3>Mining. Made simple.</h3>
 
-<p>Your computers, rigs and ASICs, run from one calm dashboard.<br>
-Local-first, non-custodial, no account.</p>
+<p>
+Every machine. Every coin. Everything in one place.<br>
+A better way to manage cryptocurrency mining.
+</p>
 
 <p>
 <a href="https://samuelviviani.com/erebor/download/"><b>Download</b></a>
-&nbsp;&middot;&nbsp;
+&nbsp;&nbsp;·&nbsp;&nbsp;
+<a href="https://samuelviviani.com/erebor/"><b>Learn more</b></a>
+&nbsp;&nbsp;·&nbsp;&nbsp;
 <a href="https://samuelviviani.com/erebor/docs/"><b>Documentation</b></a>
-&nbsp;&middot;&nbsp;
-<a href="https://samuelviviani.com/erebor/"><b>Website</b></a>
-&nbsp;&middot;&nbsp;
-<a href="CHANGELOG.md"><b>Changelog</b></a>
 </p>
 
-<p>
-<a href="https://github.com/samuelviviani/erebor/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/samuelviviani/erebor?style=flat-square&color=E6A93C&labelColor=0a0a0a&label=release"></a>
-<a href="LICENSE.md"><img alt="Licence: BSL 1.1" src="https://img.shields.io/badge/licence-BSL%201.1-E6A93C?style=flat-square&labelColor=0a0a0a"></a>
-<img alt="Windows, macOS and Linux" src="https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-E6A93C?style=flat-square&labelColor=0a0a0a&label=runs%20on">
-</p>
+<sub>Windows · macOS · Linux</sub>
 
+<br>
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
-  <img src="docs/screenshots/dashboard-light.png" alt="Erebor's home screen: mining Monero on this PC, the monthly estimate, the mode selector and live CPU, temperature, power and speed" width="880">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/dashboard-light.png">
+  <img src="docs/screenshots/dashboard-dark.png" alt="Erebor desktop application" width="880">
 </picture>
 
-<sub>Screenshots come from the built-in demo mode: every figure is simulated.</sub>
+<sub>Shown in demo mode. All figures are simulated.</sub>
+
+<br>
+<br>
+
+<h2>Less complexity. More control.</h2>
+
+<p>
+From your first mining session to your entire farm.<br>
+Erebor brings everything together in one thoughtfully designed experience.
+</p>
 
 </div>
 
 <br>
 
-Mining at home means picking a coin among dozens, trusting a miner downloaded from somewhere,
-writing its command line, and guessing whether it pays for the power it burns. Erebor does that
-work for you, in the open.
-
 <table>
 <tr>
 <td width="50%" valign="top">
 
-**It mines what pays**<br>
-Recognises your processor and graphics card, reads public profitability data and mines the
-coin that earns most today. Or the one you pick.
+### Smart by design.
+
+Erebor understands your hardware and finds the most profitable eligible coin based on available market data and your electricity costs.
+
+Choose automatically, or decide for yourself.
 
 </td>
 <td width="50%" valign="top">
 
-**It runs verified miners only**<br>
-XMRig, SRBMiner-MULTI, lolMiner and cpuminer-opt, from their official releases, checked
-against a SHA-256 pinned in this repository before they ever run.
+### Trust built in.
+
+Every supported miner is downloaded from its official source and checked against a pinned SHA-256 hash before execution.
+
+Your hardware deserves software you can verify.
 
 </td>
 </tr>
 <tr>
-<td valign="top">
+<td width="50%" valign="top">
 
-**It counts the real money**<br>
-Earnings net of pool fees, miner fees and electricity, with time-of-use tariffs, solar surplus
-and winter heating taken into account.
+### Know what you earn.
+
+See your estimated earnings after electricity, pool fees and miner fees.
+
+With support for time-of-use tariffs, solar surplus and winter heating, every detail matters.
 
 </td>
-<td valign="top">
+<td width="50%" valign="top">
 
-**It runs every machine**<br>
-Other computers and rigs pair with a one-time code, ASICs are read through their own API.
-Reachable from anywhere, with no cloud and no open ports.
+### Together as one.
+
+Connect computers, mining rigs and ASICs.
+
+Monitor performance, manage settings and control your entire setup from a single application.
 
 </td>
 </tr>
 </table>
 
-## Principles
+<br>
 
-- **Local-first.** No account, no telemetry, no Erebor server. Settings and statistics stay on
-  your machines.
-- **Non-custodial.** Pools pay your public address directly. Erebor never holds funds.
-- **Verified.** Miners are checked against pinned hashes; Erebor's own updates are signed.
-- **Your call.** Mining starts only when you say so, and stops by itself when the hardware runs
-  too hot.
-- **One clear fee.** The app is free. When it mines on your computers, 1% of the mining time goes
-  to the project; ASICs and wallets are never touched.
-  [How the fee works](https://samuelviviani.com/erebor/fees/).
+<div align="center">
 
-> [!WARNING]
-> Mining uses a lot of power and **guarantees no return**. Check the estimate before you start.
+<h2>Every machine. One clear view.</h2>
 
-## Every machine, one view
+<p>
+Your entire mining setup, beautifully organised.
+</p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/devices-dark.png">
-  <img src="docs/screenshots/devices-light.png" alt="All devices: computers, rigs and ASICs with their state, hashrate, temperature, power and earnings; the ones that need attention listed first" width="100%">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/devices-light.png">
+  <img src="docs/screenshots/devices-dark.png" alt="Erebor device management dashboard" width="880">
 </picture>
 
-Status, hashrate, temperature, power and net earnings for every device, with the ones that need
-you listed first. Start, stop and change settings for one device, a group or all of them.
+<p>
+See hashrate, temperatures, power consumption and estimated earnings.<br>
+Manage a single machine, a group or your entire fleet.
+</p>
 
-## Get started
+</div>
 
-| | Runs on | Install |
-|---|---|---|
-| **Desktop app** | Windows 10/11, macOS, Ubuntu 22.04+ | [Download page](https://samuelviviani.com/erebor/download/) |
-| **Command line** | Linux, macOS, WSL2 | `curl -fsSL https://raw.githubusercontent.com/samuelviviani/erebor/main/scripts/install.sh \| sh` |
-| **Agent** for other machines | Linux, Windows, macOS | [Agent guide](https://samuelviviani.com/erebor/docs/agent/) |
+<br>
 
-To look around without mining, turn on the demo: `erebor demo on`, or *Try demo mode* on the
-app's first screen. Every platform, the CLI, the agent and ASICs are covered in the
-[documentation](https://samuelviviani.com/erebor/docs/).
+## Your hardware. Your earnings. Your privacy.
 
-## Inside
+Privacy and control are built into Erebor from the beginning.
 
-```mermaid
-flowchart LR
-    APP["Desktop app<br/>Tauri + React"] --> CORE
-    CLI["erebor<br/>CLI + TUI"] -- local socket --> CORE
-    APP -- mutual TLS --> AGENTS["Agents on other<br/>computers and rigs"]
-    APP -- miner API --> ASIC["ASICs"]
-    CORE["erebor-core<br/>Rust engine"] --> MINERS["Verified miners"]
-    MINERS -- stratum --> POOL["Your pool"] -- payouts --> WALLET["Your wallet"]
-```
+**Private by design.**  
+No account. No telemetry. No Erebor cloud. Your settings and statistics remain on your devices.
 
-| Path | What it holds |
-|---|---|
-| [`crates/erebor-core`](crates/erebor-core) | The engine: miners, coin choice, earnings, pools, hardware, storage, device management |
-| [`crates/erebor-agent`](crates/erebor-agent) | The background process that owns the engine on a machine |
-| [`crates/erebor-cli`](crates/erebor-cli) | The `erebor` command |
-| [`crates/erebor-tui`](crates/erebor-tui) | The terminal dashboard |
-| [`apps/desktop`](apps/desktop) | The desktop app (Tauri 2, React, TypeScript) |
-| [`docs`](docs) | User guides, published on the website, and notes for contributors |
+**Your earnings stay yours.**  
+Mining pools pay your public wallet address directly. Erebor never holds your funds or requires access to your private keys.
 
-```bash
-pnpm install
-pnpm --filter @erebor/desktop dev   # the UI in a browser, simulated backend: open /?demo
-pnpm check                          # everything that must pass before a push
-```
+**Security at every step.**  
+Verified miner downloads, signed application updates and authenticated remote connections.
 
-[Development](DEVELOPMENT.md) · [Architecture](docs/ARCHITECTURE.md) ·
-[Protocol](docs/PROTOCOL.md) · [Pools](docs/POOLS.md) · [Simulation](docs/SIMULATION.md) ·
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+**Always in control.**  
+You decide when to mine. Erebor monitors your hardware and automatically stops mining when configured thermal limits are exceeded.
 
-## Licence
+**Connected, on your terms.**  
+Pair your devices using a one-time code and manage them through secure connections, without relying on an Erebor cloud service.
 
-Erebor is source-available under the [Business Source License 1.1](LICENSE.md).
+<br>
 
-- **Free** with the official releases on up to 10 devices.
-- **Commercial licence** for larger setups: [hello@samuelviviani.com](mailto:hello@samuelviviani.com).
-- **Open source in the end:** each version becomes GPLv3 four years after its release.
+## Free to download. Simple to understand.
 
-Releases up to 0.2.1 keep the Erebor Source-Available License they shipped with. The miners
-are separate projects with their own licences and are not bundled: Erebor downloads them from
-their official releases ([third-party notices](THIRD_PARTY_NOTICES.md)).
+Erebor is free to use through its official releases on up to 10 devices.
+
+When mining on your computers, 1% of the mining time supports the development of Erebor.
+
+ASIC earnings and wallet balances are unaffected.
+
+No subscription required within the free licence limits.
+
+[Learn how the developer fee works →](https://samuelviviani.com/erebor/fees/)
+
+> [!IMPORTANT]
+> Cryptocurrency mining consumes electricity and does not guarantee a financial return. Earnings displayed by Erebor are estimates and may change with market conditions.
 
 <br>
 
 <div align="center">
-<sub>Built with Rust, Tauri and React.</sub>
+
+<h2>Made for your computer.</h2>
+
+<p>
+A thoughtfully designed desktop experience.<br>
+A powerful command line.<br>
+An engine built for efficiency.
+</p>
+
+</div>
+
+| | Platform | |
+|---|---|---|
+| **Desktop** | Windows 10/11, macOS, Ubuntu 22.04+ | [Download →](https://samuelviviani.com/erebor/download/) |
+| **Command line** | Linux, macOS, WSL2 | [Installation →](#command-line) |
+| **Remote agent** | Windows, macOS, Linux | [Get started →](https://samuelviviani.com/erebor/docs/agent/) |
+
+### Command line
+
+For those who prefer the terminal.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/samuelviviani/erebor/main/scripts/install.sh | sh
+```
+
+### Experience Erebor without mining.
+
+Explore the application with its built-in demo mode. No mining hardware or wallet required.
+
+```bash
+erebor demo on
+```
+
+Demo mode is also available directly from the desktop application.
+
+[Explore the documentation →](https://samuelviviani.com/erebor/docs/)
+
+<br>
+
+## Engineered from the inside out.
+
+Erebor is built with Rust, Tauri and React, with an emphasis on performance, reliability and maintainability.
+
+A shared Rust engine powers mining, hardware monitoring, profitability calculations, storage and device management.
+
+```mermaid
+flowchart LR
+    APP["Desktop"] --> CORE
+    CLI["CLI / TUI"] --> CORE
+    APP -- mutual TLS --> AGENT["Remote agents"]
+    APP -- API --> ASIC["ASICs"]
+    CORE["Rust engine"] --> MINERS["Verified miners"]
+    MINERS -- Stratum --> POOL["Mining pool"]
+    POOL -- Payouts --> WALLET["Your wallet"]
+```
+
+### Project structure
+
+| Component | Purpose |
+|---|---|
+| [`erebor-core`](crates/erebor-core) | Shared mining engine |
+| [`erebor-agent`](crates/erebor-agent) | Background services and remote management |
+| [`erebor-cli`](crates/erebor-cli) | Command-line interface |
+| [`erebor-tui`](crates/erebor-tui) | Terminal dashboard |
+| [`desktop`](apps/desktop) | Desktop application |
+| [`docs`](docs) | Documentation and technical references |
+
+### Development
+
+```bash
+pnpm install
+pnpm --filter @erebor/desktop dev
+pnpm check
+```
+
+Use `/?demo` to explore the desktop interface in the browser with a simulated backend.
+
+[Development](DEVELOPMENT.md) ·
+[Architecture](docs/ARCHITECTURE.md) ·
+[Protocol](docs/PROTOCOL.md) ·
+[Pools](docs/POOLS.md) ·
+[Simulation](docs/SIMULATION.md)
+
+### Contributing
+
+Erebor's source code is publicly available for inspection and contributions under the terms of its licence.
+
+[Contributing guidelines](CONTRIBUTING.md) ·
+[Security policy](SECURITY.md) ·
+[Changelog](CHANGELOG.md)
+
+<br>
+
+## Transparently developed.
+
+Erebor is distributed under the [Business Source License 1.1](LICENSE.md).
+
+- **Free use:** official releases on up to 10 devices, subject to the licence terms.
+- **Commercial licensing:** available for larger deployments.
+- **Future open source:** each version transitions to GPLv3 four years after its release.
+
+For commercial licensing, contact [hello@samuelviviani.com](mailto:hello@samuelviviani.com).
+
+Versions up to 0.2.1 remain subject to their original Erebor Source-Available License.
+
+Third-party miners are distributed independently under their respective licences and downloaded from their official sources.
+
+[Read the licence](LICENSE.md) ·
+[Third-party notices](THIRD_PARTY_NOTICES.md)
+
+<br>
+
+---
+
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="brand/erebor-mark-light.svg">
+  <img src="brand/erebor-mark-dark.svg" alt="Erebor" width="48">
+</picture>
+
+<p><b>Erebor.</b></p>
+
+<sub>Designed for people. Engineered for machines.</sub>
+
+<br>
+<br>
+
+<sub>
+<a href="https://samuelviviani.com/erebor/">Website</a>
+&nbsp;·&nbsp;
+<a href="https://github.com/samuelviviani/erebor/releases/latest">Releases</a>
+&nbsp;·&nbsp;
+<a href="SECURITY.md">Security</a>
+&nbsp;·&nbsp;
+<a href="LICENSE.md">Licence</a>
+</sub>
+
 </div>

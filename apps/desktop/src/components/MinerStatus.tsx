@@ -1,8 +1,8 @@
 import { Power } from "lucide-react";
 import { useState } from "react";
-import { api, errorText, type Status } from "../lib/api";
+import { api, type Status } from "../lib/api";
 import { hashrate } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
+import { toastError, translateError, useT } from "../lib/i18n";
 import { useAppPick } from "../lib/store";
 import { CoinIcon } from "./CoinIcon";
 import { cx, Tip } from "./ui";
@@ -149,12 +149,7 @@ export function PowerKnob({
 /** `control`: show the small power key; off on Home, where the big one already is. */
 export function StatusBar({ control = true }: { control?: boolean }) {
   const t = useT();
-  const { status, config, toast, refreshStatus } = useAppPick(
-    "status",
-    "config",
-    "toast",
-    "refreshStatus",
-  );
+  const { status, refreshStatus } = useAppPick("status", "refreshStatus");
   const phase = useMinerPhase();
   const [busy, setBusy] = useState(false);
   const state = status?.state ?? "stopped";
@@ -166,7 +161,7 @@ export function StatusBar({ control = true }: { control?: boolean }) {
     try {
       await (active ? api.stopMining() : api.startMining());
     } catch (e) {
-      toast("error", translateError(config?.language ?? "en", errorText(e)));
+      toastError(e);
     } finally {
       await refreshStatus();
       setBusy(false);

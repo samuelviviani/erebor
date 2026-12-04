@@ -66,7 +66,6 @@ import {
   Tip,
 } from "../components/ui";
 import {
-  errorText,
   fleet,
   type AsicStatus,
   type DeviceKind,
@@ -74,8 +73,9 @@ import {
   type FleetEvent,
 } from "../lib/api";
 import { hashrate, money } from "../lib/format";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { toastError, translateError, useLang, useT } from "../lib/i18n";
 import { useApp, type Page, useAppPick } from "../lib/store";
+import { everyVisible } from "../lib/visible";
 
 /**
  * One device at a glance: who it is and what it is doing (and why it needs looking at),
@@ -122,7 +122,7 @@ export default function DeviceDetail() {
       else if (ok) toast("info", ok);
       await refreshFleet();
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     } finally {
       setBusy("");
     }
@@ -512,11 +512,9 @@ function KindSelect({ row }: { row: DeviceRow }) {
  */
 export function Organize({ row, title }: { row: DeviceRow; title?: string }) {
   const t = useT();
-  const lang = useLang();
-  const { refreshFleet, toast } = useAppPick("refreshFleet", "toast");
+  const { refreshFleet } = useAppPick("refreshFleet");
   const [tag, setTag] = useState("");
-  const wrap = (p: Promise<unknown>) =>
-    p.then(refreshFleet).catch((e) => toast("error", translateError(lang, errorText(e))));
+  const wrap = (p: Promise<unknown>) => p.then(refreshFleet).catch((e) => toastError(e));
   const isAsic = row.kind === "asic";
   // Empty: the group's or everyone's price, shown in grey so it isn't mistaken for none.
   const inherited =
@@ -596,8 +594,7 @@ export function Organize({ row, title }: { row: DeviceRow; title?: string }) {
 /** An ASIC's own alert thresholds, saved as soon as one changes (it has no settings page). */
 function AsicAlerts({ row }: { row: DeviceRow }) {
   const t = useT();
-  const lang = useLang();
-  const { refreshFleet, toast } = useAppPick("refreshFleet", "toast");
+  const { refreshFleet } = useAppPick("refreshFleet");
   const a = {
     hashrateDropPercent: 30,
     powerRisePercent: 50,
@@ -614,7 +611,7 @@ function AsicAlerts({ row }: { row: DeviceRow }) {
           fleet
             .setAlerts(row.id, next)
             .then(refreshFleet)
-            .catch((e) => toast("error", translateError(lang, errorText(e))))
+            .catch((e) => toastError(e))
         }
       />
     </Group>
@@ -636,8 +633,7 @@ function AsicPanel({ row }: { row: DeviceRow }) {
         .then(setSt)
         .catch(() => {});
     load();
-    const i = setInterval(load, 15_000);
-    return () => clearInterval(i);
+    return everyVisible(load, 15_000);
   }, [row.id]);
   const setNew = async () => {
     setBusy(true);
@@ -654,7 +650,7 @@ function AsicPanel({ row }: { row: DeviceRow }) {
       await refreshFleet();
       setSt(await fleet.query<AsicStatus | null>(row.id, "asic"));
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     } finally {
       setBusy(false);
     }

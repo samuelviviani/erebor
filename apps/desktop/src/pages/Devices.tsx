@@ -61,16 +61,9 @@ import {
   Tip,
 } from "../components/ui";
 import { ChangeSettings } from "../components/ChangeSettings";
-import {
-  errorText,
-  fleet,
-  openExternal,
-  type DeviceGroup,
-  type DeviceRow,
-  type OpResult,
-} from "../lib/api";
+import { fleet, openExternal, type DeviceGroup, type DeviceRow, type OpResult } from "../lib/api";
 import { hashrate, money } from "../lib/format";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { toastError, translateError, useLang, useT } from "../lib/i18n";
 import { useOwnMines, useAppPick } from "../lib/store";
 
 const LICENCE_URL = "https://github.com/samuelviviani/erebor/blob/main/LICENSE.md";
@@ -195,7 +188,7 @@ export default function Devices() {
       if (r) setResults(r);
       await refreshFleet();
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     } finally {
       setBusy(false);
     }
@@ -212,7 +205,7 @@ export default function Devices() {
       else toast("info", `${r.name}: ${t(action === "stop" ? "fleet.stopped" : "fleet.started")}`);
       await refreshFleet();
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     }
   };
   // Disruptive operations ask first and name the devices they touch.
@@ -925,8 +918,7 @@ function GroupBar({
   onGone: () => void;
 }) {
   const t = useT();
-  const lang = useLang();
-  const { refreshFleet, toast } = useAppPick("refreshFleet", "toast");
+  const { refreshFleet } = useAppPick("refreshFleet");
   const [name, setName] = useState(g.name);
   const [price, setPrice] = useState(g.energyPrice?.toString() ?? "");
   const [renaming, setRenaming] = useState(false);
@@ -940,7 +932,7 @@ function GroupBar({
       if (Array.isArray(r)) setResults(r as OpResult[]);
       await refreshFleet();
     } catch (e) {
-      toast("error", translateError(lang, errorText(e)));
+      toastError(e);
     }
   };
   const savePrice = () => {

@@ -75,6 +75,37 @@ pub fn via_unmineable(kind: Option<AddressKind>) -> bool {
     matches!(kind, Some(AddressKind::Bitcoin | AddressKind::Converted))
 }
 
+/// Why the payout cannot reach `coin`, if so: the one rule the engine (start, automatic
+/// choice, coin list) and `AppConfig::validate` share. `own` is a wallet of that coin
+/// set by the user, `main` the main payout; demo mode mines without a wallet.
+/// Kryptex mines every coin to a Kryptex ID; unMineable converts what it mines into the
+/// BTC (or LTC/DOGE/USDT) payout; any other address is a Monero wallet for XMR only.
+pub fn payout_blocker(
+    coin: &crate::coins::Coin,
+    main: &str,
+    own: bool,
+    demo: bool,
+) -> Option<&'static str> {
+    if own {
+        return None;
+    }
+    if main.is_empty() && !demo {
+        return Some("wallet_missing");
+    }
+    let payout = payout_kind(main);
+    let unmineable = via_unmineable(payout);
+    if coin.host.is_none() && !(unmineable && coin.unmineable_host.is_some()) {
+        return Some("own_wallet_required");
+    }
+    if unmineable && coin.unmineable_host.is_none() {
+        return Some("not_on_unmineable");
+    }
+    if coin.own_endpoint() && payout != Some(AddressKind::Kryptex) && !unmineable {
+        return Some("kryptex_or_btc_required");
+    }
+    None
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AddressInfo {
     pub network: Network,

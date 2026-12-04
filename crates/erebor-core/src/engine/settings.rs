@@ -14,6 +14,7 @@ impl Engine {
         new.benchmark = self.config.benchmark.clone();
         new.version = crate::config::CONFIG_VERSION;
         new.wallet = new.wallet.trim().to_string();
+        new.performance.settle(&self.config.performance);
         // A new payout identifier brings its pool along: Kryptex IDs only work on
         // Kryptex. A coin picked by hand that the new payout can't mine falls back to the
         // automatic choice instead of blocking the save.

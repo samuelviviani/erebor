@@ -7,6 +7,7 @@ import {
   sendNotification,
 } from "@tauri-apps/plugin-notification";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import type { Sample } from "./store";
 
 export type Preset = "eco" | "balanced" | "performance" | "custom";
 export type RunState = "stopped" | "running" | "paused" | "error";
@@ -47,6 +48,10 @@ export interface Requirement {
 export interface CoinOption {
   coin: Coin;
   blocker: string | null;
+  /** Why the main payout alone could not reach it (its own wallet aside). */
+  mainPayoutBlocker: string | null;
+  /** Place in the automatic choice's order (0: what it mines), from the engine. */
+  autoRank: number | null;
   requirements: Requirement[];
   minerInstalled: boolean;
   hashrate: number | null;
@@ -598,6 +603,8 @@ export const api = {
   resumeMining: () => engine<void>("resume_mining"),
   getStatus: () => engine<Status>("get_status"),
   getLogs: () => engine<string[]>("get_logs"),
+  /** The engine's last 5 minutes of live readings (oldest first) and its clock (ms). */
+  readings: () => engine<{ now: number; readings: Omit<Sample, "gap">[] }>("readings"),
   /** Statistics for the `rangeSecs` before `to` (unix seconds; default now). */
   getStats: (rangeSecs: number, to?: number) =>
     engine<StatsReport>("get_stats", { rangeSecs, to: to ?? null }),
@@ -674,6 +681,15 @@ export interface DeviceRow {
   lastSeen: number | null;
   gateway: string | null;
   actions: DeviceActions;
+  /** What needs looking at, judged by the engine with the alerts' rules; null: fine. */
+  issue: DeviceIssue | null;
+}
+
+/** `value`: the reading behind it (°C for "hot", % for "rejected", money a day for "loss"). */
+export interface DeviceIssue {
+  level: "err" | "warn";
+  code: "offline" | "conn" | "mining_error" | "hot" | "error" | "rejected" | "loss";
+  value: number | null;
 }
 
 export interface FleetOverview {

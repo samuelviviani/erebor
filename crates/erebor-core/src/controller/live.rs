@@ -3,6 +3,29 @@
 
 use super::*;
 
+/// How long an idle command connection is kept for the next call: the agent keeps it
+/// for 5 minutes (`remote::server`), a stopped page lets it go well before.
+const IDLE_REUSE: std::time::Duration = std::time::Duration::from_secs(60);
+
+pub(super) struct Idle {
+    /// Pinned fingerprint and address it was opened with.
+    key: String,
+    since: std::time::Instant,
+    link: Link,
+}
+
+#[cfg(test)]
+impl Idle {
+    /// As if the agent had closed it.
+    pub(super) fn close_for_test(&mut self) {
+        self.link.shutdown_for_test();
+    }
+
+    pub(super) fn port_for_test(&self) -> u16 {
+        self.link.port_for_test()
+    }
+}
+
 impl Fleet {
     // ---------- transport ----------
 
@@ -28,12 +51,7 @@ impl Fleet {
         };
         let gone = |e: &String| e == "unreachable" || e == "address_not_found";
         // Paired by code only: no LAN address, p2p is the way.
-        let away = d.address.is_empty()
-            || self
-                .away
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .contains(&d.id);
+        let away = d.address.is_empty() || crate::lock(&self.away).contains(&d.id);
         let (r, via_p2p) = match peer.as_deref() {
             Some(p) if pin.is_some() && away => match p2p(p) {
                 Err(e) if gone(&e) => (lan(), false),
@@ -47,15 +65,9 @@ impl Fleet {
         };
         let mut l = r?;
         if via_p2p {
-            self.away
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .insert(d.id.clone());
+            crate::lock(&self.away).insert(d.id.clone());
         } else {
-            self.away
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .remove(&d.id);
+            crate::lock(&self.away).remove(&d.id);
         }
         // Over the LAN, swap iroh ids once so the agent can be reached from anywhere later.
         if peer.is_none() && !via_p2p && pin.is_some() && l.hello["paired"] == true {
@@ -79,12 +91,44 @@ impl Fleet {
         cmd: &str,
         args: &Value,
     ) -> Result<Value, String> {
-        d.fingerprint.as_deref().ok_or("not_paired")?;
-        let mut l = self.link(d)?;
+        self.pooled(d, |l| l.call(cmd, args))
+            .map_err(client::err_code)
+    }
+
+    /// Run `f` on a paired agent's connection: the idle one kept from the last call when
+    /// it is the same agent (address and pinned certificate), idle for less than
+    /// `IDLE_REUSE` and still open; else a new one (`link`, which checks the pin).
+    pub(super) fn pooled(
+        &self,
+        d: &DeviceRec,
+        f: impl FnOnce(&mut Link) -> Result<Value, Value>,
+    ) -> Result<Value, Value> {
+        let pin = d.fingerprint.as_deref().ok_or("not_paired")?;
+        let key = format!("{pin} {}", d.address);
+        let kept = {
+            let mut idle = crate::lock(&self.idle);
+            idle.retain(|_, i| i.since.elapsed() < IDLE_REUSE);
+            idle.remove(&d.id).filter(|i| i.key == key)
+        };
+        let mut l = match kept.map(|i| i.link).filter(Link::open) {
+            Some(l) => l,
+            None => self.link(d)?,
+        };
         if l.hello["paired"] == false {
             return Err("unauthorized".into());
         }
-        l.call(cmd, args).map_err(client::err_code)
+        let r = f(&mut l);
+        // A connection that failed is dropped; an answer (even a refusal) keeps it.
+        if !matches!(&r, Err(e) if e == "connection_lost" || e == "timeout") {
+            let since = std::time::Instant::now();
+            let i = Idle {
+                key,
+                since,
+                link: l,
+            };
+            crate::lock(&self.idle).insert(d.id.clone(), i);
+        }
+        r
     }
 
     /// A command for a computer (agent or this PC), by its remote name.
@@ -133,9 +177,7 @@ impl Fleet {
     /// request) or a direct one.
     pub(super) fn asic_action(&self, d: &DeviceRec, a: &AsicAction) -> Result<Value, String> {
         // It may sleep, restart or reboot: that is not a problem to report.
-        self.set_live(&d.id, |l| {
-            l.quiet_until = crate::now_unix() + QUIET_AFTER_COMMAND;
-        });
+        self.quiet(&d.id);
         let logins = crate::asic_write::Logins::load(&self.data_dir);
         match d.gateway.as_deref() {
             Some(g) => {
@@ -170,6 +212,7 @@ impl Fleet {
     fn update_from_telemetry(&self, id: &str, t: Telemetry) {
         self.set_live(id, |l| {
             l.conn = Conn::Online;
+            l.seen = crate::now_unix();
             l.error = None;
             l.telemetry = Some(t);
         });
@@ -217,6 +260,7 @@ impl Fleet {
                 });
                 self.set_live(&d.id, |l| {
                     l.conn = if st.online {
+                        l.seen = crate::now_unix();
                         Conn::Online
                     } else {
                         Conn::Offline
@@ -392,7 +436,7 @@ impl Fleet {
     }
 
     pub(super) fn sync_watchers(self: &Arc<Self>, devs: &[DeviceRec]) {
-        let mut w = self.watchers.lock().unwrap_or_else(|p| p.into_inner());
+        let mut w = crate::lock(&self.watchers);
         let agents: Vec<&DeviceRec> = devs
             .iter()
             .filter(|d| d.kind != DeviceKind::Asic && d.id != LOCAL_ID)
@@ -418,15 +462,12 @@ impl Fleet {
 
     /// Market data from this computer's engine, to value ASIC hashrate (10-minute cache).
     fn refresh_market(&self) {
-        let stale = self
-            .market
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
+        let stale = crate::lock(&self.market)
             .as_ref()
             .is_none_or(|(t, _)| t.elapsed() > Duration::from_secs(600));
         if stale {
             if let Ok(m) = self.local_call("market", &Value::Null) {
-                *self.market.lock().unwrap_or_else(|p| p.into_inner()) = Some((Instant::now(), m));
+                *crate::lock(&self.market) = Some((Instant::now(), m));
             }
         }
     }
@@ -438,7 +479,7 @@ impl Fleet {
             "scrypt" => "LTC",
             _ => return None,
         })?;
-        let g = self.market.lock().unwrap_or_else(|p| p.into_inner());
+        let g = crate::lock(&self.market);
         let m = &g.as_ref()?.1;
         let c = m["coins"].as_array()?.iter().find(|c| c["id"] == coin.id)?;
         let cm = crate::coins::CoinMarket {

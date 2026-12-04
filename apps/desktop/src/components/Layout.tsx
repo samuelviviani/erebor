@@ -53,9 +53,9 @@ import {
   type ReactNode,
   type CSSProperties,
 } from "react";
-import { errorText, inApp, type DeviceRow } from "../lib/api";
+import { inApp, type DeviceRow } from "../lib/api";
 import { money } from "../lib/format";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { toastError, translateError, useLang, useT } from "../lib/i18n";
 import {
   anyUnsaved,
   useApp,
@@ -541,10 +541,9 @@ export function moveWindow(e: MouseEvent) {
  */
 function UnsavedBar() {
   const t = useT();
-  const lang = useLang();
   const pending = useApp(anyUnsaved);
   const nudge = useApp((s) => s.nudge);
-  const { applyDraft, resetDraft, toast } = useAppPick("applyDraft", "resetDraft", "toast");
+  const { applyDraft, resetDraft } = useAppPick("applyDraft", "resetDraft");
   const [busy, setBusy] = useState(false);
   const [shake, setShake] = useState(false);
   // True while it sinks away (its buttons no longer react).
@@ -611,7 +610,7 @@ function UnsavedBar() {
               await applyDraft();
               close();
             } catch (e) {
-              toast("error", translateError(lang, errorText(e)));
+              toastError(e);
             } finally {
               setBusy(false);
             }

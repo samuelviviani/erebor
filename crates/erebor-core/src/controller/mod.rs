@@ -45,6 +45,8 @@ pub const LOCAL_ID: &str = "local";
 pub const AGENT_LEFT: &str = "agent_left";
 /// How long an ASIC may be asleep or rebooting after a command without an alert.
 const QUIET_AFTER_COMMAND: i64 = 600;
+/// How long a device that was answering may be silent before "offline" is reported.
+const OFFLINE_GRACE: i64 = 30;
 /// Devices anyone may use Erebor on for free (LICENSE.md, Additional Use Grant).
 pub const FREE_DEVICES: usize = 10;
 const CONCURRENCY: usize = 8;
@@ -116,10 +118,10 @@ struct Live {
     asic: Option<AsicStatus>,
     gateway_asics: Vec<AsicStatus>,
     updated: i64,
+    /// When it last answered (unix s): a shorter silence than `OFFLINE_GRACE` is a
+    /// reconnect or a moment of network trouble, not yet an outage.
+    seen: i64,
     pending: Option<(Mining, i64)>,
-    /// Until then a stop or a disconnection is one Erebor caused (an ASIC told to sleep,
-    /// restart, reboot…): no alert for it.
-    quiet_until: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -177,6 +179,19 @@ pub struct DeviceRow {
     pub last_seen: Option<i64>,
     pub gateway: Option<String>,
     pub actions: Actions,
+    /// What needs looking at, the most serious first (`history::issue`); `None`: fine.
+    #[serde(default)]
+    pub issue: Option<Issue>,
+}
+
+/// A device's problem as the device list says it: `level` "err" or "warn"; `code`
+/// "offline", "conn" (unreachable, unauthorized, connecting), "mining_error", "hot",
+/// "error", "rejected" or "loss"; `value` the reading behind it (°C, %, money a day).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Issue {
+    pub level: String,
+    pub code: String,
+    pub value: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -392,6 +407,9 @@ pub struct Fleet {
     stopped: AtomicBool,
     /// Agents last reached through p2p (away from their LAN): tried that way first.
     away: Mutex<std::collections::HashSet<String>>,
+    /// One idle command connection per agent, reused while it is fresh (`agent_call`):
+    /// a page polling another computer every 2 s needn't open a TLS session each time.
+    idle: Mutex<HashMap<String, live::Idle>>,
     /// This computer is set up for mining: only then is it listed among the devices
     /// (someone who only manages other machines doesn't want an idle "this PC" row).
     local_mining: AtomicBool,
@@ -415,6 +433,7 @@ impl Fleet {
             outbox: Mutex::new(vec![]),
             stopped: AtomicBool::new(false),
             away: Mutex::new(Default::default()),
+            idle: Mutex::new(HashMap::new()),
             local_mining: AtomicBool::new(false),
         });
         if f.local.is_some() {
@@ -432,14 +451,45 @@ impl Fleet {
     }
 
     fn db(&self) -> MutexGuard<'_, Connection> {
-        self.db.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.db)
     }
 
     fn live(&self) -> MutexGuard<'_, HashMap<String, Live>> {
-        self.live.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.live)
     }
 
     // ---------- settings ----------
+
+    /// Mark `id` as acted on (told to stop, sleep, restart, reboot…): a stop or a
+    /// disconnection in the next `QUIET_AFTER_COMMAND` seconds is the command's, not a
+    /// problem. In the database, so the process watching the farm (the app or the agent)
+    /// knows it whichever process sent the command (the CLI, a remote controller).
+    pub(super) fn quiet(&self, id: &str) {
+        let _ = self.db().execute(
+            "INSERT OR REPLACE INTO settings (k, v) VALUES (?1, ?2)",
+            params![
+                format!("quiet:{id}"),
+                (crate::now_unix() + QUIET_AFTER_COMMAND).to_string()
+            ],
+        );
+    }
+
+    /// Devices inside their quiet window; expired windows are dropped.
+    pub(super) fn quiet_ids(&self) -> Vec<String> {
+        let db = self.db();
+        let now = crate::now_unix();
+        let _ = db.execute(
+            "DELETE FROM settings WHERE k LIKE 'quiet:%' AND CAST(v AS INTEGER) <= ?1",
+            params![now],
+        );
+        let ids = db
+            .prepare("SELECT substr(k, 7) FROM settings WHERE k LIKE 'quiet:%'")
+            .and_then(|mut st| {
+                st.query_map([], |r| r.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            });
+        ids.unwrap_or_default()
+    }
 
     pub fn settings(&self) -> Settings {
         self.db()
