@@ -9,12 +9,13 @@ impl Fleet {
         let groups: HashMap<i64, Group> = self.groups().into_iter().map(|g| (g.id, g)).collect();
         let settings = self.settings();
         let live = self.live().clone();
+        let offline = Live::default();
         let now = crate::now_unix();
         let local_mining = self.local_mining.load(Ordering::SeqCst);
         devs.iter()
             .filter(|d| d.id != LOCAL_ID || local_mining)
             .map(|d| {
-                let l = live.get(&d.id).cloned().unwrap_or_default();
+                let l = live.get(&d.id).unwrap_or(&offline);
                 let group = d.group.and_then(|g| groups.get(&g));
                 // ASICs have no settings of their own: their price is set here. A computer's
                 // comes from its own Energy settings (with it, its Home and this row agree).

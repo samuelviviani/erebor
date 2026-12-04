@@ -14,9 +14,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./shadcn/co
 import { Fragment, useEffect, useState } from "react";
 import { errorText, fleet, type AsicStatus } from "../lib/api";
 import { hashrate } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
-import { useLang } from "./fleet";
+import { translateError, useLang, useT } from "../lib/i18n";
+import { useAppPick } from "../lib/store";
 import { Button, Field, Input, Modal, Notice, Segmented, Select } from "./ui";
 
 /** What people type, shown as XXXX-XXXX-XXXX (the agent ignores case and dashes). */
@@ -36,7 +35,7 @@ const formatCode = (v: string) =>
 export function AddDevice({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT();
   const lang = useLang();
-  const { fleet: list, refreshFleet, toast } = useApp();
+  const { fleet: list, refreshFleet, toast } = useAppPick("fleet", "refreshFleet", "toast");
   const [mode, setMode] = useState<"computer" | "asic" | "own">("computer");
   const [code, setCode] = useState("");
   const [own, setOwn] = useState<{ code: string; expiresAt: number; qrSvg?: string | null } | null>(

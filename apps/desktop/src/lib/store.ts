@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast as sonner } from "sonner";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import {
   api,
   errorText,
@@ -595,4 +596,16 @@ export function useResolvedTheme(): "dark" | "light" {
     return () => query.removeEventListener("change", on);
   }, [query]);
   return theme === "system" ? (light ? "light" : "dark") : theme;
+}
+
+/** Some fields of the store: the component re-renders when one of them changes, not on
+ *  every update (status every 2 s, fleet every 3 s…), as `useApp()` with no selector does. */
+export function useAppPick<K extends keyof AppStore>(...keys: K[]): Pick<AppStore, K> {
+  return useApp(
+    useShallow((s) => {
+      const o = {} as Pick<AppStore, K>;
+      for (const k of keys) o[k] = s[k];
+      return o;
+    }),
+  );
 }

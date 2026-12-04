@@ -2,8 +2,8 @@ import { Check, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { money } from "../lib/format";
-import { useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { LOCALES, useT } from "../lib/i18n";
+import { useAppPick } from "../lib/store";
 import { useCoinChange, useCoinOptions } from "./CoinChange";
 import { CoinIcon } from "./CoinIcon";
 import {
@@ -24,14 +24,14 @@ const TOP = 6;
  */
 export function CoinPicker() {
   const t = useT();
-  const { config, status, setPage } = useApp();
+  const { config, status, setPage } = useAppPick("config", "status", "setPage");
   const options = useCoinOptions();
   const { ask, dialog } = useCoinChange();
   const [open, setOpen] = useState(false);
   if (!config || !status) return null;
   const coin = status.coin;
   const auto = status.autoCoin;
-  const locale = config.language === "it" ? "it-IT" : "en-US";
+  const locale = LOCALES[config.language];
   const currency = config.energy.currency ?? "EUR";
   const list = options
     .filter((o) => !o.blocker && !o.coin.asic)

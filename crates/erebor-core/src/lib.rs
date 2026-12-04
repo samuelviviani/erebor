@@ -49,6 +49,22 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
     cmd
 }
 
+/// HTTP client for public APIs (markets, pools): 10 s timeout, Erebor user agent.
+pub(crate) fn http_agent() -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(10))
+        .user_agent(concat!("Erebor/", env!("CARGO_PKG_VERSION")))
+        .build()
+}
+
+pub(crate) fn get_json(a: &ureq::Agent, url: &str) -> Result<serde_json::Value, String> {
+    a.get(url)
+        .call()
+        .map_err(|e| e.to_string())?
+        .into_json()
+        .map_err(|e| e.to_string())
+}
+
 pub fn now_unix() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

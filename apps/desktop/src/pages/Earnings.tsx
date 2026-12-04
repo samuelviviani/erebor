@@ -14,7 +14,7 @@ import { Card, Button, cx, Segmented } from "../components/ui";
 import { api, errorText, type StatsReport } from "../lib/api";
 import { btc, dateTime, duration, hashrate, money } from "../lib/format";
 import { translateError, useLocale, useT } from "../lib/i18n";
-import { useApp, useRemote } from "../lib/store";
+import { useRemote, useAppPick } from "../lib/store";
 
 const RANGES = [
   { key: "24h", secs: 86_400 },
@@ -38,7 +38,7 @@ function monthStart(back: number) {
 export default function Earnings() {
   const t = useT();
   const locale = useLocale();
-  const { config, toast, setPage } = useApp();
+  const { config, toast, setPage } = useAppPick("config", "toast", "setPage");
   const cur = config?.energy.currency ?? "EUR";
   const [range, setRange] = useState<Range>("7d");
   const [r, setR] = useState<StatsReport | null>(null);

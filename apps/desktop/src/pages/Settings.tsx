@@ -33,8 +33,17 @@ import {
   type AppConfig,
   type FleetSettings,
 } from "../lib/api";
-import { translateError, useT } from "../lib/i18n";
-import { changed, minesHere, useApp, useEdited, useHeld, useRemote } from "../lib/store";
+import { minutesToTime } from "../lib/format";
+import { translateError, useLang, useT } from "../lib/i18n";
+import {
+  changed,
+  minesHere,
+  useApp,
+  useEdited,
+  useHeld,
+  useRemote,
+  useAppPick,
+} from "../lib/store";
 
 /**
  * The app on this computer: language, devices, its notifications. The same whichever
@@ -42,7 +51,7 @@ import { changed, minesHere, useApp, useEdited, useHeld, useRemote } from "../li
  */
 export default function Settings() {
   const t = useT();
-  const { config, ownConfig } = useApp();
+  const { config, ownConfig } = useAppPick("config", "ownConfig");
   const c = config!;
   // Another computer shown: its mining settings here, the app's own stay this computer's.
   const remote = useRemote();
@@ -151,7 +160,7 @@ function LoginItem() {
  */
 function DevicesGroup({ c, save }: Props) {
   const t = useT();
-  const { toast, fleet: data, setSetupLocal } = useApp();
+  const { toast, fleet: data, setSetupLocal } = useAppPick("toast", "fleet", "setSetupLocal");
   const mines = minesHere(c);
   const [saved, setS] = useState<FleetSettings | null>(null);
   useEffect(() => {
@@ -327,7 +336,7 @@ function DevicesGroup({ c, save }: Props) {
 function AsicLogins() {
   const t = useT();
   const toast = useApp((s) => s.toast);
-  const lang = useApp((s) => s.config?.language ?? "en");
+  const lang = useLang();
   const [set, setSet] = useState<{ antminer: string | null; whatsminer: string | null } | null>(
     null,
   );
@@ -456,8 +465,6 @@ function ControllerPicker() {
   );
 }
 
-const hhmm = (m: number) =>
-  `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const minutes = (v: string) => {
   const [h, m] = v.split(":").map(Number);
   return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
@@ -494,7 +501,7 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
       type="time"
       aria-label={label}
       className="num w-28"
-      value={hhmm(value)}
+      value={minutesToTime(value)}
       onChange={(e) => {
         const m = minutes(e.target.value);
         if (m != null) set({ [key]: m });

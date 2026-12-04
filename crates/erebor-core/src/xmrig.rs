@@ -185,9 +185,7 @@ pub fn free_loopback_port() -> Result<u16, String> {
 }
 
 fn random_token() -> String {
-    use rand::Rng;
-    let bytes: [u8; 24] = rand::thread_rng().gen();
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    crate::remote::hex(&rand::random::<[u8; 24]>())
 }
 
 pub type LogBuffer = Arc<Mutex<VecDeque<String>>>;

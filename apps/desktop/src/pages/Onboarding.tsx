@@ -36,7 +36,7 @@ import { Button, cx, Field, IconTile, Input, Segmented } from "../components/ui"
 import { api, errorText, type AppConfig, type HardwareInfo } from "../lib/api";
 import { shortAddress } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useAppPick } from "../lib/store";
 
 // Three questions at most: where earnings go, prepare the PC, start.
 const STEPS = ["welcome", "account", "pc", "ready"] as const;
@@ -54,7 +54,17 @@ export default function Onboarding() {
     setPage,
     setupLocal,
     setSetupLocal,
-  } = useApp();
+  } = useAppPick(
+    "config",
+    "saveConfig",
+    "toast",
+    "info",
+    "status",
+    "refreshStatus",
+    "setPage",
+    "setupLocal",
+    "setSetupLocal",
+  );
   // First choice: mine here, or manage devices (no mining setup needed for that).
   const [use, setUse] = useState<"mining" | "devices">(
     config!.defaultView === "devices" ? "devices" : "mining",

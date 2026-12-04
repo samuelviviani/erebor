@@ -137,7 +137,9 @@ completed / failed / skipped / rolled_back per device.
 ## Event stream
 
 After `subscribe` the agent writes events; the client sends nothing else on that
-connection. It ends when the client disconnects or is revoked (`{"event":"revoked"}`).
+connection. It ends when the client disconnects, is revoked (`{"event":"revoked"}`) or the
+agent goes away on purpose (`{"event":"bye"}`: app quit, agent stopped, computer shutting down;
+the controller then shows it offline without an alert).
 
 ```json
 {"event": "telemetry", "ts": 1795680000, "device": "<device id>", "data": <Telemetry>}

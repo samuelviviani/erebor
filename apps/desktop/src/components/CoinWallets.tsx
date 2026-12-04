@@ -11,8 +11,8 @@ import {
   type Requirement,
   type WalletError,
 } from "../lib/api";
-import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { translateError, useLang, useT } from "../lib/i18n";
+import { useApp, useAppPick } from "../lib/store";
 import { Checkbox } from "./shadcn/checkbox";
 import { CoinIcon } from "./CoinIcon";
 import { payoutMode } from "./PayoutChoice";
@@ -68,7 +68,7 @@ export function CoinSheet({
   onClose: () => void;
 }) {
   const t = useT();
-  const { config, saveConfig, toast } = useApp();
+  const { config, saveConfig, toast } = useAppPick("config", "saveConfig", "toast");
   const c = config!;
   const { coin } = option;
   const saved = c.coinWallets?.[coin.id] ?? "";
@@ -448,7 +448,7 @@ const REQ_ICON = {
 function Checklist({ option }: { option: CoinOption }) {
   const t = useT();
   const toast = useApp((s) => s.toast);
-  const lang = useApp((s) => s.config?.language ?? "en");
+  const lang = useLang();
   const { coin } = option;
   const [installing, setInstalling] = useState(false);
   const text = (r: Requirement) =>

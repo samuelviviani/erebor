@@ -2,7 +2,6 @@ import {
   Bitcoin,
   Coins as CoinsIcon,
   Check,
-  ChevronRight,
   Copy,
   Cpu,
   ExternalLink,
@@ -16,11 +15,6 @@ import {
   Sparkles,
   Wallet as WalletIcon,
 } from "lucide-react";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "../components/shadcn/collapsible";
 import { useState, type ReactNode } from "react";
 import { CoinAdvice } from "../components/Advice";
 import { useCoinChange, useCoinOptions } from "../components/CoinChange";
@@ -36,11 +30,11 @@ import {
   type PayoutMode,
 } from "../components/PayoutChoice";
 import { KRYPTEX_LOGIN } from "../components/shared";
-import { Badge, Button, cx, Explain, Modal, Segmented, Tip } from "../components/ui";
+import { Badge, Button, cx, Explain, Modal, Tip } from "../components/ui";
 import { errorText, openExternal, type CoinOption } from "../lib/api";
 import { hashrate, money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useApp, useAppPick } from "../lib/store";
 
 /**
  * Coins and wallets, one page: where earnings go by default (it decides which coins can
@@ -79,7 +73,8 @@ export default function Coins() {
   const byValue = (a: CoinOption, b: CoinOption) =>
     rank(a) - rank(b) || (b.valuePerDay ?? -1) - (a.valuePerDay ?? -1);
 
-  const now = useApp((s) => s.status?.coin.id);
+  // Only while it runs: stopped, the card above says which coin comes next.
+  const now = useApp((s) => (s.status?.state === "running" ? s.status.coin.id : undefined));
   const sorted = (device: "gpu" | "cpu" | "asic") =>
     options
       .filter((o) => (device === "asic" ? o.coin.asic : o.coin.device === device && !o.coin.asic))
@@ -117,92 +112,49 @@ export default function Coins() {
     </div>
   );
 
-  const section = (device: "gpu" | "cpu") => {
-    const list = sorted(device);
-    if (!list.length) return null;
-    return (
-      <section aria-labelledby={`coins-${device}`}>
-        <h3
-          id={`coins-${device}`}
-          className="mb-2.5 flex items-center gap-2 px-1 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-faint"
-        >
-          {device === "gpu" ? <Gpu /> : <Cpu />}
-          {t(`coins.${device}`)}
-        </h3>
-        {table(device, list)}
-      </section>
-    );
-  };
-  const asic = sorted("asic");
+  const section = (device: "gpu" | "cpu" | "asic", list: CoinOption[]) => (
+    <section key={device} aria-labelledby={`coins-${device}`}>
+      <h3
+        id={`coins-${device}`}
+        className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-sm font-semibold [&>svg]:size-4 [&>svg]:text-faint"
+      >
+        {device === "gpu" ? <Gpu /> : device === "cpu" ? <Cpu /> : <Server />}
+        {t(`coins.${device}`)}
+      </h3>
+      {table(device, list)}
+    </section>
+  );
+  // What this PC can mine first: a section ranks by its most reachable coin.
+  const sections = (["gpu", "cpu", "asic"] as const)
+    .map((d) => ({ d, list: sorted(d) }))
+    .filter((x) => x.list.length > 0)
+    .sort((a, b) => Math.min(...a.list.map(rank)) - Math.min(...b.list.map(rank)));
 
   return (
     <>
       <PageTitle sub={t("coins.intro")}>{t("coins.title")}</PageTitle>
 
-      <PayoutCard />
+      <MineCard
+        manual={showManual}
+        onMode={(m) => {
+          if (m === "auto") {
+            setManual(false);
+            if (selected !== "AUTO") ask("AUTO", t("coin.auto"));
+          } else setManual(true);
+        }}
+        options={options}
+        exclude={exclude}
+        locale={locale}
+        currency={currency}
+      />
 
-      {/* The choice and what it means in one card, like the payout above it. */}
-      <section
-        aria-labelledby="mine"
-        className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-line bg-surface px-4 py-3.5 shadow-[var(--highlight)]"
-      >
-        <span
-          aria-hidden
-          className={cx(
-            "flex w-5 shrink-0 justify-center [&>svg]:size-5",
-            showManual ? "text-warn" : "text-accent",
-          )}
-        >
-          {showManual ? <Hand /> : <Sparkles />}
-        </span>
-        <div className="min-w-0 flex-1 basis-64">
-          <h2 id="mine" className="flex items-center gap-1.5 text-sm font-semibold">
-            {t("coins.mine")}
-            <Explain term="auto" align="left" />
-          </h2>
-          <p className="mt-0.5 text-xs leading-relaxed text-faint">
-            {t(showManual ? "coins.manual.warn" : "coins.auto.line")}
-          </p>
-        </div>
-        <Segmented
-          label={t("coins.mine")}
-          value={showManual ? "manual" : "auto"}
-          onChange={(v) => {
-            if (v === "auto") {
-              setManual(false);
-              if (selected !== "AUTO") ask("AUTO", t("coin.auto"));
-            } else setManual(true);
-          }}
-          options={[
-            { value: "auto", label: t("coin.auto") },
-            { value: "manual", label: t("coins.manual") },
-          ]}
-        />
-      </section>
+      <div className="mt-4">
+        <PayoutCard />
+      </div>
 
       <div className="mt-10 space-y-8">
         <CoinAdvice card={false} warnOnly />
-        {section("gpu")}
-        {section("cpu")}
-        {asic.length > 0 && (
-          <Collapsible className="group/asic">
-            <CollapsibleTrigger className="w-full text-left flex cursor-default items-center gap-2 px-1 text-sm font-semibold">
-              <ChevronRight
-                className="size-4 text-faint transition-transform duration-200 group-data-[state=open]/asic:rotate-90"
-                aria-hidden
-              />
-              <Server className="size-4 text-faint" aria-hidden />
-              <span>{t("coins.asic")}</span>
-              <span className="text-xs font-normal text-faint">{t("coins.asic.short")}</span>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <p className="mt-3 mb-3 max-w-2xl px-1 text-xs leading-relaxed text-faint">
-                {t("coins.asic.note")}
-              </p>
-              {table("asic", asic)}
-            </CollapsibleContent>
-          </Collapsible>
-        )}
+        {sections.map((x) => section(x.d, x.list))}
       </div>
 
       <p className="mt-10 flex items-center gap-2 px-1 text-xs text-faint">
@@ -219,6 +171,165 @@ export default function Coins() {
       )}
       {dialog}
     </>
+  );
+}
+
+/** How many coins automatic shows as the next in line. */
+const CONTENDERS = 3;
+
+/**
+ * Automatic or manual, and the coin that follows from it, large: the one mining now with
+ * what it earns a day. In automatic, the next most profitable coins this PC can mine: the
+ * ones Erebor would switch to.
+ */
+function MineCard({
+  manual,
+  onMode,
+  options,
+  exclude,
+  locale,
+  currency,
+}: {
+  manual: boolean;
+  onMode: (m: "auto" | "manual") => void;
+  options: CoinOption[];
+  exclude: Set<string>;
+  locale: string;
+  currency: string;
+}) {
+  const t = useT();
+  const status = useApp((s) => s.status);
+  const chosen = useApp((s) => s.config?.coin ?? "AUTO");
+  const coin = status?.coin;
+  // "Manual" opened but nothing picked yet: the list below is where to pick.
+  const picking = manual && chosen === "AUTO";
+  const option = options.find((o) => o.coin.id === coin?.id);
+  const p = status?.projection;
+  const net = p?.energyCostPerDay != null ? p.netPerDay : null;
+  const perDay = net ?? p?.valuePerDay ?? option?.valuePerDay ?? null;
+  const fmt = (v: number) => money(v, currency, locale);
+  const contenders = options
+    .filter((o) => !o.blocker && !o.coin.asic && !exclude.has(o.coin.id) && o.coin.id !== coin?.id)
+    .filter((o) => o.valuePerDay != null)
+    .sort((a, b) => b.valuePerDay! - a.valuePerDay!)
+    .slice(0, CONTENDERS);
+  const base = option?.valuePerDay ?? null;
+  const tab = (m: "auto" | "manual", label: string) => {
+    const on = (m === "manual") === manual;
+    return (
+      <button
+        type="button"
+        role="tab"
+        aria-selected={on}
+        onClick={() => !on && onMode(m)}
+        className={cx(
+          "-mb-px border-b-2 px-1 pb-2.5 text-sm transition-colors",
+          on ? "border-accent font-medium text-fg" : "border-transparent text-faint hover:text-fg",
+        )}
+      >
+        {label}
+      </button>
+    );
+  };
+
+  return (
+    <section
+      aria-labelledby="mine"
+      className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--highlight)]"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-line px-5 pt-4">
+        <h2 id="mine" className="flex items-center gap-1.5 pb-2.5 text-sm font-semibold">
+          {t("coins.mine")}
+          <Explain term="auto" align="left" />
+        </h2>
+        <div role="tablist" aria-label={t("coins.mine")} className="flex gap-5">
+          {tab("auto", t("coin.auto.chip"))}
+          {tab("manual", t("coins.manual"))}
+        </div>
+      </div>
+
+      <div className="px-5 py-5">
+        <p className="flex items-start gap-2 text-xs leading-relaxed text-faint [&>svg]:mt-px [&>svg]:size-3.5 [&>svg]:shrink-0">
+          {manual ? <Hand className="text-warn" /> : <Sparkles className="text-accent" />}
+          {t(manual ? "coins.manual.warn" : "coins.auto.line")}
+        </p>
+
+        {picking ? (
+          <p className="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-5 text-center text-sm text-muted">
+            {t("coins.manual.pick")}
+          </p>
+        ) : (
+          coin && (
+            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-surface-2 px-4 py-4">
+              <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                <CoinIcon id={coin.id} size={44} />
+                <div className="min-w-0">
+                  <p className="text-xs font-medium tracking-wide text-faint uppercase">
+                    {t(
+                      status?.state === "running"
+                        ? "coins.hero.now"
+                        : manual
+                          ? "coins.hero.chosen"
+                          : "coins.hero.next",
+                    )}
+                  </p>
+                  <p className="truncate text-xl font-semibold">{coin.name}</p>
+                  <p className="text-xs text-faint">
+                    {coin.id} · {coin.algo}
+                    {option?.hashrate != null && ` · ${hashrate(option.hashrate)}`}
+                  </p>
+                </div>
+              </div>
+              {perDay != null && (
+                <div className="num text-right">
+                  <p
+                    className={cx(
+                      "text-2xl font-semibold",
+                      perDay > 0 ? "text-go" : perDay < 0 ? "text-danger" : "text-fg",
+                    )}
+                  >
+                    ≈ {fmt(perDay)}
+                  </p>
+                  <p className="text-xs text-faint">
+                    {t(net != null ? "coins.hero.net" : "coins.hero.gross")}
+                  </p>
+                </div>
+              )}
+            </div>
+          )
+        )}
+
+        {!manual && contenders.length > 0 && (
+          <div className="mt-5">
+            <h3 className="mb-2 text-xs font-medium tracking-wide text-faint uppercase">
+              {t("coins.next")}
+            </h3>
+            <ul className="divide-y divide-line">
+              {contenders.map((o) => (
+                <li key={o.coin.id} className="flex items-center gap-3 py-2.5">
+                  <CoinIcon id={o.coin.id} size={24} />
+                  <span className="min-w-0 flex-1 truncate text-sm">
+                    {o.coin.name}{" "}
+                    <span className="text-xs text-faint">
+                      {o.coin.id} · {o.coin.algo}
+                    </span>
+                  </span>
+                  {base != null && base > 0 && (
+                    <span className="num text-xs text-faint">
+                      {Math.round(((o.valuePerDay! - base) / base) * 100) > 0 ? "+" : ""}
+                      {Math.round(((o.valuePerDay! - base) / base) * 100)}%
+                    </span>
+                  )}
+                  <span className="num w-20 text-right text-sm text-muted">
+                    ≈ {fmt(o.valuePerDay!)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -248,7 +359,7 @@ function short(a: string) {
 /** The main payout: where every coin without its own wallet is paid. */
 function PayoutCard() {
   const t = useT();
-  const { config, saveConfig, toast } = useApp();
+  const { config, saveConfig, toast } = useAppPick("config", "saveConfig", "toast");
   const c = config!;
   const mode = payoutMode(c.wallet);
   // No main payout but a chosen coin with its own wallet: that is where earnings go.

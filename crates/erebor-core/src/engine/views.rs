@@ -200,6 +200,14 @@ impl Engine {
         self.monitor.detect()
     }
 
+    pub fn detect_hardware_with(&mut self, gpus: Vec<crate::hardware::GpuInfo>) -> HardwareInfo {
+        self.monitor.detect_with(gpus)
+    }
+
+    pub fn market(&self) -> &Market {
+        &self.market
+    }
+
     pub fn cancel_job(&self) {
         self.cancel_job.store(true, Ordering::Relaxed);
     }

@@ -51,9 +51,7 @@ pub fn device(data_dir: &Path) -> Result<Device, String> {
         .take(64)
         .collect();
     let d = Device {
-        id: (0..16)
-            .map(|_| format!("{:02x}", rand::random::<u8>()))
-            .collect(),
+        id: crate::remote::hex(&rand::random::<[u8; 16]>()),
         name: if host.is_empty() {
             "Erebor".into()
         } else {
@@ -328,10 +326,9 @@ pub fn hardware_cached(e: &crate::rpc::Shared, refresh: bool) -> HardwareInfo {
     match &*c {
         Some((t, h)) if !refresh && t.elapsed() < std::time::Duration::from_secs(600) => h.clone(),
         _ => {
-            let h = e
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .detect_hardware();
+            // GPUs are listed before taking the engine lock: the tools take up to seconds.
+            let gpus = crate::hardware::detect_gpus();
+            let h = crate::engine::lock(e).detect_hardware_with(gpus);
             *c = Some((std::time::Instant::now(), h.clone()));
             h
         }
@@ -340,14 +337,21 @@ pub fn hardware_cached(e: &crate::rpc::Shared, refresh: bool) -> HardwareInfo {
 
 /// Telemetry of the engine in this process.
 pub fn telemetry(e: &crate::rpc::Shared) -> Telemetry {
+    telemetry_and_alerts(e).0
+}
+
+/// Telemetry plus the engine's current alerts, from one status build (agent streams).
+pub fn telemetry_and_alerts(e: &crate::rpc::Shared) -> (Telemetry, Vec<crate::engine::Alert>) {
     let hw = hardware_cached(e, false);
-    let g = e.lock().unwrap_or_else(|p| p.into_inner());
-    Telemetry::new(
-        &g.status(),
+    let g = crate::engine::lock(e);
+    let s = g.status();
+    let t = Telemetry::new(
+        &s,
         g.config(),
         device(g.data_dir()).unwrap_or_default(),
         &hw,
-    )
+    );
+    (t, s.alerts)
 }
 
 /// The address other computers reach this one at (the one used for outgoing traffic).

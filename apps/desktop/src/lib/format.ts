@@ -25,15 +25,6 @@ export function duration(secs: number | null | undefined): string {
   return `${s % 60}s`;
 }
 
-/** XMR with enough precision for tiny CPU-mining amounts. */
-export function xmr(v: number | null | undefined): string {
-  if (v == null || !Number.isFinite(v)) return DASH;
-  if (v === 0) return "0 XMR";
-  const abs = Math.abs(v);
-  const digits = abs >= 1 ? 4 : abs >= 0.001 ? 6 : 8;
-  return `${v.toFixed(digits)} XMR`;
-}
-
 /** Bitcoin amount; tiny amounts in satoshi (1 BTC = 100,000,000 sat) so they stay readable. */
 export function btc(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return DASH;
@@ -75,11 +66,6 @@ export function bytes(b: number | null | undefined): string {
   if (b == null || !Number.isFinite(b)) return DASH;
   const gb = b / 1024 ** 3;
   return gb >= 1 ? `${gb.toFixed(1)} GB` : `${(b / 1024 ** 2).toFixed(0)} MB`;
-}
-
-export function percent(v: number | null | undefined, digits = 0): string {
-  if (v == null || !Number.isFinite(v)) return DASH;
-  return `${v.toFixed(digits)}%`;
 }
 
 export function dateTime(unix: number | null | undefined, locale = "it-IT"): string {

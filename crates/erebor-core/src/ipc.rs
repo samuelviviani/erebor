@@ -59,10 +59,7 @@ pub fn socket_path(data_dir: &Path) -> PathBuf {
         return p;
     }
     use sha2::{Digest, Sha256};
-    let h: String = Sha256::digest(data_dir.as_os_str().as_encoded_bytes())[..8]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let h = crate::remote::hex(&Sha256::digest(data_dir.as_os_str().as_encoded_bytes())[..8]);
     std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
@@ -105,12 +102,7 @@ pub fn handle(host: &Host, line: &str) -> Reply {
     };
     // Answered for any version, so clients can report a mismatch.
     if req.cmd == "agent_info" {
-        let dir = host
-            .engine
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .data_dir()
-            .to_path_buf();
+        let dir = crate::engine::lock(&host.engine).data_dir().to_path_buf();
         return Reply::Ok(json!({
             "owner": host.owner,
             "pid": std::process::id(),
@@ -208,12 +200,7 @@ mod unix {
     /// Serve the engine on `<data dir>/agent.sock`. Call only while holding the engine
     /// (its data-folder lock), so any socket file left there is stale.
     pub fn serve(host: Host) -> Result<Server, String> {
-        let dir = host
-            .engine
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .data_dir()
-            .to_path_buf();
+        let dir = crate::engine::lock(&host.engine).data_dir().to_path_buf();
         let path = socket_path(&dir);
         let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
         let _ = std::fs::remove_file(&path);
@@ -319,9 +306,7 @@ mod tcp {
         let listener =
             TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|e| format!("socket: {e}"))?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let token: String = (0..32)
-            .map(|_| format!("{:02x}", rand::random::<u8>()))
-            .collect();
+        let token = crate::remote::hex(&rand::random::<[u8; 32]>());
         let path = port_file(&dir);
         std::fs::write(&path, format!("{port} {token}\n")).map_err(|e| e.to_string())?;
         let host = Arc::new(host);

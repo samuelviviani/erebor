@@ -25,8 +25,8 @@ import {
   type OpResult,
 } from "../lib/api";
 import { hashrate, money } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { translateError, useLang, useT } from "../lib/i18n";
+import { useApp, useAppPick } from "../lib/store";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -60,10 +60,6 @@ export function useFleetPolling() {
     const id = setInterval(refresh, 3000);
     return () => clearInterval(id);
   }, [refresh]);
-}
-
-export function useLang() {
-  return useApp((s) => s.config?.language ?? "en");
 }
 
 const connTone = (conn: Conn) =>
@@ -668,7 +664,7 @@ export function GroupPicker({
 }) {
   const t = useT();
   const lang = useLang();
-  const { fleet: data, refreshFleet, toast } = useApp();
+  const { fleet: data, refreshFleet, toast } = useAppPick("fleet", "refreshFleet", "toast");
   const [naming, setNaming] = useState<string | null>(null);
   const fail = (e: unknown) => toast("error", translateError(lang, errorText(e)));
   if (naming != null)

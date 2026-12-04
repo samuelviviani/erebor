@@ -1041,9 +1041,13 @@ fn mined_coins_are_totalled_per_coin() {
         e.tick();
     }
     e.stop("user");
-    e.mined_at = None;
+    let m = e.status().mined;
+    // The running total kept sample by sample matches a fresh read of the store.
+    e.mined_loaded = false;
     e.refresh_mined();
-    let m = &e.status().mined;
+    assert_eq!(m.len(), e.mined.len());
+    assert!((m[0].amount - e.mined[0].amount).abs() < 1e-12);
+    assert!((m[0].secs - e.mined[0].secs).abs() < 1e-9);
     assert_eq!(m.len(), 1);
     assert_eq!(m[0].coin, "XMR");
     // 1000 H/s (mock) × ~20 s × 1e-6 XMR/hash.

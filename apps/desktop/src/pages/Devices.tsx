@@ -33,7 +33,6 @@ import {
   useAgo,
   useFleetPolling,
   useIssue,
-  useLang,
   watts,
   type Issue,
 } from "../components/fleet";
@@ -71,8 +70,8 @@ import {
   type OpResult,
 } from "../lib/api";
 import { hashrate, money } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
-import { useApp, useOwnMines } from "../lib/store";
+import { translateError, useLang, useT } from "../lib/i18n";
+import { useOwnMines, useAppPick } from "../lib/store";
 
 const LICENCE_URL = "https://github.com/samuelviviani/erebor/blob/main/LICENSE.md";
 
@@ -94,7 +93,12 @@ export default function Devices() {
   const t = useT();
   const lang = useLang();
   useFleetPolling();
-  const { fleet: data, openDevice, refreshFleet, toast } = useApp();
+  const {
+    fleet: data,
+    openDevice,
+    refreshFleet,
+    toast,
+  } = useAppPick("fleet", "openDevice", "refreshFleet", "toast");
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -922,7 +926,7 @@ function GroupBar({
 }) {
   const t = useT();
   const lang = useLang();
-  const { refreshFleet, toast } = useApp();
+  const { refreshFleet, toast } = useAppPick("refreshFleet", "toast");
   const [name, setName] = useState(g.name);
   const [price, setPrice] = useState(g.energyPrice?.toString() ?? "");
   const [renaming, setRenaming] = useState(false);

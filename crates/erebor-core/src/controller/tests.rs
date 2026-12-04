@@ -758,3 +758,53 @@ fn asics_sleep_when_energy_costs_too_much() {
     let row = f.rows().into_iter().find(|r| r.id == a.id).unwrap();
     assert_eq!(row.mining, Mining::Mining, "woken again");
 }
+
+#[test]
+fn no_alert_for_what_someone_asked_for() {
+    let (c, a1) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let f = controller(c.path());
+    let (s1, code) = agent(a1.path(), true);
+    let pc = f.add_agent(&s1.addr.to_string(), &code, None).unwrap();
+    let wm = SimAsic::start(SimKind::Whatsminer).unwrap();
+    let asic = f.add_asic("127.0.0.1", wm.port, "m30", None).unwrap();
+    f.sync_watchers(&f.devices());
+    f.refresh_once();
+    let t = Instant::now();
+    let online = |f: &Fleet| f.rows().iter().all(|r| r.conn == Conn::Online);
+    while !online(&f) && t.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    f.check_alerts(&f.rows());
+
+    // An ASIC put to sleep from here, and a computer whose agent stops (quit, shutdown).
+    f.mining(
+        &f.select(std::slice::from_ref(&asic.id), None, false)
+            .unwrap(),
+        "stop",
+    );
+    drop(s1);
+    let t = Instant::now();
+    let left = |f: &Fleet| {
+        f.rows()
+            .iter()
+            .any(|r| r.error.as_deref() == Some(AGENT_LEFT))
+    };
+    while !left(&f) && t.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    f.refresh_once();
+    let rows = f.rows();
+    let row = |id: &str| rows.iter().find(|r| r.id == id).unwrap();
+    assert_eq!(row(&pc.id).conn, Conn::Offline);
+    assert_eq!(
+        row(&pc.id).error.as_deref(),
+        Some(AGENT_LEFT),
+        "said goodbye"
+    );
+    assert_eq!(row(&asic.id).mining, Mining::Idle);
+    f.check_alerts(&rows);
+    let codes: Vec<String> = f.events(0, 100).into_iter().map(|e| e.code).collect();
+    assert!(!codes.contains(&"device_offline".to_string()), "{codes:?}");
+    assert!(!codes.contains(&"miner_stopped".to_string()), "{codes:?}");
+    f.stop();
+}

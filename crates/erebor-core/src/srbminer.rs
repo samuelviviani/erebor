@@ -229,13 +229,7 @@ impl MinerAdapter for ExternalMiner {
         if self.kind == MinerKind::Cpuminer {
             return crate::cpuminer::query(self.api_port);
         }
-        let v: Value = self
-            .http
-            .get(&format!("http://127.0.0.1:{}/", self.api_port))
-            .call()
-            .map_err(|e| e.to_string())?
-            .into_json()
-            .map_err(|e| e.to_string())?;
+        let v = crate::get_json(&self.http, &format!("http://127.0.0.1:{}/", self.api_port))?;
         Ok(match self.kind {
             MinerKind::Lolminer => crate::lolminer::parse_stats(&v),
             _ => parse_stats(&v),

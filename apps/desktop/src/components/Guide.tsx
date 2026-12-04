@@ -1,7 +1,7 @@
 import { Activity, Bitcoin, CircleHelp, Power, Sparkles, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useAppPick } from "../lib/store";
 import { Logo } from "./Layout";
 import { Dialog, DialogContent, DialogTitle } from "./shadcn/dialog";
 import { Button, cx } from "./ui";
@@ -13,7 +13,7 @@ const SEEN = "erebor.guideSeen";
 /** Beginner tour: shown once, on the first launch after setup. */
 export function Guide() {
   const t = useT();
-  const { guide, setGuide } = useApp();
+  const { guide, setGuide } = useAppPick("guide", "setGuide");
   const [i, setI] = useState(0);
 
   useEffect(() => {

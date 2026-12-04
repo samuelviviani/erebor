@@ -275,21 +275,16 @@ fn run_until(data_dir: PathBuf, tx: Sender<()>, rx: Receiver<()>) -> Result<(), 
         ipc::socket_path(&data_dir).display()
     );
     if start {
-        match engine
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .start(false)
-        {
+        match engine::lock(&engine).start(false) {
             Ok(()) if resume => println!("mining resumed after the update"),
             Ok(()) => println!("mining started (startOnLaunch)"),
             Err(e) => eprintln!("mining not started: {e}"),
         }
     }
     let _ = rx.recv();
-    engine
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .stop("agent_exit");
+    // Controllers hear goodbye before the miner stops: no "not answering" alert.
+    drop(server.lock().unwrap_or_else(|p| p.into_inner()).take());
+    engine::lock(&engine).stop("agent_exit");
     println!("erebor-agent stopped");
     Ok(())
 }

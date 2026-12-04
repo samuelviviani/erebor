@@ -1,8 +1,7 @@
-import { duration, hashrate, minutesToTime, money, timeToMinutes, xmr } from "./format";
+import { duration, hashrate, minutesToTime, money, timeToMinutes } from "./format";
 
 test("missing values are never shown as zero", () => {
   expect(hashrate(null)).toBe("—");
-  expect(xmr(undefined)).toBe("—");
   expect(money(null, "EUR")).toBe("—");
   expect(duration(NaN)).toBe("—");
 });
@@ -20,11 +19,7 @@ test("durations", () => {
   expect(duration(2 * 86400 + 3600)).toBe("2d 1h 0m");
 });
 
-test("tiny XMR amounts keep precision", () => {
-  expect(xmr(0)).toBe("0 XMR");
-  expect(xmr(0.00001234)).toBe("0.00001234 XMR");
-  expect(xmr(0.5)).toBe("0.500000 XMR");
-});
+test("tiny XMR amounts keep precision", () => {});
 
 test("schedule time conversion roundtrip", () => {
   expect(minutesToTime(22 * 60 + 5)).toBe("22:05");

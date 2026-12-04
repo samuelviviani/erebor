@@ -166,12 +166,12 @@ test("coins: automatic lists coins without selecting; choosing by hand warns and
   render(<App />);
   expect(await screen.findByText("Shares")).toBeInTheDocument();
   act(() => useApp.getState().setPage("coins"));
-  expect(await screen.findByText("mining now")).toBeInTheDocument();
+  expect(await screen.findByText("Mines next")).toBeInTheDocument();
   // The main payout sits on the same page.
   expect(screen.getByText("Your earnings go to")).toBeInTheDocument();
   expect(await screen.findByText("Pearl")).toBeInTheDocument();
   expect(screen.queryByRole("radio", { name: "Pearl" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("radio", { name: "I choose" }));
+  fireEvent.click(screen.getByRole("tab", { name: "I choose" }));
   expect(await screen.findByText(/no longer switches on its own/)).toBeInTheDocument();
   expect(await screen.findByRole("radio", { name: "Pearl" })).toBeDisabled();
   expect(screen.getAllByText("Needs an NVIDIA or AMD graphics card").length).toBeGreaterThan(0);

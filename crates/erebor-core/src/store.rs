@@ -361,6 +361,14 @@ impl Store {
         Ok(())
     }
 
+    /// A sample and a key in one commit: one disk sync instead of two, every sample.
+    pub fn insert_sample_and_kv(&self, s: &Sample, k: &str, v: &str) -> rusqlite::Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        self.insert_sample(s)?;
+        self.kv_set(k, v)?;
+        tx.commit()
+    }
+
     pub fn prune(&self, before: i64) -> rusqlite::Result<usize> {
         self.conn
             .execute("DELETE FROM samples WHERE ts < ?1", params![before])

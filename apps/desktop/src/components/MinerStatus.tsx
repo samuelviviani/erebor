@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, errorText, type Status } from "../lib/api";
 import { hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useAppPick } from "../lib/store";
 import { CoinIcon } from "./CoinIcon";
 import { cx, Tip } from "./ui";
 
@@ -22,7 +22,12 @@ export function feeLeft(s: Status | null | undefined): string | null {
  */
 function useMinerPhase(): { state: Phase; text: string; busy: boolean } {
   const t = useT();
-  const { status, coinBusy, config, restartUntil } = useApp();
+  const { status, coinBusy, config, restartUntil } = useAppPick(
+    "status",
+    "coinBusy",
+    "config",
+    "restartUntil",
+  );
   const state = status?.state ?? "stopped";
   const s = status?.stats;
   const h = s?.hashrate10s ?? s?.hashrate60s ?? null;
@@ -144,7 +149,12 @@ export function PowerKnob({
 /** `control`: show the small power key; off on Home, where the big one already is. */
 export function StatusBar({ control = true }: { control?: boolean }) {
   const t = useT();
-  const { status, config, toast, refreshStatus } = useApp();
+  const { status, config, toast, refreshStatus } = useAppPick(
+    "status",
+    "config",
+    "toast",
+    "refreshStatus",
+  );
   const phase = useMinerPhase();
   const [busy, setBusy] = useState(false);
   const state = status?.state ?? "stopped";

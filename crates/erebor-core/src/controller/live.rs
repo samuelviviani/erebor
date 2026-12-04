@@ -8,7 +8,7 @@ impl Fleet {
 
     pub(super) fn local_call(&self, cmd: &str, args: &Value) -> Result<Value, String> {
         let f = self.local.as_ref().ok_or("local_unavailable")?;
-        f(cmd, args).map_err(code)
+        f(cmd, args).map_err(client::err_code)
     }
 
     /// Connect to an agent: its LAN address, or through p2p when that doesn't answer (we
@@ -84,7 +84,7 @@ impl Fleet {
         if l.hello["paired"] == false {
             return Err("unauthorized".into());
         }
-        l.call(cmd, args).map_err(code)
+        l.call(cmd, args).map_err(client::err_code)
     }
 
     /// A command for a computer (agent or this PC), by its remote name.
@@ -98,7 +98,7 @@ impl Fleet {
                 .map(
                     |o| json!({"state": "completed", "changed": o.changed, "snapshot": o.snapshot}),
                 )
-                .map_err(code)
+                .map_err(client::err_code)
         };
         match cmd {
             "mining.start" => action(crate::ipc::Action::Start),
@@ -132,6 +132,10 @@ impl Fleet {
     /// A gateway's ASIC (through the agent, which gets the farm's ASIC logins with the
     /// request) or a direct one.
     pub(super) fn asic_action(&self, d: &DeviceRec, a: &AsicAction) -> Result<Value, String> {
+        // It may sleep, restart or reboot: that is not a problem to report.
+        self.set_live(&d.id, |l| {
+            l.quiet_until = crate::now_unix() + QUIET_AFTER_COMMAND;
+        });
         let logins = crate::asic_write::Logins::load(&self.data_dir);
         match d.gateway.as_deref() {
             Some(g) => {
@@ -227,7 +231,9 @@ impl Fleet {
                     if l.hello["paired"] == false {
                         return Err("unauthorized".to_string());
                     }
-                    let t = l.call("telemetry", &Value::Null).map_err(code)?;
+                    let t = l
+                        .call("telemetry", &Value::Null)
+                        .map_err(client::err_code)?;
                     let a = l.call("asics", &Value::Null).unwrap_or(Value::Null);
                     Ok((t, a))
                 })();
@@ -239,13 +245,20 @@ impl Fleet {
                         let a: Vec<AsicStatus> = serde_json::from_value(a).unwrap_or_default();
                         self.set_live(&d.id, |l| l.gateway_asics = a);
                     }
-                    Err(e) => self.set_live(&d.id, |l| {
-                        l.conn = conn_for(&e);
-                        l.error = Some(e);
-                    }),
+                    Err(e) => self.lost(&d.id, &e),
                 }
             }
         }
+    }
+
+    /// An agent that doesn't answer; one that said goodbye stays so until it is back.
+    fn lost(&self, id: &str, e: &str) {
+        self.set_live(id, |l| {
+            l.conn = conn_for(e);
+            if l.error.as_deref() != Some(AGENT_LEFT) {
+                l.error = Some(e.into());
+            }
+        });
     }
 
     /// Keep one event stream per paired agent, reconnecting with backoff and jitter.
@@ -263,7 +276,7 @@ impl Fleet {
                 if l.hello["paired"] == false {
                     return Err("unauthorized".into());
                 }
-                l.subscribe(3).map_err(code)?;
+                l.subscribe(3).map_err(client::err_code)?;
                 backoff = 1.0;
                 loop {
                     if stop.load(Ordering::SeqCst) || self.stopped.load(Ordering::SeqCst) {
@@ -298,15 +311,13 @@ impl Fleet {
                             );
                         }
                         Some("revoked") => return Err("unauthorized".into()),
+                        Some("bye") => return Err(AGENT_LEFT.into()),
                         _ => {}
                     }
                 }
             })();
             if let Err(e) = r {
-                self.set_live(&id, |l| {
-                    l.conn = conn_for(&e);
-                    l.error = Some(e.clone());
-                });
+                self.lost(&id, &e);
                 if e == "unauthorized" || e == "fingerprint_mismatch" {
                     backoff = 60.0;
                 }
@@ -380,7 +391,7 @@ impl Fleet {
         self.stopped.store(true, Ordering::SeqCst);
     }
 
-    fn sync_watchers(self: &Arc<Self>, devs: &[DeviceRec]) {
+    pub(super) fn sync_watchers(self: &Arc<Self>, devs: &[DeviceRec]) {
         let mut w = self.watchers.lock().unwrap_or_else(|p| p.into_inner());
         let agents: Vec<&DeviceRec> = devs
             .iter()
@@ -427,13 +438,8 @@ impl Fleet {
             "scrypt" => "LTC",
             _ => return None,
         })?;
-        let m = self
-            .market
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .as_ref()?
-            .1
-            .clone();
+        let g = self.market.lock().unwrap_or_else(|p| p.into_inner());
+        let m = &g.as_ref()?.1;
         let c = m["coins"].as_array()?.iter().find(|c| c["id"] == coin.id)?;
         let cm = crate::coins::CoinMarket {
             id: coin.id.into(),
@@ -444,13 +450,6 @@ impl Fleet {
         let btc_day = crate::coins::btc_per_day(hashrate, &cm, coin);
         let btc_price = m["btc"][currency.to_ascii_lowercase()].as_f64()?;
         Some(btc_day * btc_price)
-    }
-}
-
-fn code(v: Value) -> String {
-    match v {
-        Value::String(s) => s,
-        v => v.to_string(),
     }
 }
 

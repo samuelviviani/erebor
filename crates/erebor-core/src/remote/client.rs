@@ -156,7 +156,7 @@ impl Link {
     }
 }
 
-fn err_code(v: Value) -> String {
+pub(crate) fn err_code(v: Value) -> String {
     match v {
         Value::String(s) => s,
         v => v.to_string(),

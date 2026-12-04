@@ -600,10 +600,7 @@ async fn call(s: State<'_, Arc<AppState>>, cmd: String, args: Option<Value>) -> 
         if cmd.starts_with("fleet_") {
             return st.fleet.call(&cmd, &args);
         }
-        match &st.backend {
-            Backend::Local(e) => rpc::call(e, &cmd, &args),
-            Backend::Agent(dir) => ipc::call(dir, &cmd, &args),
-        }
+        rpc_call(&st, &cmd, args)
     })
     .await
 }
@@ -789,8 +786,10 @@ fn main() {
         // Erebor is gone; `erebor agent` is the explicit way to mine without the app.
         if let tauri::RunEvent::Exit = event {
             if let Some(s) = handle.try_state::<Arc<AppState>>() {
+                // Controllers hear goodbye: quitting isn't an outage to alert about.
+                drop(s.remote.lock().unwrap_or_else(|p| p.into_inner()).take());
                 if let Backend::Local(e) = &s.backend {
-                    e.lock().unwrap_or_else(|p| p.into_inner()).stop("app_exit");
+                    erebor_core::engine::lock(e).stop("app_exit");
                 }
             }
         }

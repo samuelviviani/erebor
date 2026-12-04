@@ -2,7 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorText, type CoinOption, type Preset } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useApp, useAppPick } from "../lib/store";
 import { CoinIcon } from "./CoinIcon";
 import { ConfirmDialog } from "./ui";
 
@@ -35,7 +35,12 @@ export function useCoinOptions() {
  */
 export function useCoinChange() {
   const t = useT();
-  const { config, saveConfig, toast, setCoinBusy } = useApp();
+  const { config, saveConfig, toast, setCoinBusy } = useAppPick(
+    "config",
+    "saveConfig",
+    "toast",
+    "setCoinBusy",
+  );
   const [pending, setPending] = useState<{ id: string; name: string } | null>(null);
   const lang = config?.language ?? "en";
 
@@ -85,7 +90,7 @@ export function useCoinChange() {
  * status bar says so). Returns the setter to pass to the selector.
  */
 export function usePresetChange() {
-  const { config, saveConfig, toast } = useApp();
+  const { config, saveConfig, toast } = useAppPick("config", "saveConfig", "toast");
   const lang = config?.language ?? "en";
   return async (preset: Preset) => {
     if (!config || preset === config.performance.preset) return;

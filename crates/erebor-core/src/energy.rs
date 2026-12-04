@@ -28,14 +28,10 @@ pub const PRICE_ZONES: &[&str] = &[
 /// | SMARD.de). It rate-limits, so the engine asks at most once an hour.
 pub fn fetch_spot_prices(zone: &str) -> Result<Vec<(i64, f64)>, String> {
     let url = format!("https://api.energy-charts.info/price?bzn={zone}");
-    let v: Value = ureq::AgentBuilder::new()
+    let a = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(15))
-        .build()
-        .get(&url)
-        .call()
-        .map_err(|e| e.to_string())?
-        .into_json()
-        .map_err(|e| e.to_string())?;
+        .build();
+    let v = crate::get_json(&a, &url)?;
     let ts = v["unix_seconds"].as_array().ok_or("bad_response")?;
     let pr = v["price"].as_array().ok_or("bad_response")?;
     let per_kwh = if v["unit"].as_str().unwrap_or_default().contains("MWh") {

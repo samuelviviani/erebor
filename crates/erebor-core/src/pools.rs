@@ -3,6 +3,7 @@
 //! Pools do not all expose the same metrics: every field coming from an API is optional
 //! and the UI must show "not available" rather than inventing values.
 
+use crate::{get_json, http_agent};
 use serde::{Deserialize, Serialize};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
@@ -280,13 +281,6 @@ pub fn check_reachable(host: &str, port: u16) -> Result<u128, String> {
     Err(format!("connect: {last}"))
 }
 
-fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(10))
-        .user_agent(concat!("Erebor/", env!("CARGO_PKG_VERSION")))
-        .build()
-}
-
 const ATOMIC_PER_XMR: f64 = 1e12;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -317,12 +311,7 @@ fn parse_network_stats(v: &serde_json::Value) -> Option<NetworkStats> {
 }
 
 pub fn fetch_network_stats(api_base: &str) -> Result<NetworkStats, String> {
-    let v: serde_json::Value = agent()
-        .get(&format!("{api_base}/network/stats"))
-        .call()
-        .map_err(|e| e.to_string())?
-        .into_json()
-        .map_err(|e| e.to_string())?;
+    let v = get_json(&http_agent(), &format!("{api_base}/network/stats"))?;
     parse_network_stats(&v).ok_or_else(|| "unexpected network stats format".into())
 }
 
@@ -390,13 +379,8 @@ pub fn fetch_account(pool: &PoolInfo, wallet: &str) -> Result<PoolAccount, Strin
     match pool.api {
         PoolApi::NodejsPool => {
             crate::wallet::validate_mainnet_address(wallet).map_err(|e| format!("{e:?}"))?;
-            let a = agent();
-            let stats: serde_json::Value = a
-                .get(&format!("{}/miner/{wallet}/stats", pool.api_base))
-                .call()
-                .map_err(|e| e.to_string())?
-                .into_json()
-                .map_err(|e| e.to_string())?;
+            let a = http_agent();
+            let stats = get_json(&a, &format!("{}/miner/{wallet}/stats", pool.api_base))?;
             let mut acc = parse_miner_stats(&stats);
             if let Ok(r) = a
                 .get(&format!("{}/miner/{wallet}/payments", pool.api_base))
@@ -430,12 +414,10 @@ fn parse_price(v: &serde_json::Value) -> Option<Price> {
 }
 
 pub fn fetch_price() -> Result<Price, String> {
-    let v: serde_json::Value = agent()
-        .get("https://api.coingecko.com/api/v3/simple/price?ids=monero&vs_currencies=eur,usd")
-        .call()
-        .map_err(|e| e.to_string())?
-        .into_json()
-        .map_err(|e| e.to_string())?;
+    let v = get_json(
+        &http_agent(),
+        "https://api.coingecko.com/api/v3/simple/price?ids=monero&vs_currencies=eur,usd",
+    )?;
     parse_price(&v).ok_or_else(|| "unexpected price format".into())
 }
 

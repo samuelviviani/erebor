@@ -2,7 +2,7 @@ import { CircleAlert, CircleCheck, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { api, errorText } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useAppPick } from "../lib/store";
 import { JobProgress } from "./shared";
 import { Button } from "./ui";
 
@@ -21,7 +21,7 @@ const OFFER_KEY = "erebor.tuneOffered";
  */
 export function GpuHealth() {
   const t = useT();
-  const { status, setPage } = useApp();
+  const { status, setPage } = useAppPick("status", "setPage");
   if (
     !status ||
     status.state !== "running" ||
@@ -68,7 +68,7 @@ export function GpuHealth() {
  */
 export function TuneOffer() {
   const t = useT();
-  const { status, config, toast } = useApp();
+  const { status, config, toast } = useAppPick("status", "config", "toast");
   const [gone, setGone] = useState(() => localStorage.getItem(OFFER_KEY) === "1");
   const job = status?.job;
   if (job?.kind === "tune" && !job.done) return <JobProgress />;

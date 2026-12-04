@@ -21,7 +21,7 @@ fn err<E: Serialize>(e: E) -> Value {
     serde_json::to_value(e).unwrap_or(Value::Null)
 }
 
-fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Value> {
+pub(crate) fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Value> {
     serde_json::from_value(args.get(name).cloned().unwrap_or(Value::Null))
         .map_err(|_| Value::String(format!("bad_argument:{name}")))
 }
@@ -148,7 +148,7 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
                 .map(|v| json!(v))
                 .map_err(err)
         }
-        "detect_hardware" => ok(lock(e).detect_hardware()),
+        "detect_hardware" => ok(fleet::hardware_cached(e, true)),
         "install_miner" => {
             let kind: Option<MinerKind> = arg(args, "kind")?;
             engine::spawn_install(e.clone(), kind.unwrap_or(MinerKind::Xmrig))
@@ -211,7 +211,7 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
             ok(fleet::Snapshot::new(&g.status(), g.config()))
         }
         "telemetry" => ok(fleet::telemetry(e)),
-        "market" => ok(lock(e).status().market),
+        "market" => ok(lock(e).market()),
         "device_info" => fleet::report(&mut lock(e)).map(|r| json!(r)).map_err(err),
         "set_device_name" => {
             let name: String = arg(args, "name")?;

@@ -40,6 +40,11 @@ pub use commands::{call, discover};
 
 pub type LocalCall = Arc<dyn Fn(&str, &Value) -> Result<Value, Value> + Send + Sync>;
 pub const LOCAL_ID: &str = "local";
+/// `error` of an agent that said goodbye (its app quit, the agent stopped, the computer
+/// shut down): offline on purpose, not a problem.
+pub const AGENT_LEFT: &str = "agent_left";
+/// How long an ASIC may be asleep or rebooting after a command without an alert.
+const QUIET_AFTER_COMMAND: i64 = 600;
 /// Devices anyone may use Erebor on for free (LICENSE.md, Additional Use Grant).
 pub const FREE_DEVICES: usize = 10;
 const CONCURRENCY: usize = 8;
@@ -112,6 +117,9 @@ struct Live {
     gateway_asics: Vec<AsicStatus>,
     updated: i64,
     pending: Option<(Mining, i64)>,
+    /// Until then a stop or a disconnection is one Erebor caused (an ASIC told to sleep,
+    /// restart, reboot…): no alert for it.
+    quiet_until: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

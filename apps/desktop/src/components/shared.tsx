@@ -1,13 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import {
-  CheckCircle2,
-  Download,
-  ExternalLink,
-  FolderOpen,
-  ShieldAlert,
-  ShieldCheck,
-  XCircle,
-} from "lucide-react";
+import { Download, ExternalLink, FolderOpen, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   api,
@@ -16,11 +8,10 @@ import {
   type AppConfig,
   type MinerKind,
   type PoolInfo,
-  type WalletError,
 } from "../lib/api";
 import { hashrate } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
-import { useApp, useRemote } from "../lib/store";
+import { translateError, useLang, useT } from "../lib/i18n";
+import { useApp, useRemote, useAppPick } from "../lib/store";
 import { Badge, Button, Field, Input, Notice, Progress, Tip, Toggle } from "./ui";
 
 /** Kryptex sign-in: after login it shows the account's real BTC balance. */
@@ -40,90 +31,6 @@ export function RealBalanceLink() {
   );
 }
 
-/** Wallet address input validated by the Rust backend (debounced). */
-export function WalletInput({
-  value,
-  onChange,
-  onValid,
-  placeholder,
-  hint,
-  label,
-  prefix = "",
-}: {
-  value: string;
-  /** Validated in front of `value` ("LTC:" for an unMineable payout in Litecoin). */
-  prefix?: string;
-  onChange: (v: string) => void;
-  onValid?: (ok: boolean) => void;
-  placeholder?: string;
-  hint?: string;
-  label?: string;
-}) {
-  const t = useT();
-  const [state, setState] = useState<{ ok: boolean; msg: string } | null>(null);
-  useEffect(() => {
-    if (!value.trim()) {
-      setState(null);
-      onValid?.(false);
-      return;
-    }
-    const id = setTimeout(() => {
-      api
-        .validateWallet(prefix + value)
-        .then((info) => {
-          setState({
-            ok: true,
-            msg:
-              info.kind === "kryptex"
-                ? t("wallet.ok.kryptex")
-                : info.kind === "bitcoin"
-                  ? t("wallet.ok.bitcoin")
-                  : info.kind === "converted"
-                    ? t("wallet.ok.converted", { c: prefix.slice(0, -1) })
-                    : `${t("wallet.ok")} · ${info.kind}`,
-          });
-          onValid?.(true);
-        })
-        .catch((e: WalletError | string) => {
-          const code = typeof e === "string" ? e : e.code;
-          setState({ ok: false, msg: t(`wallet.err.${code}`) });
-          onValid?.(false);
-        });
-    }, 250);
-    return () => clearTimeout(id);
-  }, [value, prefix]);
-  return (
-    <Field
-      label={label ?? t("wallet.address")}
-      hint={
-        state ? (
-          <span className={state.ok ? "text-accent" : "text-danger"} role="status">
-            {state.ok ? (
-              <CheckCircle2 className="mr-1 inline size-3.5" />
-            ) : (
-              <XCircle className="mr-1 inline size-3.5" />
-            )}
-            {state.msg}
-          </span>
-        ) : (
-          (hint ?? t("wallet.hint"))
-        )
-      }
-    >
-      {/* One line: what matters is the validation below, not reading 95 characters. */}
-      <Input
-        value={value}
-        onChange={(e) => onChange(e.target.value.trim())}
-        spellCheck={false}
-        autoComplete="off"
-        placeholder={placeholder ?? "krx… / bc1… / 4…"}
-        aria-invalid={state ? !state.ok : undefined}
-        className="font-mono text-xs"
-      />
-    </Field>
-  );
-}
-
 /** Pool selection: curated catalog or custom host/port/TLS (the PC name is in Settings). */
 export function PoolForm({
   pool,
@@ -136,7 +43,7 @@ export function PoolForm({
   const [catalog, setCatalog] = useState<PoolInfo[]>([]);
   const [check, setCheck] = useState<{ ok: boolean; msg: string } | null>(null);
   const [checking, setChecking] = useState(false);
-  const lang = useApp((s) => s.config?.language ?? "en");
+  const lang = useLang();
   useEffect(() => {
     api
       .poolCatalog()
@@ -240,7 +147,7 @@ export function PoolForm({
 export function JobProgress() {
   const t = useT();
   const job = useApp((s) => s.status?.job);
-  const lang = useApp((s) => s.config?.language ?? "en");
+  const lang = useLang();
   if (!job) return null;
   return (
     <div className="space-y-2 rounded-lg border border-line bg-bg p-3" aria-live="polite">
@@ -273,7 +180,7 @@ export function JobProgress() {
  *  with the user's consent, exclude Erebor's miners folder (Windows asks for admin approval). */
 export function DefenderConsent({ onSkip }: { onSkip?: () => void }) {
   const t = useT();
-  const { info, config, setConfig, toast } = useApp();
+  const { info, config, setConfig, toast } = useAppPick("info", "config", "setConfig", "toast");
   const [busy, setBusy] = useState(false);
   // Windows asks for admin approval on that computer's own screen.
   const remote = useRemote();
@@ -319,7 +226,13 @@ export const MINER_LABEL: Record<MinerKind, string> = {
 /** Install the pinned, hash-verified miner or select an existing binary. */
 /** One miner's state and the two ways to get it: install the verified build, or pick a file. */
 export function useMiner(kind: MinerKind) {
-  const { info, config, setConfig, toast, status } = useApp();
+  const { info, config, setConfig, toast, status } = useAppPick(
+    "info",
+    "config",
+    "setConfig",
+    "toast",
+    "status",
+  );
   const remote = useRemote();
   const lang = config?.language ?? "en";
   const busy = !!status?.job && !status.job.done;

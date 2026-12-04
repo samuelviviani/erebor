@@ -55,7 +55,7 @@ import {
 } from "react";
 import { errorText, inApp, type DeviceRow } from "../lib/api";
 import { money } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
+import { translateError, useLang, useT } from "../lib/i18n";
 import {
   anyUnsaved,
   useApp,
@@ -63,8 +63,10 @@ import {
   useOwnMines,
   useResolvedTheme,
   type Page,
+  useAppPick,
 } from "../lib/store";
-import { DeviceIcon, useLang } from "./fleet";
+import { IS_MAC } from "../lib/utils";
+import { DeviceIcon } from "./fleet";
 import { useUnread } from "./Alerts";
 import { Guide } from "./Guide";
 import { Updater } from "./Updater";
@@ -102,7 +104,23 @@ export function useShown() {
 function DeviceSwitcher() {
   const t = useT();
   const lang = useLang();
-  const { fleet: data, target, selectDevice, setPage, openDevice, refreshFleet, toast } = useApp();
+  const {
+    fleet: data,
+    target,
+    selectDevice,
+    setPage,
+    openDevice,
+    refreshFleet,
+    toast,
+  } = useAppPick(
+    "fleet",
+    "target",
+    "selectDevice",
+    "setPage",
+    "openDevice",
+    "refreshFleet",
+    "toast",
+  );
   const shown = useShown();
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -243,7 +261,6 @@ export function Logo({ className }: { className?: string }) {
 }
 
 /** macOS: the window has no title bar, the traffic lights sit in the sidebar. */
-export const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
 const MOD = IS_MAC ? "⌘" : "Ctrl+";
 
 /** A sidebar entry (shadcn SidebarMenuButton); the shortcut shows as a tooltip. */
@@ -320,7 +337,7 @@ function NavButton({
 
 function Sidebar() {
   const t = useT();
-  const { page, setPage } = useApp();
+  const { page, setPage } = useAppPick("page", "setPage");
   // The app's own version, whichever computer is shown.
   const info = useApp((s) => (s.target == null ? s.info : s.ownInfo));
   const nav = useNav();
@@ -524,10 +541,10 @@ export function moveWindow(e: MouseEvent) {
  */
 function UnsavedBar() {
   const t = useT();
-  const lang = useApp((s) => s.config?.language ?? "en");
+  const lang = useLang();
   const pending = useApp(anyUnsaved);
   const nudge = useApp((s) => s.nudge);
-  const { applyDraft, resetDraft, toast } = useApp();
+  const { applyDraft, resetDraft, toast } = useAppPick("applyDraft", "resetDraft", "toast");
   const [busy, setBusy] = useState(false);
   const [shake, setShake] = useState(false);
   // True while it sinks away (its buttons no longer react).

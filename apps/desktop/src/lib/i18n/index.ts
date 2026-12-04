@@ -27,7 +27,11 @@ export function useLocale() {
   return useApp((s) => LOCALES[s.config?.language ?? "en"] ?? "en-US");
 }
 
+export function useLang() {
+  return useApp((s) => s.config?.language ?? "en");
+}
+
 export function useT() {
-  const lang = useApp((s) => s.config?.language ?? "en");
+  const lang = useLang();
   return (key: Key | string, vars?: Record<string, string | number>) => translate(lang, key, vars);
 }

@@ -1,7 +1,8 @@
 import { BellOff, Settings as SettingsIcon, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useApp, useAppPick } from "../lib/store";
+import { IS_MAC } from "../lib/utils";
 import { useNotes } from "./Alerts";
 import { useAgo } from "./fleet";
 import { Popover, PopoverContent } from "./shadcn/popover";
@@ -10,7 +11,6 @@ import { Button, ConfirmDialog, cx, PANEL, Tip } from "./ui";
 
 /** The level as a coloured mark at the start of the line. */
 const LEVEL_DOT = { info: "bg-accent", warning: "bg-warn", error: "bg-danger" } as const;
-const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
 
 /**
  * The notifications, in a panel that opens above their sidebar entry: a side thing, not a
@@ -22,7 +22,12 @@ const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgen
 export function NotificationsMenu({ children }: { children: ReactNode }) {
   const t = useT();
   const ago = useAgo();
-  const { markSeen, setPage, hideNote, clearNotes } = useApp();
+  const { markSeen, setPage, hideNote, clearNotes } = useAppPick(
+    "markSeen",
+    "setPage",
+    "hideNote",
+    "clearNotes",
+  );
   const notes = useNotes();
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);

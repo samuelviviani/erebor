@@ -44,6 +44,7 @@ impl Engine {
             self.stop("mode_changed");
             self.persist_ledger();
             self.store = open_store(&self.data_dir, new.demo_mode)?;
+            self.mined_loaded = false;
             self.devfee = DevFeeManager::new(fee_percent(&new), false, load_ledger(&self.store));
         }
         self.config = new;
@@ -127,6 +128,7 @@ impl Engine {
         // Re-opening the production store closes the demo database if it was open.
         self.store = open_store(&self.data_dir, false)?;
         self.store.clear().map_err(|e| e.to_string())?;
+        self.mined_loaded = false;
         for f in [
             "erebor-demo.db",
             "erebor-demo.db-wal",

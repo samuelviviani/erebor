@@ -2,7 +2,7 @@ import { Lightbulb, Sparkles, X } from "lucide-react";
 import { Skeleton } from "./shadcn/skeleton";
 import { useState } from "react";
 import { useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { useAppPick } from "../lib/store";
 import { useCoinChange } from "./CoinChange";
 import { CoinIcon } from "./CoinIcon";
 import { payoutMode } from "./PayoutChoice";
@@ -35,7 +35,7 @@ export function CoinAdvice({
   warnOnly?: boolean;
 }) {
   const t = useT();
-  const { config, status, setPage } = useApp();
+  const { config, status, setPage } = useAppPick("config", "status", "setPage");
   const { ask, dialog } = useCoinChange();
   const [hidden, setHidden] = useState(readHidden);
   if (!config || !status) return <Skeleton className="h-24" />;

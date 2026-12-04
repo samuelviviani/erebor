@@ -18,7 +18,7 @@ import { Button, Switch as Sw } from "../components/ui";
 import { api, errorText, type AppConfig, type HardwareInfo } from "../lib/api";
 import { bytes, hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
-import { type Sample, useApp, useEdited } from "../lib/store";
+import { type Sample, useApp, useEdited, useAppPick } from "../lib/store";
 
 /**
  * The machine: live charts of every chip, the safety limits and the graphics card.
@@ -26,7 +26,7 @@ import { type Sample, useApp, useEdited } from "../lib/store";
  */
 export default function Computer() {
   const t = useT();
-  const { config } = useApp();
+  const { config } = useAppPick("config");
   const edit = useApp((s) => s.edit);
   const c = useEdited() ?? config!;
   const [hw, setHw] = useState<HardwareInfo | null>(null);
@@ -144,7 +144,7 @@ const fix = (v: number | null | undefined, unit: string) =>
  */
 function Sensors({ hw }: { hw: HardwareInfo | null }) {
   const t = useT();
-  const { status, config } = useApp();
+  const { status, config } = useAppPick("status", "config");
   const live = status?.hardware;
   const maxT = config?.safety.maxTempC ?? 85;
   const cpuMining = status?.state === "running" && status.coin.device === "cpu";
@@ -326,7 +326,7 @@ function GpuChip({
 /** Efficiency search: tries lower power limits on the running miner and keeps the best. */
 function TuneRow() {
   const t = useT();
-  const { status, toast, config } = useApp();
+  const { status, toast, config } = useAppPick("status", "toast", "config");
   const job = status?.job;
   const gpuMining = status?.state === "running" && status.coin.device === "gpu";
   const start = async () => {

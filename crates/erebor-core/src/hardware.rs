@@ -126,7 +126,12 @@ impl Monitor {
     }
 
     pub fn detect(&mut self) -> HardwareInfo {
-        let gpus = detect_gpus();
+        self.detect_with(detect_gpus())
+    }
+
+    /// `detect` with GPUs already listed: listing runs slow tools (nvidia-smi,
+    /// system_profiler, PowerShell), so callers holding the engine lock do it first.
+    pub fn detect_with(&mut self, gpus: Vec<GpuInfo>) -> HardwareInfo {
         self.sys.refresh_cpu();
         self.sys.refresh_memory();
         let live = self.live();
@@ -318,11 +323,18 @@ const MINER_NAMES: [&str; 15] = [
     "wildrig",
 ];
 
+/// Running processes with only what the scans read (name, parent, thread kind): a full
+/// refresh also reads CPU, memory, disk and paths of every process.
+fn process_list() -> System {
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(crate::sys::ProcessRefreshKind::new());
+    sys
+}
+
 /// Miners running on this computer besides Erebor's own (`ours`, its pid), as "name (pid)":
 /// they share the processor or the graphics card, so each one mines slower.
 pub fn other_miners(ours: Option<u32>) -> Vec<String> {
-    let mut sys = System::new();
-    sys.refresh_processes();
+    let sys = process_list();
     let procs = sys
         .processes()
         .iter()
@@ -423,7 +435,7 @@ fn amd_sysfs_live() -> Vec<GpuLive> {
     out
 }
 
-fn detect_gpus() -> Vec<GpuInfo> {
+pub fn detect_gpus() -> Vec<GpuInfo> {
     let mut gpus = run(
         "nvidia-smi",
         &[
@@ -534,8 +546,7 @@ fn platform_gpus() -> Vec<GpuInfo> {
 /// system does not tell (Linux without a supported desktop, headless sessions).
 /// The first of `names` that is running (process name, case-insensitive, `.exe` optional).
 pub fn running_app(names: &[String]) -> Option<String> {
-    let mut sys = System::new();
-    sys.refresh_processes();
+    let sys = process_list();
     let norm = |s: &str| s.trim().to_lowercase().trim_end_matches(".exe").to_string();
     let running: std::collections::HashSet<String> =
         sys.processes().values().map(|p| norm(p.name())).collect();
@@ -613,12 +624,26 @@ mod idle {
             ],
             &["xprintidle"],
         ];
-        TRIES.iter().find_map(|t| {
+        // The tool that answered last time goes first: polled every few seconds, the
+        // others would otherwise fail first on every call.
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static LAST: AtomicUsize = AtomicUsize::new(0);
+        let ask = |t: &[&str]| {
             let out = crate::command(t[0]).args(&t[1..]).output().ok()?;
             if !out.status.success() {
                 return None;
             }
             super::last_number(&String::from_utf8_lossy(&out.stdout)).map(|ms| ms / 1000)
+        };
+        let first = LAST.load(Ordering::Relaxed);
+        ask(TRIES[first]).or_else(|| {
+            let (i, s) = TRIES
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != first)
+                .find_map(|(i, t)| Some((i, ask(t)?)))?;
+            LAST.store(i, Ordering::Relaxed);
+            Some(s)
         })
     }
 }
@@ -634,6 +659,13 @@ fn last_number(s: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn light_process_list_has_names() {
+        let sys = super::process_list();
+        let me = crate::sys::Pid::from_u32(std::process::id());
+        assert!(sys.process(me).is_some_and(|p| !p.name().is_empty()));
+    }
+
     use super::*;
 
     #[test]

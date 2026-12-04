@@ -1,26 +1,10 @@
-import {
-  CircleAlert,
-  CircleX,
-  Info,
-  Thermometer,
-  Timer,
-  TrendingDown,
-  TriangleAlert,
-  Zap,
-} from "lucide-react";
+import { CircleX, Thermometer, Timer, TrendingDown, Zap } from "lucide-react";
 import { useMemo } from "react";
 import { alertText } from "../lib/alerts";
 import { type Alerts, type FleetEvent } from "../lib/api";
-import { translateError, useT } from "../lib/i18n";
+import { translateError, useLang, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
-import { useLang } from "./fleet";
 import { Item, NumberField } from "./rows";
-
-export const LEVEL_ICON = {
-  info: <Info className="size-4 text-accent" />,
-  warning: <TriangleAlert className="size-4 text-warn" />,
-  error: <CircleAlert className="size-4 text-danger" />,
-};
 
 /**
  * Text of a device event in the user's language, or `null` for what needs no note. Device

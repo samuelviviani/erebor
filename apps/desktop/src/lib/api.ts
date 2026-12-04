@@ -828,7 +828,6 @@ export const fleet = {
   pairThisComputer: () =>
     call<{ code: string; expiresAt: number; qrSvg?: string | null }>("desktop_pair"),
   list: () => devices<FleetList>("fleet_list"),
-  refresh: () => devices<void>("fleet_refresh"),
   /** `address` empty: the code alone finds the computer, from any network. */
   addAgent: (address: string, code: string, kind?: DeviceKind) =>
     devices<unknown>("fleet_add_agent", { address, code, kind }),
@@ -856,8 +855,6 @@ export const fleet = {
     devices<{ antminer: string | null; whatsminer: string | null }>("fleet_asic_login", set ?? {}),
   mining: (ids: string[], action: "start" | "stop" | "restart") =>
     devices<OpResult[]>("fleet_mining", { ids, action }),
-  applyProfile: (ids: string[], profileId: number) =>
-    devices<OpResult[]>("fleet_apply", { ids, profileId: String(profileId) }),
   /** An unsaved profile (change pool, wallet…), checked and applied the same way. */
   applyPatch: (ids: string[], profile: Omit<MiningProfile, "id">) =>
     devices<OpResult[]>("fleet_apply", { ids, profile: { id: 0, ...profile } }),

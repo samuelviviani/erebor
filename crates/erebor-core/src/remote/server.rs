@@ -34,15 +34,13 @@ pub struct Ctx {
     pairing: Mutex<()>,
     failures: Mutex<HashMap<IpAddr, (u32, Instant)>>,
     conns: AtomicUsize,
+    /// Set when the server goes away: each stream says `bye` and ends.
+    leaving: AtomicBool,
 }
 
 impl Ctx {
     pub fn new(engine: Shared) -> Result<Arc<Self>, String> {
-        let data_dir = engine
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .data_dir()
-            .to_path_buf();
+        let data_dir = crate::engine::lock(&engine).data_dir().to_path_buf();
         Ok(Arc::new(Self {
             identity: Identity::load_or_create(&data_dir)?,
             engine,
@@ -52,6 +50,7 @@ impl Ctx {
             pairing: Mutex::new(()),
             failures: Mutex::new(HashMap::new()),
             conns: AtomicUsize::new(0),
+            leaving: AtomicBool::new(false),
         }))
     }
 
@@ -94,7 +93,16 @@ pub struct Server {
 }
 
 impl Drop for Server {
+    /// Controllers watching it hear `bye` first: going away on purpose (app quit, agent
+    /// stopped, computer shutting down, remote control turned off) isn't an outage.
     fn drop(&mut self) {
+        self.ctx.leaving.store(true, Ordering::SeqCst);
+        // ponytail: fixed grace for streams to flush; idle command links just use it up.
+        let t = Instant::now();
+        while self.ctx.conns.load(Ordering::SeqCst) > 0 && t.elapsed() < Duration::from_millis(300)
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         self.stop.store(true, Ordering::SeqCst);
         let _ = TcpStream::connect_timeout(&self.addr, Duration::from_millis(200));
     }
@@ -198,11 +206,7 @@ fn pairing_endpoint(ctx: &Arc<Ctx>, tls: &Arc<rustls::ServerConfig>, stop: &Atom
 
 /// Enable remote access on the running engine and issue a single-use code.
 pub fn setup(engine: &Shared, server: &Mutex<Option<Server>>) -> Result<Value, String> {
-    let dir = engine
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .data_dir()
-        .to_path_buf();
+    let dir = crate::engine::lock(engine).data_dir().to_path_buf();
     let mut server = server.lock().map_err(|e| e.to_string())?;
     if server.is_none() {
         let mut cfg = RemoteConfig::load(&dir);
@@ -535,10 +539,7 @@ fn pair(ctx: &Ctx, controller_fp: &str, args: &Value) -> Result<Value, Value> {
     }))
 }
 
-fn arg<T: for<'de> Deserialize<'de>>(args: &Value, k: &str) -> Result<T, Value> {
-    serde_json::from_value(args.get(k).cloned().unwrap_or(Value::Null))
-        .map_err(|_| Value::from(format!("bad_argument:{k}")))
-}
+use crate::rpc::arg;
 
 fn mining(ctx: &Ctx, action: Action) -> Result<Value, Value> {
     let o = ipc::control_via(&|c, a| ctx.rpc(c, a), action)?;
@@ -733,7 +734,7 @@ fn stream(ctx: &Ctx, w: &mut impl Write, fp: &str, every: Duration) {
             let _ = write_line(w, &json!({"event": "revoked"}));
             return;
         }
-        let t = ctx.telemetry();
+        let (t, alerts) = fleet::telemetry_and_alerts(&ctx.engine);
         let ts = t.ts;
         let device = t.device.id.clone();
         let mut events = Vec::new();
@@ -744,12 +745,6 @@ fn stream(ctx: &Ctx, w: &mut impl Write, fp: &str, every: Duration) {
             }
             last_state = t.snapshot.state.clone();
         }
-        let alerts = ctx
-            .engine
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .status()
-            .alerts;
         let max = alerts.iter().map(|a| a.id).max().unwrap_or(0);
         if last_alert != u64::MAX {
             for a in alerts.iter().filter(|a| a.id > last_alert) {
@@ -770,7 +765,14 @@ fn stream(ctx: &Ctx, w: &mut impl Write, fp: &str, every: Duration) {
                 return;
             }
         }
-        std::thread::sleep(every);
+        let t = Instant::now();
+        while t.elapsed() < every {
+            if ctx.leaving.load(Ordering::SeqCst) {
+                let _ = write_line(w, &json!({"event": "bye"}));
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }
 

@@ -48,7 +48,6 @@ import {
   useAgo,
   useFleetPolling,
   useIssue,
-  useLang,
   watts,
 } from "../components/fleet";
 import { AlertRows } from "../components/Alerts";
@@ -75,8 +74,8 @@ import {
   type FleetEvent,
 } from "../lib/api";
 import { hashrate, money } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
-import { useApp, type Page } from "../lib/store";
+import { translateError, useLang, useT } from "../lib/i18n";
+import { useApp, type Page, useAppPick } from "../lib/store";
 
 /**
  * One device at a glance: who it is and what it is doing (and why it needs looking at),
@@ -88,7 +87,14 @@ export default function DeviceDetail() {
   const t = useT();
   const lang = useLang();
   useFleetPolling();
-  const { fleet: data, deviceId, setPage, refreshFleet, toast, selectDevice } = useApp();
+  const {
+    fleet: data,
+    deviceId,
+    setPage,
+    refreshFleet,
+    toast,
+    selectDevice,
+  } = useAppPick("fleet", "deviceId", "setPage", "refreshFleet", "toast", "selectDevice");
   const row = data?.devices.find((d) => d.id === deviceId);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [busy, setBusy] = useState("");
@@ -484,7 +490,7 @@ function BackLink({ name }: { name?: string }) {
 
 function KindSelect({ row }: { row: DeviceRow }) {
   const t = useT();
-  const { refreshFleet } = useApp();
+  const { refreshFleet } = useAppPick("refreshFleet");
   return (
     <Select
       className="w-40"
@@ -507,7 +513,7 @@ function KindSelect({ row }: { row: DeviceRow }) {
 export function Organize({ row, title }: { row: DeviceRow; title?: string }) {
   const t = useT();
   const lang = useLang();
-  const { refreshFleet, toast } = useApp();
+  const { refreshFleet, toast } = useAppPick("refreshFleet", "toast");
   const [tag, setTag] = useState("");
   const wrap = (p: Promise<unknown>) =>
     p.then(refreshFleet).catch((e) => toast("error", translateError(lang, errorText(e))));
@@ -591,7 +597,7 @@ export function Organize({ row, title }: { row: DeviceRow; title?: string }) {
 function AsicAlerts({ row }: { row: DeviceRow }) {
   const t = useT();
   const lang = useLang();
-  const { refreshFleet, toast } = useApp();
+  const { refreshFleet, toast } = useAppPick("refreshFleet", "toast");
   const a = {
     hashrateDropPercent: 30,
     powerRisePercent: 50,
@@ -619,7 +625,7 @@ function AsicAlerts({ row }: { row: DeviceRow }) {
 function AsicPanel({ row }: { row: DeviceRow }) {
   const t = useT();
   const lang = useLang();
-  const { refreshFleet, toast } = useApp();
+  const { refreshFleet, toast } = useAppPick("refreshFleet", "toast");
   const [st, setSt] = useState<AsicStatus | null>(null);
   const [pool, setPool] = useState({ url: "", user: "", password: "" });
   const [busy, setBusy] = useState(false);

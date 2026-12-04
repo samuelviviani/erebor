@@ -99,17 +99,38 @@ impl Engine {
     }
 
     pub(super) fn refresh_mined(&mut self) {
-        if self
-            .mined_at
-            .is_some_and(|t| t.elapsed() < Duration::from_secs(30))
-        {
+        if self.mined_loaded {
             return;
         }
-        self.mined_at = Some(Instant::now());
-        self.mined = self
-            .store
-            .coin_totals(0, now_unix() + 1)
-            .unwrap_or_default();
+        match self.store.coin_totals(0, now_unix() + 1) {
+            Ok(m) => {
+                self.mined = m;
+                self.mined_loaded = true;
+            }
+            Err(_) => self.mined.clear(),
+        }
+    }
+
+    /// Add a stored sample to `mined`, as `Store::coin_totals` would count it.
+    fn add_mined(&mut self, s: &Sample) {
+        let (Some(h), Some(per_hash)) = (s.hashrate, s.xmr_per_hash) else {
+            return;
+        };
+        if s.target != Target::User || h <= 0.0 {
+            return;
+        }
+        match self.mined.iter_mut().find(|m| m.coin == s.coin) {
+            Some(m) => {
+                m.amount += h * s.secs * per_hash;
+                m.secs += s.secs;
+            }
+            None => self.mined.push(crate::store::CoinAmount {
+                coin: s.coin.clone(),
+                amount: h * s.secs * per_hash,
+                secs: s.secs,
+            }),
+        }
+        self.mined.sort_by(|a, b| b.secs.total_cmp(&a.secs));
     }
 
     fn switch_target(&mut self, next: Target) {
@@ -193,10 +214,21 @@ impl Engine {
                 .map(|m| m.btc_per_hash(self.coin)),
             price_kwh: self.energy_price(self.coin, true),
         };
-        if let Err(e) = self.store.insert_sample(&sample) {
-            self.alert(Level::Warning, "storage_error", Some(e.to_string()));
+        // The dev-fee ledger is saved with the sample, in the same commit.
+        let saved = match serde_json::to_string(&self.devfee.ledger()) {
+            Ok(l) => self
+                .store
+                .insert_sample_and_kv(&sample, "devfee_ledger", &l),
+            Err(_) => self.store.insert_sample(&sample),
+        };
+        match saved {
+            Ok(()) if self.mined_loaded => self.add_mined(&sample),
+            Ok(()) => {}
+            Err(e) => {
+                self.alert(Level::Warning, "storage_error", Some(e.to_string()));
+                self.persist_ledger();
+            }
         }
-        self.persist_ledger();
     }
 
     pub(super) fn persist_ledger(&self) {

@@ -94,10 +94,7 @@ pub enum Mode {
 
 fn md5_hex(s: &str) -> String {
     use md5::{Digest, Md5};
-    Md5::digest(s.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::remote::hex(&Md5::digest(s.as_bytes()))
 }
 
 // ---------- Antminer web interface ----------

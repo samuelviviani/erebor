@@ -23,8 +23,8 @@ import { MinerTools } from "../components/MinerTools";
 import { Group, Item, type Props } from "../components/rows";
 import { Button, ConfirmDialog, Input, Segmented, Switch as Sw } from "../components/ui";
 import { api, errorText, fleet, type AppConfig } from "../lib/api";
-import { translateError, useT } from "../lib/i18n";
-import { useApp, useEdited, useRemote } from "../lib/store";
+import { translateError, useLang, useT } from "../lib/i18n";
+import { useApp, useEdited, useRemote, useAppPick } from "../lib/store";
 import { AlertRows } from "../components/Alerts";
 import { Organize } from "./DeviceDetail";
 import { NotifyGroup } from "./Settings";
@@ -37,7 +37,7 @@ import { NotifyGroup } from "./Settings";
  */
 export default function ComputerSettings() {
   const t = useT();
-  const { config, info } = useApp();
+  const { config, info } = useAppPick("config", "info");
   const edit = useApp((s) => s.edit);
   const saveNow = useApp((s) => s.saveNow);
   const toast = useApp((s) => s.toast);
@@ -168,7 +168,7 @@ export default function ComputerSettings() {
  *  PCs mine, apart from the project's worker ("EREBOR"). Empty = the computer's name. */
 function WorkerName({ c, save }: Props) {
   const t = useT();
-  const { info } = useApp();
+  const { info } = useAppPick("info");
   const fallback = (info?.hostname ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 32) || "PC";
   return (
     <Item
@@ -212,7 +212,7 @@ function StartupRows({ c, save }: Props) {
 
 function DataGroup({ c }: { c: AppConfig }) {
   const t = useT();
-  const { setConfig, toast } = useApp();
+  const { setConfig, toast } = useAppPick("setConfig", "toast");
   // Files and deletion act on that computer's disk: only there.
   const remote = useRemote();
   const [confirm, setConfirm] = useState(false);
@@ -300,8 +300,13 @@ function DataGroup({ c }: { c: AppConfig }) {
 /** Its name among the devices, and taking it off the list (not this computer). */
 function NameAndRemove() {
   const t = useT();
-  const { refreshFleet, toast, selectDevice, setPage } = useApp();
-  const lang = useApp((s) => s.config?.language ?? "en");
+  const { refreshFleet, toast, selectDevice, setPage } = useAppPick(
+    "refreshFleet",
+    "toast",
+    "selectDevice",
+    "setPage",
+  );
+  const lang = useLang();
   const shown = useShown()!;
   const [name, setName] = useState(shown.name);
   const [confirm, setConfirm] = useState(false);

@@ -44,6 +44,15 @@ impl Cpu {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ProcessRefreshKind;
+
+impl ProcessRefreshKind {
+    pub fn new() -> Self {
+        ProcessRefreshKind
+    }
+}
+
 pub struct System {
     procs: HashMap<Pid, Process>,
 }
@@ -58,6 +67,7 @@ impl System {
     pub fn refresh_cpu_usage(&mut self) {}
     pub fn refresh_memory(&mut self) {}
     pub fn refresh_processes(&mut self) {}
+    pub fn refresh_processes_specifics(&mut self, _: ProcessRefreshKind) {}
     pub fn cpus(&self) -> &[Cpu] {
         &[]
     }

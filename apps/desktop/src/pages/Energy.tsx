@@ -15,12 +15,12 @@ import { Button, cx, Input, Switch as Sw } from "../components/ui";
 import { type AppConfig, type PriceBand } from "../lib/api";
 import { minutesToTime, timeToMinutes } from "../lib/format";
 import { useT } from "../lib/i18n";
-import { useApp, useEdited } from "../lib/store";
+import { useApp, useEdited, useAppPick } from "../lib/store";
 
 /** Electricity and every rule about when mining is worth it, with today's plan when the day varies. */
 export default function Energy() {
   const t = useT();
-  const { config } = useApp();
+  const { config } = useAppPick("config");
   const edit = useApp((s) => s.edit);
   const c = useEdited() ?? config!;
   const cur = c.energy.currency === "USD" ? "$" : "€";

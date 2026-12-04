@@ -20,10 +20,7 @@ pub fn discover(f: &Fleet) -> Result<Value, String> {
         .collect::<Vec<_>>()))
 }
 
-fn arg<T: for<'de> Deserialize<'de>>(args: &Value, k: &str) -> Result<T, Value> {
-    serde_json::from_value(args.get(k).cloned().unwrap_or(Value::Null))
-        .map_err(|_| Value::from(format!("bad_argument:{k}")))
-}
+use crate::rpc::arg;
 
 /// The GUI's fleet commands (`fleet_*`), same shape as `rpc::call`.
 pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {

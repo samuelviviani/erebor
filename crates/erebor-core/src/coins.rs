@@ -8,9 +8,9 @@
 //! BTC), Kryptex (pool fee; XMR network) and CoinGecko (BTC and XMR prices).
 
 use crate::miner::MinerKind;
+use crate::{get_json, http_agent};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -615,25 +615,10 @@ pub struct BtcPrice {
     pub usd: f64,
 }
 
-fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(10))
-        .user_agent(concat!("Erebor/", env!("CARGO_PKG_VERSION")))
-        .build()
-}
-
-fn get_json(a: &ureq::Agent, url: &str) -> Result<serde_json::Value, String> {
-    a.get(url)
-        .call()
-        .map_err(|e| e.to_string())?
-        .into_json()
-        .map_err(|e| e.to_string())
-}
-
 /// Fetch market data for every catalog coin. Coins without complete data are left out
 /// (their profitability is "not available", never guessed).
 pub fn fetch_markets() -> Result<(Vec<CoinMarket>, Option<BtcPrice>), String> {
-    let a = agent();
+    let a = http_agent();
     // ASIC feed first: the GPU feed wins on shared tickers (QUAI is KawPow there).
     let mut wtm = get_json(&a, "https://whattomine.com/asic.json")
         .map(|v| parse_wtm(&v))
@@ -722,7 +707,7 @@ pub fn bundled_gpu_table() -> GpuTable {
 }
 
 pub fn fetch_gpu_table() -> Option<GpuTable> {
-    parse_gpu_table(&get_json(&agent(), GPU_TABLE_URL).ok()?)
+    parse_gpu_table(&get_json(&http_agent(), GPU_TABLE_URL).ok()?)
 }
 
 /// Model tokens of a GPU name, as in the table: "NVIDIA GeForce RTX 4070 Ti" → rtx 4070 ti.

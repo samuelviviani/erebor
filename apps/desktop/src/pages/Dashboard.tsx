@@ -39,8 +39,8 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "../components/shadcn/popover";
 import { api, errorText, own, type SeriesPoint } from "../lib/api";
 import { coinAmount, duration, hashrate, money } from "../lib/format";
-import { translateError, useLocale, useT } from "../lib/i18n";
-import { shareOf, useApp, useRemote } from "../lib/store";
+import { LOCALES, translateError, useLang, useLocale, useT } from "../lib/i18n";
+import { shareOf, useApp, useRemote, useAppPick } from "../lib/store";
 import { useShown } from "../components/Layout";
 import { TrendChart } from "../components/fleet";
 
@@ -176,11 +176,18 @@ export default function Dashboard() {
     [row.os, row.version && `Erebor ${row.version}`, row.id !== "local" && row.address]
       .filter(Boolean)
       .join(" · ");
-  const { status, config, toast, refreshStatus, saveConfig, setPage } = useApp();
+  const { status, config, toast, refreshStatus, saveConfig, setPage } = useAppPick(
+    "status",
+    "config",
+    "toast",
+    "refreshStatus",
+    "saveConfig",
+    "setPage",
+  );
   const [busy, setBusy] = useState(false);
   const setPreset = usePresetChange();
   const lang = config?.language ?? "en";
-  const locale = lang === "it" ? "it-IT" : "en-US";
+  const locale = LOCALES[lang];
   const currency = config?.energy.currency ?? "EUR";
   const state = status?.state ?? "stopped";
   const held = status?.held ?? null;
@@ -620,7 +627,7 @@ function Outside() {
   const o = useApp((s) => s.status?.outside);
   const remote = useRemote();
   const device = useShown()?.name;
-  const lang = useApp((s) => s.config?.language ?? "en");
+  const lang = useLang();
   const toast = useApp((s) => s.toast);
   const [busy, setBusy] = useState(false);
   if (!o || (!o.otherMiners.length && !o.gpuPowerCapped && !o.gpuLimitIgnored)) return null;
@@ -759,7 +766,7 @@ function HashCard() {
  */
 function MachineRow() {
   const t = useT();
-  const { status, config } = useApp();
+  const { status, config } = useAppPick("status", "config");
   const hw = status?.hardware;
   const maxT = config?.safety.maxTempC ?? 85;
   const gpu = status?.coin.device === "gpu";

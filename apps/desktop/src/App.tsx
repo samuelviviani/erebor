@@ -4,9 +4,16 @@ import { Component, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Layout, Logo } from "./components/Layout";
 import { Button } from "./components/ui";
 import { alertText } from "./lib/alerts";
-import { translateError, useT } from "./lib/i18n";
+import { translateError, useLang, useT } from "./lib/i18n";
 import { fleet, inApp, launchReady } from "./lib/api";
-import { useApp, minesHere, useLocalMining, useResolvedTheme, type Page } from "./lib/store";
+import {
+  useApp,
+  minesHere,
+  useLocalMining,
+  useResolvedTheme,
+  type Page,
+  useAppPick,
+} from "./lib/store";
 import { eventText } from "./components/Alerts";
 import Coins from "./pages/Coins";
 import Computer from "./pages/Computer";
@@ -32,7 +39,16 @@ const PAGES = {
 const LOCAL_PAGES = ["dashboard", "stats", "coins", "computer", "computerSettings"];
 
 export default function App() {
-  const { init, refreshStatus, config, page, status, loadError, toast, setupLocal } = useApp();
+  const { init, refreshStatus, config, page, status, loadError, toast, setupLocal } = useAppPick(
+    "init",
+    "refreshStatus",
+    "config",
+    "page",
+    "status",
+    "loadError",
+    "toast",
+    "setupLocal",
+  );
   const lastAlert = useRef<number | null>(null);
   const theme = useResolvedTheme();
   const target = useApp((s) => s.target);
@@ -166,7 +182,7 @@ function Unreachable({ error }: { error: string }) {
  */
 function useFleetAlerts(on: boolean) {
   const t = useT();
-  const lang = useApp((s) => s.config?.language ?? "en");
+  const lang = useLang();
   const toast = useApp((s) => s.toast);
   const last = useRef<number | null>(null);
   useEffect(() => {

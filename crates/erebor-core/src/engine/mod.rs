@@ -368,9 +368,10 @@ pub struct Engine {
     /// Expected hashrate of this PC's GPUs per coin id, from the GPU table (H/s).
     estimates: HashMap<String, f64>,
     gpu_names: Vec<String>,
-    /// All-time coins mined for the user, refreshed every 30 s (cheap status reads).
+    /// All-time coins mined for the user: read from the store once (and after it changes),
+    /// then kept up to date sample by sample, so status reads never scan the history.
     mined: Vec<crate::store::CoinAmount>,
-    mined_at: Option<Instant>,
+    mined_loaded: bool,
     has_gpu: bool,
     /// Miner updates already announced ("srbminer-3.9.0"), so the notice is not repeated.
     update_notified: std::collections::HashSet<String>,
@@ -591,7 +592,7 @@ impl Engine {
             estimates,
             gpu_names,
             mined: Vec::new(),
-            mined_at: None,
+            mined_loaded: false,
             has_gpu,
             update_notified: Default::default(),
             gpu_platform: install::manifest_for(MinerKind::Srbminer)

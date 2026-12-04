@@ -9,9 +9,8 @@ import {
   type OpResult,
   type PoolInfo,
 } from "../lib/api";
-import { translateError, useT } from "../lib/i18n";
+import { translateError, useLang, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
-import { useLang } from "./fleet";
 import { Button, Field, Input, Modal, Select, Toggle } from "./ui";
 
 /**

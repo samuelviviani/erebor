@@ -7,8 +7,8 @@ import { DefenderConsent, JobProgress, PoolForm, useMiner } from "./shared";
 import { Badge, Button, ConfirmDialog, Explain, Tip } from "./ui";
 import { api, errorText, type AppConfig, type MinerKind } from "../lib/api";
 import { dateTime, hashrate } from "../lib/format";
-import { translateError, useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { LOCALES, translateError, useT } from "../lib/i18n";
+import { useApp, useAppPick } from "../lib/store";
 
 /** For people who already mine (Settings › Advanced): miners, the Monero pool, benchmark, log. */
 export function MinerTools() {
@@ -107,7 +107,7 @@ function MinerRow({ kind }: { kind: MinerKind }) {
 /** Monero (CPU) pool: graphics-card coins always use Kryptex or their own pool. */
 function PoolGroup() {
   const t = useT();
-  const { config, saveConfig, toast } = useApp();
+  const { config, saveConfig, toast } = useAppPick("config", "saveConfig", "toast");
   const [pool, setPool] = useState<AppConfig["pool"]>(config!.pool);
   const [confirm, setConfirm] = useState(false);
   const changed = JSON.stringify(pool) !== JSON.stringify(config!.pool);
@@ -152,9 +152,9 @@ function PoolGroup() {
 
 function BenchmarkGroup() {
   const t = useT();
-  const { status, config, toast } = useApp();
+  const { status, config, toast } = useAppPick("status", "config", "toast");
   const c = config!;
-  const locale = c.language === "it" ? "it-IT" : "en-US";
+  const locale = LOCALES[c.language];
   const active = status?.state === "running" || status?.state === "paused";
   const jobBusy = !!status?.job && !status.job.done;
   const share = {

@@ -275,6 +275,13 @@ impl Fleet {
 
     pub(super) fn check_alerts(&self, rows: &[DeviceRow]) {
         let mine = env!("CARGO_PKG_VERSION");
+        let now = crate::now_unix();
+        let quiet: Vec<String> = self
+            .live()
+            .iter()
+            .filter(|(_, l)| l.quiet_until > now)
+            .map(|(id, _)| id.clone())
+            .collect();
         let mut prev = self.prev.lock().unwrap_or_else(|p| p.into_inner());
         for r in rows {
             let (pc, pm, ph, pp) = prev
@@ -284,7 +291,16 @@ impl Fleet {
             // Its own thresholds (none known yet while it has never answered: the defaults).
             let s = r.alerts.clone().unwrap_or_default();
             let cd = s.cooldown_minutes * 60;
-            if pc == Conn::Online && r.conn != Conn::Online && r.conn != Conn::Connecting {
+            // Only what nobody asked for: not a stop or a shutdown someone made (here, on
+            // the computer itself, by a schedule or a pause rule) nor a command's reboot.
+            let asked = quiet.contains(&r.id);
+            if pc == Conn::Online
+                && r.conn != Conn::Online
+                && r.conn != Conn::Connecting
+                && !asked
+                // A gateway's ASICs: the gateway's own alert (or goodbye) says it.
+                && !matches!(r.error.as_deref(), Some(AGENT_LEFT | "gateway_offline"))
+            {
                 self.alert(&r.id, "warning", "device_offline", r.error.clone(), cd);
             }
             if pc != Conn::Online
@@ -299,7 +315,14 @@ impl Fleet {
             }
             if pm == Mining::Mining && r.mining == Mining::Error {
                 self.alert(&r.id, "error", "miner_crashed", r.error.clone(), cd);
-            } else if pm == Mining::Mining && r.mining == Mining::Idle && r.conn == Conn::Online {
+            } else if pm == Mining::Mining
+                && r.mining == Mining::Idle
+                && r.conn == Conn::Online
+                // A computer's engine reports its own unexpected stops (crash, overheat);
+                // idle there means someone or a rule stopped it.
+                && r.kind == DeviceKind::Asic
+                && !asked
+            {
                 self.alert(&r.id, "warning", "miner_stopped", None, cd);
             }
             if let Some(t) = r.temp_c.filter(|t| r.max_temp_c.is_some_and(|m| *t >= m)) {
