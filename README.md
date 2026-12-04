@@ -153,7 +153,7 @@ pnpm check                          # everything that must pass before a push
 Erebor is source-available under the [Business Source License 1.1](LICENSE.md).
 
 - **Free** with the official releases on up to 10 devices.
-- **Commercial licence** for larger setups: [contact@samuelviviani.com](mailto:contact@samuelviviani.com).
+- **Commercial licence** for larger setups: [hello@samuelviviani.com](mailto:hello@samuelviviani.com).
 - **Open source in the end:** each version becomes GPLv3 four years after its release.
 
 Releases up to 0.2.1 keep the Erebor Source-Available License they shipped with. The miners

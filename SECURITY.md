@@ -17,7 +17,7 @@ Please update to the latest stable release before testing where practical. Repor
 Please do not open public issues or pull requests containing undisclosed vulnerability details.
 
 1. Submit a private report through [GitHub private vulnerability reporting](https://github.com/samuelviviani/erebor/security/advisories/new).
-2. If private reporting is unavailable, contact [contact@samuelviviani.com](mailto:contact@samuelviviani.com) with the subject `Erebor Security Report`. Request a secure communication channel before sending sensitive material.
+2. If private reporting is unavailable, contact [hello@samuelviviani.com](mailto:hello@samuelviviani.com) with the subject `Erebor Security Report`. Request a secure communication channel before sending sensitive material.
 3. Include the affected version or commit, operating system, affected component, prerequisites, reproduction steps, expected and actual behavior, potential impact, and any suggested mitigation.
 4. Remove wallet secrets, authentication tokens, private keys, pool passwords and personal information from logs and attachments.
 
@@ -119,5 +119,5 @@ Confirmed vulnerabilities may be documented through [GitHub Security Advisories]
 Security research and contributions are governed by this policy, applicable law and the [Business Source License 1.1](./LICENSE.md). Nothing in this policy limits mandatory statutory rights.
 
 - Maintainer: Samuel Viviani
-- Contact: [contact@samuelviviani.com](mailto:contact@samuelviviani.com)
+- Contact: [hello@samuelviviani.com](mailto:hello@samuelviviani.com)
 - Official repository: <https://github.com/samuelviviani/erebor>

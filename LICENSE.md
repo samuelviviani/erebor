@@ -22,7 +22,7 @@ built on it, to third parties as a hosted, managed or white-label service.
 **Change License:** GNU General Public License v3.0 or later
 
 For information about alternative licensing arrangements for the Licensed Work, please
-contact contact@samuelviviani.com.
+contact hello@samuelviviani.com.
 
 ## Notice
 
