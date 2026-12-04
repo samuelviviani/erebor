@@ -272,7 +272,7 @@ export const it = {
   "settings.delete.confirm":
     "Eliminare configurazione, statistiche e miner installati? Il mining verrà arrestato.",
   "settings.licenses.desc":
-    "Erebor è distribuito con licenza Erebor Source-Available License (ESAL). XMRig è un progetto separato con licenza GPLv3, scaricato dalle release ufficiali.",
+    "Erebor è distribuito con la Business Source License 1.1: gratis fino a 10 dispositivi, ogni versione diventa open source (GPLv3) quattro anni dopo l'uscita. XMRig è un progetto separato con licenza GPLv3, scaricato dalle release ufficiali.",
   "settings.saved": "Impostazioni salvate",
 
   "onb.tagline": "Il mining, senza il labirinto.",

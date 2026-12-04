@@ -1,6 +1,6 @@
 # Security Policy
 
-Erebor is proprietary, source-available mining and infrastructure management software. Its source code is publicly accessible to support transparency, independent security review and contributions to the official project under the [Erebor Source-Available License (ESAL v1.0)](./LICENSE.md).
+Erebor is source-available mining and infrastructure management software, published under the [Business Source License 1.1](./LICENSE.md) to support transparency, independent security review and contributions to the official project.
 
 ## Supported versions
 
@@ -25,7 +25,7 @@ The maintainer aims to acknowledge reports within **7 calendar days**. This is a
 
 ## Coordinated disclosure and security research
 
-Good-faith security research on Erebor is welcome. Consistent with ESAL v1.0, the maintainer authorizes inspection of the source code and local testing, including modifications strictly necessary to develop and validate proposed security fixes for the official project.
+Good-faith security research on Erebor is welcome. The license allows inspecting, modifying and testing the source code for non-production use, which covers developing and validating proposed security fixes.
 
 Research must be performed on systems you own or have explicit permission to test. Use isolated environments, test credentials and synthetic data where possible. Do not access other users' devices, accounts, wallets or infrastructure without authorization; disrupt services; obtain unauthorized financial benefits; or retain data belonging to third parties.
 
@@ -33,7 +33,7 @@ If sensitive third-party data is encountered, stop the relevant test, minimize f
 
 Please coordinate publication of vulnerability details with the maintainer to allow time for remediation. This request does not override legally protected disclosure or research rights. For research conducted in good faith within this policy, the maintainer does not intend to pursue claims based solely on the authorized activities. This assurance applies only to rights controlled by the maintainer and does not bind third parties.
 
-Security fixes should initially be shared through the private advisory process. Public forks and pull requests containing security fixes should be coordinated with the maintainer when premature disclosure could put users at risk. Contributions remain subject to ESAL v1.0.
+Security fixes should initially be shared through the private advisory process. Public forks and pull requests containing security fixes should be coordinated with the maintainer when premature disclosure could put users at risk. Contributions are accepted under the terms in [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 Attribution may be included in security advisories with the reporter's consent. No financial reward is promised by this policy.
 
@@ -116,7 +116,7 @@ Confirmed vulnerabilities may be documented through [GitHub Security Advisories]
 
 ## License and contact
 
-Security research and contributions are governed by this policy, applicable law and the [Erebor Source-Available License](./LICENSE.md). Nothing in this policy limits mandatory statutory rights.
+Security research and contributions are governed by this policy, applicable law and the [Business Source License 1.1](./LICENSE.md). Nothing in this policy limits mandatory statutory rights.
 
 - Maintainer: Samuel Viviani
 - Contact: [contact@samuelviviani.com](mailto:contact@samuelviviani.com)

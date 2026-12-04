@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+- Licence: Erebor moves from the Erebor Source-Available License to the Business Source License 1.1. Free on up to 10 devices with the official releases and the fee enabled; larger setups need a commercial licence. Each version becomes open source (GPLv3 or later) four years after its release. Releases up to 0.2.1 keep the licence they shipped with.
+
 ## [0.2.1] - 2026-12-02
 
 - Devices outside your home network: a computer paired with this one stays reachable from anywhere, with no VPN, port forwarding or server of ours (direct encrypted connection, relayed when the networks don't allow it; the relay sees only ciphertext).

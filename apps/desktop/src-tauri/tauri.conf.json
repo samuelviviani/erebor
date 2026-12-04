@@ -54,7 +54,7 @@
       "icons/icon.ico"
     ],
     "category": "Utility",
-    "license": "LicenseRef-ESAL-1.0",
+    "license": "BUSL-1.1",
     "licenseFile": "../../../LICENSE.md",
     "shortDescription": "Mining manager: transparent, non-custodial, local-first.",
     "longDescription": "Erebor manages mining on this computer and on the other PCs, rigs and ASICs you own, from one app. It never holds funds or private keys: the pool pays rewards straight to your own wallet.",

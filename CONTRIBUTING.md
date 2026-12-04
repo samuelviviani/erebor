@@ -22,4 +22,10 @@ Implement `MinerAdapter` (`crates/erebor-core/src/miner.rs`), add it to the engi
 factory, pin a manifest with SHA-256 and add tests with a simulated process. Don't claim
 support until it has been tested on real hardware.
 
-Contributions are subject to the terms in [LICENSE](LICENSE.md).
+## Licensing of contributions
+
+Erebor is offered under the [Business Source License](LICENSE.md) and under separate commercial
+licences. So that both stay possible, by submitting a contribution you confirm that you wrote it
+or have the right to submit it, and you grant Samuel Viviani a perpetual, worldwide,
+non-exclusive, royalty-free, irrevocable licence to use, modify, sublicense and distribute it
+under any terms, including commercial ones. You keep the copyright of your contribution.

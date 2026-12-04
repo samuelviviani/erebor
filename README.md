@@ -12,7 +12,7 @@ A local-first, non-custodial mining manager for your computers, rigs and ASICs.<
 
 <p>
 <a href="https://github.com/samuelviviani/erebor/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/samuelviviani/erebor?style=flat-square&color=E6A93C&label=release"></a>
-<a href="LICENSE.md"><img alt="License: ESAL" src="https://img.shields.io/badge/license-ESAL-0a0a0a?style=flat-square"></a>
+<a href="LICENSE.md"><img alt="License: BSL 1.1" src="https://img.shields.io/badge/license-BSL%201.1-0a0a0a?style=flat-square"></a>
 <img alt="Windows · macOS · Linux" src="https://img.shields.io/badge/Windows%20·%20macOS%20·%20Linux-0a0a0a?style=flat-square">
 </p>
 
@@ -92,6 +92,10 @@ For contributors: [Development](DEVELOPMENT.md) · [Architecture](docs/ARCHITECT
 
 ## License
 
-[Erebor Source-Available License (ESAL)](LICENSE.md). The miners are separate projects with
-their own licences and are not bundled: Erebor downloads them from their official releases
-([third-party notices](THIRD_PARTY_NOTICES.md)).
+[Business Source License 1.1](LICENSE.md): free to use on up to 10 devices with the official
+releases; larger setups need a [commercial licence](mailto:contact@samuelviviani.com). Each
+version becomes open source (GPLv3) four years after its release. Releases up to 0.2.1 remain
+under the Erebor Source-Available License they shipped with.
+
+The miners are separate projects with their own licences and are not bundled: Erebor
+downloads them from their official releases ([third-party notices](THIRD_PARTY_NOTICES.md)).
