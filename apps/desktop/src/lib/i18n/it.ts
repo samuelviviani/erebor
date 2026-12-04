@@ -912,6 +912,9 @@ export const it = {
     "I ricavi sono stime basate sui dati di rete attuali, non guadagni garantiti: quello che ricevi davvero è il saldo sulla pool.",
   "fleet.manyCurrencies":
     "I dispositivi usano più valute ({list}): i totali qui sopra usano la prima. Scegline una in Impostazioni → Dispositivi.",
+  "fleet.licence":
+    "Erebor è gratis fino a {free} dispositivi. Qui ce ne sono {n}: serve una licenza commerciale.",
+  "fleet.licence.link": "Licenza",
   "fleet.analytics": "Andamento",
   "fleet.analytics.empty":
     "Ancora nessun dato: si riempie mentre Erebor è aperto (una lettura al minuto).",

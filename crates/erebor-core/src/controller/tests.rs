@@ -86,6 +86,11 @@ fn manages_agents_asics_and_this_pc_together() {
         rows.iter().all(|r| r.simulated),
         "demo agents and simulators are flagged"
     );
+    assert_eq!(
+        f.licence(&rows)["devices"],
+        0,
+        "simulated devices don't count"
+    );
     let wr = rows.iter().find(|r| r.id == w.id).unwrap();
     assert_eq!(wr.gateway.as_deref(), Some(g.id.as_str()));
     assert!(

@@ -16,6 +16,8 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
 
+const LICENCE_URL: &str = "https://github.com/samuelviviani/erebor/blob/main/LICENSE.md";
+
 /// Which devices a command acts on. None of them: this computer.
 #[derive(Args, Debug, Clone, Default)]
 pub struct Target {
@@ -388,11 +390,20 @@ pub fn devices(dir: &Path, cmd: Option<DevicesCmd>, json: bool) -> Result<(), Fa
             f.refresh_once();
             let rows = f.rows();
             if json {
-                print_json(&json!({"overview": f.overview(&rows), "devices": rows}));
+                print_json(
+                    &json!({"overview": f.overview(&rows), "licence": f.licence(&rows), "devices": rows}),
+                );
             } else {
                 overview(&f, &rows);
                 println!();
                 table(&rows);
+                let l = f.licence(&rows);
+                if l["devices"].as_u64() > l["free"].as_u64() {
+                    println!(
+                        "\nErebor is free on up to {} devices; this setup has {}: it needs a commercial licence.\n{LICENCE_URL}",
+                        l["free"], l["devices"]
+                    );
+                }
             }
         }
         DevicesCmd::Status { target } => return mining(dir, "status", &target, json),

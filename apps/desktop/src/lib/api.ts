@@ -674,6 +674,8 @@ export interface DeviceGroup {
 
 export interface FleetList {
   overview: FleetOverview;
+  /** Devices that count towards the licence, and how many are free. */
+  licence: { devices: number; free: number };
   devices: DeviceRow[];
   groups: DeviceGroup[];
   /** This installation's certificate fingerprint (short form). */

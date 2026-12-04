@@ -901,6 +901,9 @@ export const en: Record<Key, string> = {
     "Revenue figures are estimates from current network data, not guaranteed earnings; the pool's balance is what you are actually paid.",
   "fleet.manyCurrencies":
     "Devices report in several currencies ({list}): totals above use the first. Set one currency in Settings → Devices.",
+  "fleet.licence":
+    "Erebor is free on up to {free} devices. This setup has {n}: it needs a commercial licence.",
+  "fleet.licence.link": "Licence",
   "fleet.analytics": "History",
   "fleet.analytics.empty":
     "No history yet: it fills in while Erebor is open (one reading a minute).",

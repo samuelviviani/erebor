@@ -43,7 +43,7 @@ pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {
         "fleet_list" => {
             let rows = f.rows();
             Ok(
-                json!({"overview": f.overview(&rows), "devices": rows, "groups": f.groups(), "identity": remote::short_fp(&f.identity.fingerprint)}),
+                json!({"overview": f.overview(&rows), "licence": f.licence(&rows), "devices": rows, "groups": f.groups(), "identity": remote::short_fp(&f.identity.fingerprint)}),
             )
         }
         "fleet_refresh" => {

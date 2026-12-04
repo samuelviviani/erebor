@@ -54,6 +54,8 @@ test("device list: simulated devices flagged, hashrate per algorithm, confirmed 
   );
   render(<App />);
   expect(await screen.findByText("4 simulated")).toBeInTheDocument();
+  // Simulated devices don't count towards the free licence limit.
+  expect(screen.queryByText(/commercial licence/)).not.toBeInTheDocument();
   // What needs looking at is said under the title and on its row, in words, listed first.
   expect(await screen.findByText("3 to check")).toBeInTheDocument();
   expect(screen.getByText(/Losing money/)).toBeInTheDocument();

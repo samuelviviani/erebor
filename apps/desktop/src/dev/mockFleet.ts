@@ -173,7 +173,13 @@ export function mockFleet(withDevices: boolean) {
           ...d,
           groupName: groups.find((g) => g.id === d.group)?.name ?? null,
         }));
-        return { overview: overview(), devices, groups, identity: "0000:5157:0000:0000" };
+        return {
+          overview: overview(),
+          licence: { devices: devices.filter((d) => !d.simulated).length, free: 3 },
+          devices,
+          groups,
+          identity: "0000:5157:0000:0000",
+        };
       case "fleet_refresh":
         return null;
       case "fleet_add_agent": {

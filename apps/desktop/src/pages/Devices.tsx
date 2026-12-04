@@ -5,6 +5,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Receipt,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -36,12 +37,29 @@ import {
 } from "../components/fleet";
 import { PageTitle } from "../components/Layout";
 import { PowerKnob } from "../components/MinerStatus";
-import { Button, compactInput, ConfirmDialog, cx, Empty, Segmented } from "../components/ui";
+import {
+  Button,
+  compactInput,
+  ConfirmDialog,
+  cx,
+  Empty,
+  Notice,
+  Segmented,
+} from "../components/ui";
 import { ChangeSettings } from "../components/ChangeSettings";
-import { errorText, fleet, type DeviceGroup, type DeviceRow, type OpResult } from "../lib/api";
+import {
+  errorText,
+  fleet,
+  openExternal,
+  type DeviceGroup,
+  type DeviceRow,
+  type OpResult,
+} from "../lib/api";
 import { hashrate, money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp, useOwnMines } from "../lib/store";
+
+const LICENCE_URL = "https://github.com/samuelviviani/erebor/blob/main/LICENSE.md";
 
 type Filter = "all" | "online" | "offline" | "mining" | "problems";
 type SortKey = "name" | "status" | "hashrate" | "temp" | "power" | "net";
@@ -285,6 +303,20 @@ export default function Devices() {
           },
         ]}
       />
+      {data.licence.devices > data.licence.free && (
+        <div className="mt-4">
+          <Notice icon={<Receipt />}>
+            {t("fleet.licence", { free: data.licence.free, n: data.licence.devices })}{" "}
+            <button
+              type="button"
+              className="text-accent hover:underline"
+              onClick={() => openExternal(LICENCE_URL)}
+            >
+              {t("fleet.licence.link")}
+            </button>
+          </Notice>
+        </div>
+      )}
       {o.money.length > 1 && (
         <p className="mt-2 text-xs text-faint">
           {t("fleet.manyCurrencies", { list: o.money.map((x) => x.currency).join(", ") })}

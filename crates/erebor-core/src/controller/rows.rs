@@ -293,6 +293,13 @@ impl Fleet {
             .collect()
     }
 
+    /// Devices that count towards the licence: the real ones (`rows` already leaves out
+    /// this computer when it only manages the others).
+    pub fn licence(&self, rows: &[DeviceRow]) -> Value {
+        let devices = rows.iter().filter(|r| !r.simulated).count();
+        json!({"devices": devices, "free": FREE_DEVICES})
+    }
+
     /// Totals for the top of the dashboard. Hashrate is summed per algorithm only.
     pub fn overview(&self, rows: &[DeviceRow]) -> Value {
         let mut algos: BTreeMap<String, (f64, usize)> = BTreeMap::new();
