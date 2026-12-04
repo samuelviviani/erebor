@@ -1153,6 +1153,12 @@ export const it = {
   "fleet.alerts.rejected": "Share rifiutate",
   "fleet.alerts.cooldown": "Ripeti dopo",
   "fleet.alerts.cooldown.hint": "Lo stesso avviso sullo stesso dispositivo aspetta questo tempo.",
+  "fleet.controller": "Dispositivi gestiti da",
+  "fleet.controller.hint":
+    "Questo computer, o un computer abbinato che tiene il controller sempre acceso (il PC di controllo di una farm con erebor agent): qui compaiono i suoi dispositivi, avvisi e storico.",
+  "fleet.controller.here": "Questo computer",
+  "err.no_controller":
+    "Quel computer non ha un controller dei dispositivi: avvialo con erebor agent (versione 0.2.2 o successiva)",
   "fleet.settings.currency": "Valuta delle statistiche dei dispositivi",
   "fleet.settings.currency.hint": "Per i costi elettrici impostati qui e le stime degli ASIC.",
   "fleet.settings.price": "Prezzo dell'elettricità per gli ASIC",

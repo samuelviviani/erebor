@@ -252,7 +252,17 @@ fn run_until(data_dir: PathBuf, tx: Sender<()>, rx: Receiver<()>) -> Result<(), 
     } else {
         None
     }));
+    // The device controller runs here too, all the time: live state, samples, alerts and
+    // their Telegram/webhook messages don't depend on a window being open.
+    let local_engine = engine.clone();
+    let local: erebor_core::controller::LocalCall =
+        Arc::new(move |c, a| erebor_core::rpc::call(&local_engine, c, a));
+    let hub = Arc::new(erebor_core::sim::Hub::new(&data_dir, local));
+    let fleet: ipc::FleetCall = Arc::new(move |c, a| hub.call(c, a));
+    // Paired controllers (a laptop, the phone) may drive it too, through `controller`.
+    remote::server::provide_fleet(&data_dir, fleet.clone());
     let mut host = ipc::Host::new(engine.clone(), "agent", Some(tx));
+    host.fleet = Some(fleet);
     let (remote_engine, remote_server) = (engine.clone(), server.clone());
     host.remote_setup = Some(Arc::new(move || {
         remote::server::setup(&remote_engine, &remote_server).map_err(Value::from)

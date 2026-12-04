@@ -30,12 +30,28 @@ enum Backend {
     Agent(PathBuf),
 }
 
+/// The device controller: the agent's, always on, when it runs one (newer agents);
+/// else our own, running while the app is open.
+enum Devices {
+    Own(Hub),
+    Agent(PathBuf),
+}
+
+impl Devices {
+    fn call(&self, cmd: &str, args: &Value) -> R<Value> {
+        match self {
+            Devices::Own(hub) => hub.call(cmd, args),
+            Devices::Agent(dir) => ipc::call(dir, cmd, args),
+        }
+    }
+}
+
 struct AppState {
     backend: Backend,
     /// While we own the engine, `erebor` (CLI/TUI) controls it through this socket.
     _ipc: Option<ipc::Server>,
     /// Devices managed from here (this PC included); in demo mode a simulated set.
-    fleet: Hub,
+    fleet: Devices,
     remote: Arc<Mutex<Option<remote::server::Server>>>,
 }
 
@@ -705,7 +721,13 @@ fn main() {
                     Arc::new(move |c, a| ipc::call(&d, c, a))
                 }
             };
-            let fleet = Hub::new(&dir, local);
+            let agent_fleet = matches!(&backend, Backend::Agent(d)
+                if ipc::call(d, "agent_info", &Value::Null).is_ok_and(|i| i["fleet"] == true));
+            let fleet = if agent_fleet {
+                Devices::Agent(dir.clone())
+            } else {
+                Devices::Own(Hub::new(&dir, local))
+            };
             let st = Arc::new(AppState {
                 backend,
                 _ipc: ipc,

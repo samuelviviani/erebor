@@ -311,6 +311,7 @@ fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream, via: Op
                 "deviceId": fleet::device(&ctx.data_dir).unwrap_or_default().id,
                 "paired": trusted.is_some(),
                 "pairing": pending_pairing(&ctx.data_dir).is_some(),
+                "controller": fleet_for(&ctx.data_dir).is_some(),
                 "time": crate::now_unix(),
             })),
             _ if !(MIN_PROTOCOL..=PROTOCOL).contains(&req.v) => Err("protocol_version".into()),
@@ -354,6 +355,19 @@ fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream, via: Op
                 let inner = req.args["cmd"].as_str().unwrap_or("");
                 if MUTATING.contains(&cmd) {
                     audit(&ctx.data_dir, &who, &peer_s, cmd, r.is_ok());
+                } else if cmd == "controller"
+                    && !CONTROLLER_READ.contains(&inner)
+                    && !(inner == "fleet_engine"
+                        && !ENGINE_MUTATING
+                            .contains(&req.args["args"]["cmd"].as_str().unwrap_or("")))
+                {
+                    audit(
+                        &ctx.data_dir,
+                        &who,
+                        &peer_s,
+                        &format!("controller.{inner}"),
+                        r.is_ok(),
+                    );
                 } else if cmd == "engine" && ENGINE_MUTATING.contains(&inner) {
                     audit(
                         &ctx.data_dir,
@@ -371,6 +385,40 @@ fn handle(ctx: &Ctx, tls: Arc<rustls::ServerConfig>, mut tcp: TcpStream, via: Op
         }
     }
 }
+
+/// Device controllers running next to an agent, by data folder (the agent registers its
+/// own): a paired controller drives it through `controller`, e.g. a laptop managing the
+/// farm whose always-on controller runs on a headless Linux box.
+static FLEETS: Mutex<Vec<(PathBuf, crate::ipc::FleetCall)>> = Mutex::new(Vec::new());
+
+pub fn provide_fleet(data_dir: &Path, f: crate::ipc::FleetCall) {
+    let mut l = FLEETS.lock().unwrap_or_else(|p| p.into_inner());
+    l.retain(|(d, _)| d != data_dir);
+    l.push((data_dir.to_path_buf(), f));
+}
+
+fn fleet_for(data_dir: &Path) -> Option<crate::ipc::FleetCall> {
+    let l = FLEETS.lock().unwrap_or_else(|p| p.into_inner());
+    l.iter()
+        .find(|(d, _)| d == data_dir)
+        .map(|(_, f)| f.clone())
+}
+
+/// `fleet_*` commands a paired controller may not run here: the registry export holds
+/// secrets, and an import would replace the farm's devices wholesale.
+const CONTROLLER_DENIED: &[&str] = &["fleet_export", "fleet_import"];
+/// `fleet_*` commands that only read (the others go to the audit log).
+const CONTROLLER_READ: &[&str] = &[
+    "fleet_list",
+    "fleet_refresh",
+    "fleet_discover",
+    "fleet_profiles",
+    "fleet_config",
+    "fleet_query",
+    "fleet_history",
+    "fleet_events",
+    "fleet_settings",
+];
 
 const MUTATING: &[&str] = &[
     "p2p",
@@ -581,6 +629,13 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
             Ok(json!({"state": "accepted"}))
         }
         // The desktop pages on another computer: same commands, same engine rules.
+        "controller" => match args["cmd"].as_str() {
+            Some(c) if c.starts_with("fleet_") && !CONTROLLER_DENIED.contains(&c) => {
+                let f = fleet_for(&ctx.data_dir).ok_or_else(|| Value::from("no_controller"))?;
+                f(c, &args["args"])
+            }
+            _ => Err("not_allowed_remotely".into()),
+        },
         "engine" => match args["cmd"].as_str() {
             Some(c) if REMOTE_ENGINE.contains(&c) => ctx.rpc(c, &args["args"]),
             _ => Err("not_allowed_remotely".into()),

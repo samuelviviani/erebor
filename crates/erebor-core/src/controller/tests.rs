@@ -598,3 +598,70 @@ fn a_computers_price_comes_from_its_own_energy_settings() {
     assert_eq!(r.max_temp_c, Some(70.0));
     assert_eq!(r.alerts.as_ref().unwrap().hashrate_drop_percent, 40.0);
 }
+
+#[test]
+fn a_laptop_drives_the_farms_always_on_controller() {
+    let (laptop, farm, rig) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    // The farm's control box: an agent that also runs the device controller.
+    let (farm_server, farm_code) = agent(farm.path(), true);
+    let farm_fleet = Fleet::open(farm.path(), None).unwrap();
+    let (rig_server, rig_code) = agent(rig.path(), true);
+    farm_fleet
+        .add_agent(
+            &rig_server.addr.to_string(),
+            &rig_code,
+            Some(DeviceKind::GpuRig),
+        )
+        .unwrap();
+    let ff = farm_fleet.clone();
+    server::provide_fleet(farm.path(), Arc::new(move |c, a| call(&ff, c, a)));
+
+    let f = controller(laptop.path());
+    let box_ = f
+        .add_agent(
+            &farm_server.addr.to_string(),
+            &farm_code,
+            Some(DeviceKind::Server),
+        )
+        .unwrap();
+    let ctl = |cmd: &str, args: Value| {
+        call(
+            &f,
+            "fleet_controller",
+            &json!({"id": box_.id, "cmd": cmd, "args": args}),
+        )
+    };
+    let list = ctl("fleet_list", Value::Null).unwrap();
+    // The farm's devices, not the laptop's: its rig, and no row for the laptop.
+    let devices = list["devices"].as_array().unwrap();
+    assert!(
+        devices.iter().any(|d| d["kind"] == "gpu_rig"),
+        "{devices:?}"
+    );
+    assert!(devices.iter().all(|d| d["id"] != LOCAL_ID));
+    assert_eq!(
+        ctl("fleet_export", json!({"secrets": true})),
+        Err(json!("not_allowed_remotely"))
+    );
+    assert_eq!(
+        ctl("get_config", Value::Null),
+        Err(json!("not_allowed_remotely"))
+    );
+    // A computer with no controller says so.
+    let (plain, plain_code) = agent(tempfile::tempdir().unwrap().keep().as_path(), true);
+    let p = f
+        .add_agent(&plain.addr.to_string(), &plain_code, None)
+        .unwrap();
+    assert_eq!(
+        call(
+            &f,
+            "fleet_controller",
+            &json!({"id": p.id, "cmd": "fleet_list"})
+        ),
+        Err(json!("no_controller"))
+    );
+}

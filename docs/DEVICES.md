@@ -15,6 +15,24 @@ No account, no Erebor server: the desktop app (or the CLI) talks directly to eac
         └──────────────► ASIC (CGMiner API, port 4028) directly, on your LAN
 ```
 
+## Always-on controller (farms)
+
+The controller (registry, live state, samples, alerts and their messages) runs where Erebor
+runs. With the desktop app alone, that is while the app is open. For a farm, run it all the
+time on a box that stays on, usually a small Linux machine on the farm's network:
+
+Install the agent as a service ([AGENT-LINUX.md](AGENT-LINUX.md): `install-agent.sh`, systemd;
+[AGENT-WINDOWS.md](AGENT-WINDOWS.md)). The agent runs the engine and the controller; add the
+farm's machines with `erebor devices …` on the box, or from a laptop (below).
+
+- Alerts reach Telegram and a webhook from the agent itself (Settings → Notifications on that
+  box, or `erebor settings set notify.telegramToken …`), one message per burst.
+- A desktop app on the same box uses the agent's controller instead of opening its own.
+- **From a laptop or phone:** pair the box as a computer (Devices → Add), then Settings →
+  Devices → *Devices managed by* → the box. The Devices pages then show the farm, with
+  every action going through the box (TLS, mutual certificates, audit log on the box). The
+  box's registry export/import stays local.
+
 ## Device types and states
 
 | Type | How Erebor reaches it |

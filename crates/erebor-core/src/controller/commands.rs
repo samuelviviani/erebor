@@ -31,6 +31,13 @@ pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {
         let ids: Vec<String> = arg(args, "ids")?;
         f.select(&ids, None, false).map_err(Value::from)
     };
+    if cmd == "fleet_controller" {
+        return f.controller(
+            &arg::<String>(args, "id")?,
+            &arg::<String>(args, "cmd")?,
+            args.get("args").unwrap_or(&Value::Null),
+        );
+    }
     if cmd == "fleet_engine" {
         let args_ = args.get("args").unwrap_or(&Value::Null);
         return f.engine(

@@ -57,7 +57,7 @@ can't be replayed later; inside a connection TLS already prevents replay.
 
 ```json
 {"protocol": 1, "minProtocol": 1, "agentVersion": "0.1.7", "deviceId": "…",
- "paired": true, "pairing": false, "time": 1795680000}
+ "paired": true, "pairing": false, "controller": false, "time": 1795680000}
 ```
 
 The client speaks `min(its protocol, agent protocol)` and refuses agents whose range doesn't
@@ -114,6 +114,7 @@ Unauthenticated: `hello`, `pair`. Any other command from an untrusted certificat
 | `logs` | | miner log lines | `GET /api/v1/logs` |
 | `stats` | `{rangeSecs}` | statistics report | |
 | `engine` | `{cmd, args}` | the result of that engine command (`rpc::call`), as on the computer itself; `not_allowed_remotely` outside `REMOTE_ENGINE` (`remote/server.rs`). Lets a controller show every desktop page for this computer | |
+| `controller` | `{cmd, args}` | the result of that `fleet_*` command run by the device controller next to this agent (`hello.controller`: the agent runs one), as the desktop app runs it locally; `no_controller` without one, `not_allowed_remotely` for `fleet_export`/`fleet_import`. Lets a laptop or phone use a farm's always-on controller | |
 | `device.rename` | `{name}` | device | |
 | `asics` | | `AsicStatus[]` of the ASICs this gateway watches | |
 | `asics.add` / `.remove` | `{asic:{host,port,name}}` / `{id}` | status / null; private IPs only | |
@@ -173,5 +174,5 @@ was considered; a single broadcast needs no extra dependency and covers the same
 
 `<data dir>/remote/audit.log`, JSON lines `{ts, controller, peer, cmd, ok}` for pairing,
 unauthorized attempts, revocations and every command that changes something (through
-`engine`, logged as `engine.<cmd>`); rotated at
+`engine`, logged as `engine.<cmd>`; `controller` commands that change something, as `controller.<cmd>`); rotated at
 1 MiB (one old file kept).

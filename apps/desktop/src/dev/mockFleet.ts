@@ -211,8 +211,11 @@ export function mockFleet(withDevices: boolean | "asic" | "farm") {
     };
   };
 
-  return (cmd: string, a: Record<string, any>): unknown => {
+  const handle = (cmd: string, a: Record<string, any>): unknown => {
     switch (cmd) {
+      // Another computer's always-on controller: in the preview, the same simulated set.
+      case "fleet_controller":
+        return handle(a.cmd, a.args ?? {});
       case "fleet_list":
         devices = devices.map((d) => ({
           ...d,
@@ -404,6 +407,7 @@ export function mockFleet(withDevices: boolean | "asic" | "farm") {
         throw `mock: unknown command ${cmd}`;
     }
   };
+  return handle;
 }
 
 const wave = (i: number, amp: number) => amp * (Math.sin(i / 3.7) * 0.6 + Math.sin(i / 1.3) * 0.4);

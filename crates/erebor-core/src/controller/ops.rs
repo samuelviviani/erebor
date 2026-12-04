@@ -284,6 +284,24 @@ impl Fleet {
         }
     }
 
+    /// A `fleet_*` command run by the device controller of agent `id` (an always-on
+    /// controller, e.g. a farm's on a headless box), as if it were this one.
+    pub fn controller(&self, id: &str, cmd: &str, args: &Value) -> Result<Value, Value> {
+        let d = self.device(id)?;
+        if d.kind == DeviceKind::Asic || d.id == LOCAL_ID {
+            return Err("no_controller".into());
+        }
+        d.fingerprint.as_deref().ok_or("not_paired")?;
+        let mut l = self.link(&d)?;
+        if l.hello["paired"] == false {
+            return Err("unauthorized".into());
+        }
+        if l.hello["controller"] != true {
+            return Err("no_controller".into());
+        }
+        l.call("controller", &json!({"cmd": cmd, "args": args}))
+    }
+
     /// Read-only commands for one device: logs, coins, stats, miners, telemetry.
     pub fn query(&self, id: &str, cmd: &str, args: &Value) -> Result<Value, String> {
         let d = self.device(id)?;

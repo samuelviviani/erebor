@@ -503,6 +503,35 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>("call", { cmd, args });
 }
 
+/**
+ * Whose device controller the Devices pages use: this computer's (`null`), or the always-on
+ * one of a paired computer (a farm's control box), by its device id. Kept on this computer.
+ */
+let controller: string | null = (() => {
+  try {
+    return localStorage.getItem("erebor.controller");
+  } catch {
+    return null;
+  }
+})();
+export const controllerId = () => controller;
+export const setController = (id: string | null) => {
+  controller = id;
+  try {
+    if (id == null) localStorage.removeItem("erebor.controller");
+    else localStorage.setItem("erebor.controller", id);
+  } catch {
+    // Private storage off: the choice lasts until the app closes.
+  }
+};
+
+/** A `fleet_*` command for the controller in use. */
+function devices<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return controller == null
+    ? call<T>(cmd, args)
+    : call<T>("fleet_controller", { id: controller, cmd, args: args ?? null });
+}
+
 /** Computer the pages are showing: `null` = this one, else a device id (`fleet_engine`). */
 let target: string | null = null;
 
@@ -510,7 +539,7 @@ let target: string | null = null;
 export const statusOf = (id: string | null) =>
   id == null
     ? call<Status>("get_status")
-    : call<Status>("fleet_engine", { id, cmd: "get_status", args: null });
+    : devices<Status>("fleet_engine", { id, cmd: "get_status", args: null });
 export const setTarget = (id: string | null) => {
   target = id;
 };
@@ -519,7 +548,7 @@ export const setTarget = (id: string | null) => {
 function engine<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return target == null
     ? call<T>(cmd, args)
-    : call<T>("fleet_engine", { id: target, cmd, args: args ?? null });
+    : devices<T>("fleet_engine", { id: target, cmd, args: args ?? null });
 }
 
 /** This computer's own config, whatever is selected (language and theme live there). */
@@ -789,56 +818,64 @@ export interface AsicStatus {
   pools: AsicPool[];
 }
 
+/** This computer's own controller, whichever one the Devices pages use. */
+export const ownFleet = {
+  list: () => call<FleetList>("fleet_list"),
+};
+
 export const fleet = {
   /** `qrSvg`: the code as a QR for Erebor Mobile (`erebor://pair?code=…`). */
   pairThisComputer: () =>
     call<{ code: string; expiresAt: number; qrSvg?: string | null }>("desktop_pair"),
-  list: () => call<FleetList>("fleet_list"),
-  refresh: () => call<void>("fleet_refresh"),
+  list: () => devices<FleetList>("fleet_list"),
+  refresh: () => devices<void>("fleet_refresh"),
   /** `address` empty: the code alone finds the computer, from any network. */
   addAgent: (address: string, code: string, kind?: DeviceKind) =>
-    call<unknown>("fleet_add_agent", { address, code, kind }),
+    devices<unknown>("fleet_add_agent", { address, code, kind }),
   addAsic: (host: string, port: number | null, name: string | null, via: string | null) =>
-    call<unknown>("fleet_add_asic", { host, port, name, via }),
+    devices<unknown>("fleet_add_asic", { host, port, name, via }),
   /** ASICs on the network of `via` (a paired computer) or of this one, each already read. */
   scan: (via: string | null, cidr: string | null = null) =>
-    call<AsicStatus[]>("fleet_scan", { cidr, via }),
-  remove: (id: string) => call<void>("fleet_remove", { id }),
-  rename: (id: string, name: string) => call<void>("fleet_rename", { id, name }),
-  setKind: (id: string, kind: DeviceKind) => call<void>("fleet_set_kind", { id, kind }),
-  setPrice: (id: string, price: number | null) => call<void>("fleet_set_price", { id, price }),
+    devices<AsicStatus[]>("fleet_scan", { cidr, via }),
+  remove: (id: string) => devices<void>("fleet_remove", { id }),
+  rename: (id: string, name: string) => devices<void>("fleet_rename", { id, name }),
+  setKind: (id: string, kind: DeviceKind) => devices<void>("fleet_set_kind", { id, kind }),
+  setPrice: (id: string, price: number | null) => devices<void>("fleet_set_price", { id, price }),
   /** An ASIC's alert thresholds (a computer's are in its config). */
-  setAlerts: (id: string, alerts: Alerts) => call<void>("fleet_set_alerts", { id, alerts }),
+  setAlerts: (id: string, alerts: Alerts) => devices<void>("fleet_set_alerts", { id, alerts }),
   mining: (ids: string[], action: "start" | "stop" | "restart") =>
-    call<OpResult[]>("fleet_mining", { ids, action }),
+    devices<OpResult[]>("fleet_mining", { ids, action }),
   applyProfile: (ids: string[], profileId: number) =>
-    call<OpResult[]>("fleet_apply", { ids, profileId: String(profileId) }),
+    devices<OpResult[]>("fleet_apply", { ids, profileId: String(profileId) }),
   /** An unsaved profile (change pool, wallet…), checked and applied the same way. */
   applyPatch: (ids: string[], profile: Omit<MiningProfile, "id">) =>
-    call<OpResult[]>("fleet_apply", { ids, profile: { id: 0, ...profile } }),
+    devices<OpResult[]>("fleet_apply", { ids, profile: { id: 0, ...profile } }),
   assignGroup: (ids: string[], group: number | null) =>
-    call<number>("fleet_assign_group", { ids, group }),
+    devices<number>("fleet_assign_group", { ids, group }),
   tag: (ids: string[], tags: string[], remove = false) =>
-    call<void>("fleet_tag", { ids, tags, remove }),
-  saveGroup: (group: DeviceGroup) => call<DeviceGroup>("fleet_save_group", { group }),
-  deleteGroup: (id: number) => call<void>("fleet_delete_group", { id }),
-  profiles: () => call<MiningProfile[]>("fleet_profiles"),
-  saveProfile: (profile: MiningProfile) => call<MiningProfile>("fleet_save_profile", { profile }),
-  deleteProfile: (id: number) => call<void>("fleet_delete_profile", { id }),
-  config: (id: string) => call<AppConfig>("fleet_config", { id }),
-  setConfig: (id: string, config: AppConfig) => call<unknown>("fleet_set_config", { id, config }),
+    devices<void>("fleet_tag", { ids, tags, remove }),
+  saveGroup: (group: DeviceGroup) => devices<DeviceGroup>("fleet_save_group", { group }),
+  deleteGroup: (id: number) => devices<void>("fleet_delete_group", { id }),
+  profiles: () => devices<MiningProfile[]>("fleet_profiles"),
+  saveProfile: (profile: MiningProfile) =>
+    devices<MiningProfile>("fleet_save_profile", { profile }),
+  deleteProfile: (id: number) => devices<void>("fleet_delete_profile", { id }),
+  config: (id: string) => devices<AppConfig>("fleet_config", { id }),
+  setConfig: (id: string, config: AppConfig) =>
+    devices<unknown>("fleet_set_config", { id, config }),
   query: <T>(
     id: string,
     cmd: "logs" | "coins" | "stats" | "miners" | "telemetry" | "asic" | "audit",
     args?: unknown,
-  ) => call<T>("fleet_query", { id, cmd, args }),
+  ) => devices<T>("fleet_query", { id, cmd, args }),
   history: (id: string | null, rangeSecs: number) =>
-    call<FleetHistory>("fleet_history", { id, rangeSecs }),
-  events: (sinceId = 0, limit = 200) => call<FleetEvent[]>("fleet_events", { sinceId, limit }),
-  settings: () => call<FleetSettings>("fleet_settings"),
-  setSettings: (settings: FleetSettings) => call<FleetSettings>("fleet_set_settings", { settings }),
-  exportAll: (secrets = false) => call<unknown>("fleet_export", { secrets }),
-  importAll: (data: unknown) => call<{ added: number }>("fleet_import", { data }),
+    devices<FleetHistory>("fleet_history", { id, rangeSecs }),
+  events: (sinceId = 0, limit = 200) => devices<FleetEvent[]>("fleet_events", { sinceId, limit }),
+  settings: () => devices<FleetSettings>("fleet_settings"),
+  setSettings: (settings: FleetSettings) =>
+    devices<FleetSettings>("fleet_set_settings", { settings }),
+  exportAll: (secrets = false) => devices<unknown>("fleet_export", { secrets }),
+  importAll: (data: unknown) => devices<{ added: number }>("fleet_import", { data }),
 };
 
 /** A system notification from the window (test button, updater); asks permission once. */

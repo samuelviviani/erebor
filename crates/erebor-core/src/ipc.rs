@@ -5,7 +5,8 @@
 //!   request  `{"v":1,"cmd":"get_status","args":{...}}`
 //!   reply    `{"ok":<value>}` or `{"err":<error code>}`
 //! Commands are the ones of `rpc::call` (same as the GUI), plus `agent_info` and
-//! `shutdown`, which only make sense locally.
+//! `shutdown`, which only make sense locally, and, when the agent runs the device
+//! controller (`agent_info.fleet`), the GUI's `fleet_*` commands.
 //!
 //! Transport: a Unix domain socket `agent.sock` in the data folder, mode 0600 in a
 //! 0700 folder, and every connection's peer UID must equal ours.
@@ -77,7 +78,12 @@ pub struct Host {
     pub shutdown: Option<Sender<()>>,
     pub started: i64,
     pub remote_setup: Option<Arc<dyn Fn() -> Result<Value, Value> + Send + Sync>>,
+    /// The device controller this process runs (`fleet_*` commands): set by the agent, so
+    /// the desktop app and the CLI use its always-on controller instead of opening one.
+    pub fleet: Option<FleetCall>,
 }
+
+pub type FleetCall = Arc<dyn Fn(&str, &Value) -> Result<Value, Value> + Send + Sync>;
 
 impl Host {
     pub fn new(engine: Shared, owner: &'static str, shutdown: Option<Sender<()>>) -> Self {
@@ -87,6 +93,7 @@ impl Host {
             shutdown,
             started: crate::now_unix(),
             remote_setup: None,
+            fleet: None,
         }
     }
 }
@@ -111,6 +118,7 @@ pub fn handle(host: &Host, line: &str) -> Reply {
             "protocol": PROTOCOL_VERSION,
             "startedAt": host.started,
             "dataDir": dir,
+            "fleet": host.fleet.is_some(),
         }));
     }
     if req.v != PROTOCOL_VERSION {
@@ -127,6 +135,10 @@ pub fn handle(host: &Host, line: &str) -> Reply {
                 Reply::Ok(Value::Null)
             }
             None => Reply::Err("not_agent".into()),
+        },
+        cmd if cmd.starts_with("fleet_") => match &host.fleet {
+            Some(f) => f(cmd, &req.args).into(),
+            None => Reply::Err("fleet_unavailable".into()),
         },
         cmd => rpc::call(&host.engine, cmd, &req.args).into(),
     }
@@ -561,6 +573,25 @@ mod tests {
             panic!("agent_info answers any version")
         };
         assert_eq!(info["owner"], "desktop");
+        assert_eq!(info["fleet"], false);
+        // `fleet_*` only where a device controller runs (the agent).
+        assert_eq!(
+            handle(&host, r#"{"v":1,"cmd":"fleet_list"}"#),
+            Reply::Err("fleet_unavailable".into())
+        );
+        let mut with_fleet = Host::new(host.engine.clone(), "agent", None);
+        with_fleet.fleet = Some(Arc::new(|c, a| Ok(json!({"cmd": c, "args": a}))));
+        let Reply::Ok(info) = handle(&with_fleet, r#"{"v":1,"cmd":"agent_info"}"#) else {
+            panic!()
+        };
+        assert_eq!(info["fleet"], true);
+        assert_eq!(
+            handle(
+                &with_fleet,
+                r#"{"v":1,"cmd":"fleet_events","args":{"limit":5}}"#
+            ),
+            Reply::Ok(json!({"cmd": "fleet_events", "args": {"limit": 5}}))
+        );
         // Only the agent can be shut down through the socket, not the desktop app.
         assert_eq!(
             handle(&host, r#"{"v":1,"cmd":"shutdown"}"#),

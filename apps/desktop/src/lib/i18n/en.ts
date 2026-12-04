@@ -1138,6 +1138,12 @@ export const en: Record<Key, string> = {
   "fleet.alerts.rejected": "Rejected shares",
   "fleet.alerts.cooldown": "Repeat after",
   "fleet.alerts.cooldown.hint": "The same alert on the same device waits this long.",
+  "fleet.controller": "Devices managed by",
+  "fleet.controller.hint":
+    "This computer, or a paired computer that runs the controller all the time (a farm's control box running erebor agent): its devices, alerts and history show here.",
+  "fleet.controller.here": "This computer",
+  "err.no_controller":
+    "That computer doesn't run a device controller: start it with erebor agent (version 0.2.2 or later)",
   "fleet.settings.currency": "Device statistics currency",
   "fleet.settings.currency.hint": "For electricity costs set here and ASIC estimates.",
   "fleet.settings.price": "Electricity price for ASICs",

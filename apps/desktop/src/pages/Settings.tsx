@@ -7,6 +7,7 @@ import {
   LogIn,
   Monitor,
   Moon,
+  Network,
   Play,
   Send,
   Webhook,
@@ -16,11 +17,15 @@ import {
 import { useEffect, useState } from "react";
 import { PageTitle } from "../components/Layout";
 import { Group, Item, NumberField, TextField, type Props } from "../components/rows";
-import { Button, Flag, Input, Segmented, Switch as Sw } from "../components/ui";
+import { Button, Flag, Input, Segmented, Select, Switch as Sw } from "../components/ui";
 import {
   api,
+  controllerId,
   errorText,
   fleet,
+  ownFleet,
+  setController,
+  type DeviceRow,
   inApp,
   local,
   own as ownApi,
@@ -190,6 +195,7 @@ function DevicesGroup({ c, save }: Props) {
   };
   return (
     <Group title={t("settings.group.devices")}>
+      <ControllerPicker />
       {/* A laptop that only manages the others: off, nothing starts mining on it. On
           again before mining was ever set up here: the three setup steps follow. */}
       <Item
@@ -273,6 +279,51 @@ function DevicesGroup({ c, save }: Props) {
         </div>
       </Item>
     </Group>
+  );
+}
+
+/**
+ * Whose device controller the Devices pages show: this computer's, or the always-on one of
+ * a paired computer (a farm's control box running `erebor agent`). Reloads the app on a
+ * change, so nothing on screen mixes the two.
+ */
+function ControllerPicker() {
+  const t = useT();
+  const [computers, setComputers] = useState<DeviceRow[] | null>(null);
+  useEffect(() => {
+    ownFleet
+      .list()
+      .then((l) =>
+        setComputers(l.devices.filter((d) => d.kind !== "asic" && d.kind !== "local_pc")),
+      )
+      .catch(() => setComputers([]));
+  }, []);
+  const current = controllerId() ?? "";
+  if (!computers || (computers.length === 0 && !current)) return null;
+  return (
+    <Item
+      icon={<Network />}
+      tone="blue"
+      label={t("fleet.controller")}
+      hint={t("fleet.controller.hint")}
+    >
+      <Select
+        label={t("fleet.controller")}
+        className="w-52"
+        value={current}
+        onChange={(v) => {
+          setController(v || null);
+          location.reload();
+        }}
+        items={[
+          { value: "", label: t("fleet.controller.here") },
+          ...computers.map((d) => ({ value: d.id, label: d.name })),
+          ...(current && !computers.some((d) => d.id === current)
+            ? [{ value: current, label: current }]
+            : []),
+        ]}
+      />
+    </Item>
   );
 }
 
