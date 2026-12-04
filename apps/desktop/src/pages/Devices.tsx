@@ -241,7 +241,6 @@ export default function Devices() {
         {t("fleet.title")}
       </PageTitle>
 
-      {/* The whole fleet now, each figure with what it is made of. */}
       <Strip
         figures={[
           {
@@ -336,7 +335,6 @@ export default function Devices() {
               />
             </div>
           )}
-          {/* Only the states some device is in. */}
           {many && (
             <Segmented
               size="sm"
@@ -351,7 +349,6 @@ export default function Devices() {
         </div>
       )}
 
-      {/* A group picked in the filter: what can be done to it, right above its devices. */}
       {groupFilter.startsWith("g:") &&
         (() => {
           const g = data.groups.find((x) => String(x.id) === groupFilter.slice(2));
@@ -664,7 +661,6 @@ function TableRow({
       <div className="flex min-w-0 items-center gap-2.5">
         <DeviceIcon row={r} className="size-4" />
         <div className="min-w-0">
-          {/* The name gets the whole line; marks go on the line under it. */}
           <button
             type="button"
             title={r.name}
@@ -729,8 +725,6 @@ function TableRow({
         {r.netDay != null ? money(r.netDay, r.currency, lang) : "—"}
         {r.netDay != null && r.costDay == null && <span className="text-faint">*</span>}
       </div>
-      {/* Start or stop right here: the same power key as the top bar, shown on hover or
-          keyboard focus (the place kept). */}
       <div className="flex justify-end">
         {cap.supported && !manageOnly && (
           <button

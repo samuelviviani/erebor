@@ -277,7 +277,6 @@ export function ThermostatRows({ c, save }: Props) {
       </Item>
       {th.enabled && (
         <Sub>
-          {/* The rule first, as a sentence: what the user actually decides. */}
           <SubField
             label={t("energy.thermostat.rule")}
             hint={t("energy.thermostat.rule.hint", { on: th.onBelowC, off: th.offAboveC })}

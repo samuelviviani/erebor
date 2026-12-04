@@ -164,7 +164,6 @@ export default function Earnings() {
       ) : (
         <>
           <section className="panel p-6">
-            {/* The sum people care about, written out: mined − electricity = what is left. */}
             <div className="flex flex-wrap items-stretch gap-x-5 gap-y-4">
               <Term
                 label={t("earn.mined")}

@@ -110,7 +110,6 @@ export function WalletInput({
         )
       }
     >
-      {/* One line: what matters is the validation below, not reading 95 characters. */}
       <input
         value={value}
         onChange={(e) => onChange(e.target.value.trim())}

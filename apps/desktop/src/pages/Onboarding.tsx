@@ -188,7 +188,6 @@ export default function Onboarding() {
 
   return (
     <div className="flex min-h-full">
-      {/* Brand side: where you are and what Erebor does for you. */}
       <aside
         onMouseDown={moveWindow}
         className="relative hidden w-[340px] shrink-0 flex-col overflow-hidden border-r border-line bg-sidebar p-8 lg:flex"
@@ -259,8 +258,7 @@ export default function Onboarding() {
           <div key={step} className="page-in w-full max-w-lg">
             {step === "welcome" && (
               <Section title={t("onb.welcome.title")} sub={t("onb.welcome.body")}>
-                {/* How Erebor is used: only decides this setup and the main screen;
-                    both stay available, switchable in Settings. */}
+                {/* Only decides this setup and the main screen: both can change in Settings. */}
                 {!setupLocal && (
                   <div
                     role="radiogroup"
@@ -304,8 +302,6 @@ export default function Onboarding() {
                   <p className="text-sm leading-relaxed text-muted">{t("onb.use.devices.next")}</p>
                 ) : (
                   <>
-                    {/* What Erebor takes off your hands: plain rows, a coloured glyph each,
-                    the same visual language as Settings. */}
                     <ul className="divide-y divide-line border-y border-line">
                       {(
                         [
@@ -351,7 +347,6 @@ export default function Onboarding() {
                     {t("onb.ownLater")}
                   </button>
                 )}
-                {/* Set from the start: how this PC shows up on Kryptex. */}
                 <Field label={t("settings.worker")} hint={t("settings.worker.desc")}>
                   <input
                     className={inputClass}

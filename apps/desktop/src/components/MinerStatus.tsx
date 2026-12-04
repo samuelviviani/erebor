@@ -66,8 +66,6 @@ export function PowerKnob({
         lg ? "size-[84px]" : "size-9",
       )}
     >
-      {/* Mining: a solid green arc runs round a faint green ring and a pulse ripples out
-          (flat colours, no gradient); red to stop on hover. Still: a plain outline. */}
       {running && (
         <>
           <span
@@ -180,8 +178,6 @@ export function StatusBar({ control = true }: { control?: boolean }) {
           </span>
         </span>
       </div>
-      {/* The power key from Home, small, at the far right: it shows the state and is the
-          switch on every page, and the text beside it never moves. */}
       {status && control && (
         <button
           type="button"

@@ -170,7 +170,6 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-8">
-      {/* What runs where (the coin is a menu), then the power key: nothing to read first. */}
       <section>
         <h1 className="font-display flex flex-wrap items-center gap-x-2.5 text-2xl leading-tight">
           {held ? (
@@ -179,7 +178,6 @@ export default function Dashboard() {
             <>
               <span aria-live="polite">{t(`home.title.${state}.pre`)}</span>
               <CoinPicker />
-              {/* Which computer: with several, Home is one of them. */}
               {device && <span>{t("home.title.on", { d: device })}</span>}
             </>
           ) : (
@@ -188,8 +186,7 @@ export default function Dashboard() {
         </h1>
         {sub && <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-muted">{sub}</p>}
 
-        {/* One control: the power key. No pause: stopping is just as quick (a run
-            paused from the terminal shows "Resume", with stop beside it). */}
+        {/* No pause button: stopping is just as quick. */}
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
           <PowerDial
             state={held ? "held" : state}
@@ -211,7 +208,6 @@ export default function Dashboard() {
               {t("dash.stop")}
             </button>
           )}
-          {/* A break, then mining comes back by itself: how long is picked here. */}
           {state === "running" && (
             <More
               align="left"
@@ -248,8 +244,6 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* The money in one band: per day, per month, what has piled up. Net of the
-          electricity when its cost is known; when it is not, it says so and where to fix it. */}
       <section className="@container">
         <dl className="panel grid grid-cols-1 gap-y-6 p-5 @[44rem]:grid-cols-3 @[44rem]:gap-x-6">
           <Figure
@@ -348,8 +342,6 @@ export default function Dashboard() {
             </Figure>
           )}
         </dl>
-        {/* Only when there is something to say: how the card performs, a manual coin,
-            a better payout, a cheaper power limit. */}
         <div className="mt-4 max-w-xl space-y-4 empty:hidden">
           <Outside />
           <GpuHealth />
@@ -358,8 +350,6 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* The mode on one row: rarely changed, so it takes little room. Its description is
-          each mode's tooltip; Custom shows its meter (the slider). */}
       <section aria-labelledby="q-mode" className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <h2 id="q-mode" className="flex items-center gap-1.5 text-sm font-semibold">
           {t("home.mode")}
@@ -435,8 +425,7 @@ export default function Dashboard() {
         />
       </section>
 
-      {/* The machine: the last hour of speed (stored readings, so full from the start)
-          and the live figures beside it; the full charts are on Computer. */}
+      {/* Stored readings, so the chart is full from the start. */}
       <section aria-labelledby="q-pc">
         <div className="mb-3 flex items-baseline justify-between gap-3 px-1">
           <h2 id="q-pc" className="text-sm font-semibold">
@@ -526,7 +515,6 @@ function Figure({
         {label}
         <Explain term={help} align="left" />
       </dt>
-      {/* One line, whole: smaller digits in a narrow column, never cut. */}
       <dd className="@container mt-1.5">
         <div
           className={cx(
@@ -579,7 +567,6 @@ function Outside() {
             <p>
               {t("home.outside.ignored", { w: Math.round(w), l: Math.round(en) })} {cmd(w)}
             </p>
-            {/* Better than typing it after every restart: Erebor sets it itself. */}
             {o.gpuLimitFix && remote && o.gpuLimitFix === "allow" && (
               <p>
                 {t("home.outside.allowRemote", { d: device ?? "" })}{" "}

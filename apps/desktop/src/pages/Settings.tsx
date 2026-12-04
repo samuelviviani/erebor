@@ -95,8 +95,7 @@ export default function Settings() {
 
         <DevicesGroup c={ownC} save={saveOwnAll} />
 
-        {/* Notifications: where they go (when a device raises one: in its own settings).
-              Opened from the notifications page, Settings starts here (below the sticky bar). */}
+        {/* Opened from the notifications page, Settings starts here. */}
         <div id="notifications" className="scroll-mt-20 space-y-9">
           <NotifyGroup c={ownC} save={saveOwnAll} own />
         </div>

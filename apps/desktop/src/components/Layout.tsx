@@ -350,8 +350,6 @@ function Sidebar() {
         </div>
       )}
 
-      {/* One panel: the computer on top, its sections hanging from it (a tree line), so
-          it reads that every section shows that computer. */}
       <div
         key={target ?? "local"}
         className={cx(
@@ -405,7 +403,6 @@ function Sidebar() {
         </ul>
       </div>
 
-      {/* Bottom: the app's own pages, apart from the computer's sections. */}
       <div className="mt-auto space-y-1 px-3 pb-3">
         <FooterItem on={page === "notifications"}>
           <NavButton
@@ -701,11 +698,9 @@ export function Layout({ children }: { children: ReactNode }) {
       <main ref={main} className="canvas min-w-0 flex-1 overflow-y-auto">
         <div onMouseDown={moveWindow} className="sticky top-0 z-20 border-b border-line bg-bg">
           <div className="mx-auto flex min-h-12 max-w-5xl items-center gap-3 px-6 md:px-10">
-            {/* The picked computer and its mining state, only on its own sections: the
-                device list, App settings and notifications are about no one computer. */}
+            {/* Device list, App settings and notifications aren't about one computer. */}
             {!APP_PAGES.includes(page) && <BarComputer />}
             <div className="min-w-0 flex-1">
-              {/* The shown computer's mining state: only when it mines (or is set up to). */}
               {local && !APP_PAGES.includes(page) && <StatusBar control={page !== "dashboard"} />}
             </div>
             <Updater />
@@ -735,7 +730,6 @@ export function Layout({ children }: { children: ReactNode }) {
         <UnsavedBar />
       </main>
       <Toasts />
-      {/* The beginner tour is about mining on this computer. */}
       {local && <Guide />}
     </div>
   );

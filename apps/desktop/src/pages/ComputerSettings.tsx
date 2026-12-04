@@ -70,10 +70,8 @@ export default function ComputerSettings() {
           <StartupRows c={c} save={save} />
         </Group>
 
-        {/* Another computer's own notifications (Telegram, quiet hours). */}
         {remote && <NotifyGroup c={c} save={save} own={false} />}
 
-        {/* When the computer managing it warns about it, and its place among the devices. */}
         {many && (
           <Group title={t("fleet.alerts.thresholds")} aside={t("fleet.alerts.thresholds.aside")}>
             <AlertRows value={c.alerts} onChange={(alerts) => save({ ...c, alerts })} />
@@ -106,8 +104,7 @@ export default function ComputerSettings() {
 
         <DataGroup c={c} />
 
-        {/* Closed by default: someone new never has to look at miners and pools.
-            One tinted panel: while scrolling, everything inside it is advanced. */}
+        {/* Closed by default: someone new never has to look at miners and pools. */}
         <details className="group/adv rounded-3xl border border-line bg-surface-2/60 open:pb-5">
           <summary className="flex cursor-default list-none items-center gap-2 rounded-3xl px-5 py-4 transition-colors hover:bg-surface-2 group-open/adv:mb-2 group-open/adv:rounded-b-none group-open/adv:border-b group-open/adv:border-line [&::-webkit-details-marker]:hidden">
             <ChevronRight

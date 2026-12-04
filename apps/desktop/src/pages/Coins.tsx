@@ -403,7 +403,6 @@ function Row({
         manual && selected ? "bg-accent-soft" : manual && !blocker && "hover:bg-surface-2/70",
       )}
     >
-      {/* Coin */}
       <div className={cx("flex min-w-0 items-center gap-3", dead && "opacity-55")}>
         <CoinIcon id={coin.id} size={28} />
         <div className="min-w-0">
@@ -435,7 +434,6 @@ function Row({
         </div>
       </div>
 
-      {/* Paid to, or what is missing */}
       <p
         className={cx(
           "col-span-2 row-start-2 truncate text-xs sm:col-span-1 sm:row-start-auto sm:text-sm",
@@ -446,7 +444,6 @@ function Row({
         {blocker ? t(`coin.blocker.${blocker}`) : destination}
       </p>
 
-      {/* Per day */}
       <div className="num hidden text-right sm:block">
         {!blocker && (
           <>

@@ -38,7 +38,6 @@ export default function Notifications() {
       >
         {t("nav.notifications")}
       </PageTitle>
-      {/* The filter only when there is something to filter. */}
       {problems > 0 && problems < notes.length && (
         <div className="mb-4">
           <Segmented

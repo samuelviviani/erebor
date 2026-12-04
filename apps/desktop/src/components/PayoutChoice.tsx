@@ -105,7 +105,6 @@ export function PayoutChoice({
   const choosePays = new Set(METHODS.map((m) => m.pays)).size > 1;
   return (
     <div className="space-y-5">
-      {/* Step 1: what you want to receive */}
       {choosePays && (
         <div
           role="radiogroup"
@@ -145,7 +144,6 @@ export function PayoutChoice({
         </div>
       )}
 
-      {/* Step 2: which service */}
       {choose && (
         <div>
           <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-fg">

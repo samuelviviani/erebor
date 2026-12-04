@@ -154,7 +154,6 @@ export default function TrayPanel() {
 
   return (
     <div ref={body} className="flex max-w-[340px] flex-col gap-3 p-4 text-fg">
-      {/* Name and state */}
       <header className="flex items-center gap-2">
         <Pickaxe className="size-5" />
         <span className="text-base font-semibold">Erebor</span>
@@ -170,7 +169,6 @@ export default function TrayPanel() {
 
       <Rule />
 
-      {/* Figures: estimates are labelled as such, missing data is a dash */}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
         <Figure label={t(net != null || m?.revenueDay == null ? "tray.net" : "tray.revenue")}>
           <span className={cx(net != null && (net >= 0 ? "text-go" : "text-danger"))}>
@@ -203,7 +201,6 @@ export default function TrayPanel() {
         )}
       </dl>
 
-      {/* Other devices */}
       {others && (
         <>
           <Rule />
@@ -231,7 +228,6 @@ export default function TrayPanel() {
         </>
       )}
 
-      {/* This computer: mode and the main control */}
       {local && status && (
         <>
           <Rule />

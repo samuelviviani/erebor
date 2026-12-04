@@ -126,8 +126,6 @@ export default function DeviceDetail() {
   return (
     <div>
       <BackLink />
-      {/* Who it is and what it is doing; then the two things people do here (open it,
-          start or stop it) and the rest behind "more". */}
       <header className="mb-6 flex flex-wrap items-center gap-4">
         <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-line bg-surface shadow-[var(--highlight)]">
           <DeviceIcon row={row} className="size-7 text-muted" />
@@ -174,7 +172,6 @@ export default function DeviceDetail() {
               {row.conn === "online" && row.algo ? ` · ${row.algo}` : ""}
               {row.conn !== "online" ? ` · ${t("fleet.col.seen")} ${ago(row.lastSeen)}` : ""}
             </span>
-            {/* Why it needs looking at, in words (an error has its own notice below). */}
             {issue && row.conn === "online" && !row.error && (
               <span
                 className={cx(
@@ -256,7 +253,6 @@ export default function DeviceDetail() {
           </Notice>
         )}
 
-        {/* Now, in one band: each figure with what it is made of. */}
         <Strip
           figures={[
             {

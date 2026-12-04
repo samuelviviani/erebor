@@ -101,7 +101,6 @@ export function ModeSelector({
   };
   return (
     <div className="panel overflow-hidden p-1.5">
-      {/* The meter */}
       {meterShown && (
         <div className="px-3 pt-3 pb-2">
           <div className="mb-2 flex items-baseline justify-between">
@@ -175,7 +174,6 @@ export function ModeSelector({
         </div>
       )}
 
-      {/* The modes */}
       <div className={cx(compact && "flex items-center gap-3")}>
         <div
           role="radiogroup"
