@@ -369,7 +369,7 @@ impl Telemetry {
             arch: hw.arch.clone(),
             agent_version: env!("CARGO_PKG_VERSION").into(),
             addresses: primary_address().into_iter().collect(),
-            system_uptime_secs: Some(sysinfo::System::uptime()).filter(|u| *u > 0),
+            system_uptime_secs: Some(crate::sys::System::uptime()).filter(|u| *u > 0),
             cpu_model: hw.cpu_brand.clone(),
             cpu_usage: Some(h.cpu_usage),
             mem_used_bytes: Some(h.mem_used_bytes).filter(|m| *m > 0),

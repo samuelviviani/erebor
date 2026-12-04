@@ -1,4 +1,11 @@
 import { useEffect, useState } from "react";
+import { Bar, BarChart, Cell, ReferenceLine, XAxis, YAxis } from "recharts";
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "./shadcn/chart";
 import { cx } from "./ui";
 import { type AppConfig } from "../lib/api";
 import { minutesToTime } from "../lib/format";
@@ -28,6 +35,12 @@ export function gridPrice(e: AppConfig["energy"], weekday: number, minute: numbe
 
 const SLOT = 30; // minutes per bar
 type SlotState = "mine" | "off" | "costly";
+/** Bar colours by what the rules do in that half hour (the legend reads them too). */
+const CONFIG = {
+  mine: { color: "color-mix(in srgb, var(--go) 70%, transparent)" },
+  costly: { color: "color-mix(in srgb, var(--warn) 70%, transparent)" },
+  off: { color: "var(--surface-3)" },
+} satisfies ChartConfig;
 
 /**
  * Today at a glance: one bar per half hour, as tall as the electricity price, coloured by
@@ -102,34 +115,52 @@ export function DayPlan({ c, cur }: { c: AppConfig; cur: string }) {
             : `${flat ? fmt(max) : `${fmt(min)} – ${fmt(max)}`} /kWh`}
         </p>
       </div>
-      <div
-        className="relative flex h-14 items-end gap-[2px] px-1"
+      <ChartContainer
+        config={CONFIG}
+        className="aspect-auto h-20 w-full"
         role="img"
         aria-label={t("energy.today")}
       >
-        {slots.map((s, i) => (
-          <span
-            key={s.m}
-            title={`${minutesToTime(s.m)} · ${s.price != null ? fmt(s.price) : "—"} · ${t(`energy.slot.${s.state}`)}`}
-            className={cx(
-              "flex-1 rounded-t-[3px] rounded-b-[1px] transition-[height,background-color] duration-300 ease-[var(--ease)]",
-              tone[s.state],
-              i < nowIdx && "opacity-45",
-            )}
-            style={{ height: `${height(s.price) * 100}%` }}
+        <BarChart
+          data={slots.map((s, i) => ({ ...s, h: height(s.price), past: i < nowIdx }))}
+          margin={{ top: 4, right: 4, bottom: 0, left: 4 }}
+          barCategoryGap={1}
+        >
+          <XAxis
+            dataKey="m"
+            tickLine={false}
+            axisLine={false}
+            interval={11}
+            tickMargin={6}
+            tickFormatter={(m: number) => String(m / 60).padStart(2, "0")}
+            className="num"
           />
-        ))}
-        <span
-          aria-hidden
-          className="pointer-events-none absolute -top-1 bottom-0 w-px bg-fg/70"
-          style={{ left: `calc(4px + (100% - 8px) * ${nowMin / 1440})` }}
-        />
-      </div>
-      <div className="num mt-1.5 flex justify-between px-1 text-2xs text-faint">
-        {["00", "06", "12", "18", "24"].map((h) => (
-          <span key={h}>{h}</span>
-        ))}
-      </div>
+          <YAxis hide domain={[0, 1]} />
+          <ChartTooltip
+            cursor={false}
+            content={
+              <ChartTooltipContent
+                hideIndicator
+                labelFormatter={(_, p) => minutesToTime(Number(p?.[0]?.payload?.m))}
+                formatter={(_, __, item) => {
+                  const s = item.payload as (typeof slots)[number];
+                  return `${s.price != null ? fmt(s.price) : "—"} · ${t(`energy.slot.${s.state}`)}`;
+                }}
+              />
+            }
+          />
+          <Bar dataKey="h" radius={[3, 3, 1, 1]} isAnimationActive={false}>
+            {slots.map((s, i) => (
+              <Cell
+                key={s.m}
+                fill={`var(--color-${s.state})`}
+                fillOpacity={i < nowIdx ? 0.45 : 1}
+              />
+            ))}
+          </Bar>
+          <ReferenceLine x={slots[nowIdx]?.m} stroke="var(--fg)" strokeOpacity={0.7} />
+        </BarChart>
+      </ChartContainer>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-muted">
         {(["mine", "costly", "off"] as const)
           .filter((k) => slots.some((s) => s.state === k))

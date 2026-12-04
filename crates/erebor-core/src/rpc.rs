@@ -51,7 +51,7 @@ struct AppInfo {
 }
 
 pub fn hostname() -> String {
-    sysinfo::System::host_name().unwrap_or_else(|| "Erebor".into())
+    crate::sys::System::host_name().unwrap_or_else(|| "Erebor".into())
 }
 
 fn app_info() -> AppInfo {
@@ -186,8 +186,8 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
             Ok(Value::Null)
         }
         "test_notify" => {
-            let (n, title, body) = lock(e).test_notify().map_err(err)?;
-            crate::notify::send(&n, &title, &body)
+            let (phones, title, body) = lock(e).test_notify().map_err(err)?;
+            crate::notify::expo(&phones, &title, &body)
                 .map(|_| Value::Null)
                 .map_err(err)
         }

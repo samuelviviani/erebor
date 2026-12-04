@@ -87,15 +87,7 @@ export function defaultConfig(): AppConfig {
     autoUpdateMiners: true,
     startOnLaunch: false,
     defenderAllowed: false,
-    notify: {
-      telegramToken: "",
-      telegramChat: "",
-      desktop: true,
-      quiet: false,
-      quietStart: 1380,
-      quietEnd: 420,
-      monthlySummary: true,
-    },
+    notify: { desktop: true, quiet: false, quietStart: 1380, quietEnd: 420, monthlySummary: true },
     alerts: {
       hashrateDropPercent: 30,
       powerRisePercent: 50,
@@ -210,9 +202,9 @@ export interface MockState {
 
 export function installMockBackend(
   initial?: Partial<AppConfig>,
-  opts: { devices?: boolean } = {},
+  opts: { devices?: boolean | "asic" } = {},
 ): MockState {
-  const fleetCall = mockFleet(!!opts.devices);
+  const fleetCall = mockFleet(opts.devices ?? false);
   const st: MockState = {
     config: { ...defaultConfig(), ...initial },
     // ?running: already mining for an hour, for screenshots (a headless browser can't press Start).
@@ -239,7 +231,9 @@ export function installMockBackend(
     const n = (amp: number) =>
       amp * Math.sin(Date.now() / 3100) + (amp / 2) * Math.sin(Date.now() / 1300);
     return {
-      demo: true,
+      // The site's screenshots (devices: "asic") show the app as a miner sees it, without the demo
+      // banner: the site's captions say where the figures come from.
+      demo: opts.devices !== "asic",
       state: st.running ? (st.paused ? "paused" : "running") : "stopped",
       error: null,
       target: "user",
@@ -321,7 +315,7 @@ export function installMockBackend(
       market: {
         network: { difficulty: 300e9, blockReward: 0.6, height: null },
         price: { eur: 150, usd: 160, source: "demo" },
-        btc: { eur: 58000, usd: 62000 },
+        btc: { eur: 49957, usd: 54029 },
         updated: now(),
         error: null,
       },

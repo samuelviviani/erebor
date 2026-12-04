@@ -1,4 +1,5 @@
 import { relaunch } from "@tauri-apps/plugin-process";
+import { Tip } from "./ui";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -55,17 +56,19 @@ export function Updater() {
   if (!version) return null;
   const label = t("update.icon", { v: version });
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      onClick={async () => {
-        await own.prepareUpdate().catch(() => {});
-        await relaunch();
-      }}
-      className="pop-in grid size-8 shrink-0 place-items-center rounded-full text-accent transition-colors hover:bg-accent/12"
-    >
-      <Download className="size-4" aria-hidden />
-    </button>
+    <Tip content={label}>
+      <button
+        type="button"
+
+        aria-label={label}
+        onClick={async () => {
+          await own.prepareUpdate().catch(() => {});
+          await relaunch();
+        }}
+        className="pop-in grid size-8 shrink-0 place-items-center rounded-full text-accent transition-colors hover:bg-accent/12"
+      >
+        <Download className="size-4" aria-hidden />
+      </button>
+    </Tip>
   );
 }

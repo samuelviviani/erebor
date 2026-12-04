@@ -11,11 +11,16 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "../components/shadcn/collapsible";
 import { useEffect, useState } from "react";
 import { PageTitle, useShown } from "../components/Layout";
 import { MinerTools } from "../components/MinerTools";
-import { compact, Group, Item, type Props } from "../components/rows";
-import { Button, ConfirmDialog, cx, Segmented, Switch as Sw } from "../components/ui";
+import { Group, Item, type Props } from "../components/rows";
+import { Button, ConfirmDialog, Input, Segmented, Switch as Sw, Tip } from "../components/ui";
 import { api, errorText, type AppConfig } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
 import { useApp, useEdited, useRemote } from "../lib/store";
@@ -46,7 +51,7 @@ export default function ComputerSettings() {
         sub={t(remote ? "settings.section.remote.hint" : "settings.section.computer.hint")}
         action={<ManageDevice />}
       >
-        {t("settings.computer.title", { d: shown?.name ?? t("switcher.thisComputer") })}
+        {t("nav.computerSettings")}
       </PageTitle>
       <div className="space-y-9">
         <Group title={t("nav.computer")}>
@@ -70,8 +75,10 @@ export default function ComputerSettings() {
           <StartupRows c={c} save={save} />
         </Group>
 
+        {/* Another computer's own notifications (quiet hours for its phone pushes). */}
         {remote && <NotifyGroup c={c} save={save} own={false} />}
 
+        {/* When the computer managing it warns about it, and its place among the devices. */}
         {many && (
           <Group title={t("fleet.alerts.thresholds")} aside={t("fleet.alerts.thresholds.aside")}>
             <AlertRows value={c.alerts} onChange={(alerts) => save({ ...c, alerts })} />
@@ -104,47 +111,50 @@ export default function ComputerSettings() {
 
         <DataGroup c={c} />
 
-        {/* Closed by default: someone new never has to look at miners and pools. */}
-        <details className="group/adv rounded-3xl border border-line bg-surface-2/60 open:pb-5">
-          <summary className="flex cursor-default list-none items-center gap-2 rounded-3xl px-5 py-4 transition-colors hover:bg-surface-2 group-open/adv:mb-2 group-open/adv:rounded-b-none group-open/adv:border-b group-open/adv:border-line [&::-webkit-details-marker]:hidden">
+        {/* Closed by default: someone new never has to look at miners and pools.
+            One tinted panel: while scrolling, everything inside it is advanced. */}
+        <Collapsible className="group/adv rounded-3xl border border-line bg-surface-2/60 data-[state=open]:pb-5">
+          <CollapsibleTrigger className="w-full text-left flex cursor-default items-center gap-2 rounded-3xl px-5 py-4 transition-colors hover:bg-surface-2 group-data-[state=open]/adv:mb-2 group-data-[state=open]/adv:rounded-b-none group-data-[state=open]/adv:border-b group-data-[state=open]/adv:border-line">
             <ChevronRight
-              className="size-4 text-faint transition-transform duration-200 group-open/adv:rotate-90"
+              className="size-4 text-faint transition-transform duration-200 group-data-[state=open]/adv:rotate-90"
               aria-hidden
             />
             <span className="text-sm font-semibold">{t("settings.advanced")}</span>
             <span className="text-xs text-faint">{t("settings.advanced.hint")}</span>
-          </summary>
-          <div className="space-y-9 px-4 pt-3">
-            <Group>
-              <Item
-                icon={<RefreshCw />}
-                tone="blue"
-                label={t("settings.autoUpdateMiners")}
-                hint={t("settings.autoUpdateMiners.desc")}
-              >
-                <Sw
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="space-y-9 px-4 pt-3">
+              <Group>
+                <Item
+                  icon={<RefreshCw />}
+                  tone="blue"
                   label={t("settings.autoUpdateMiners")}
-                  checked={c.autoUpdateMiners}
-                  onChange={(autoUpdateMiners) => save({ ...c, autoUpdateMiners })}
-                />
-              </Item>
-              <Item
-                icon={<FlaskConical />}
-                tone="violet"
-                label={t("settings.demo")}
-                hint={t("settings.demo.desc")}
-              >
-                <Sw
+                  hint={t("settings.autoUpdateMiners.desc")}
+                >
+                  <Sw
+                    aria-label={t("settings.autoUpdateMiners")}
+                    checked={c.autoUpdateMiners}
+                    onCheckedChange={(autoUpdateMiners) => save({ ...c, autoUpdateMiners })}
+                  />
+                </Item>
+                <Item
+                  icon={<FlaskConical />}
+                  tone="violet"
                   label={t("settings.demo")}
-                  checked={c.demoMode}
-                  onChange={(demoMode) => save({ ...c, demoMode })}
-                />
-              </Item>
-            </Group>
+                  hint={t("settings.demo.desc")}
+                >
+                  <Sw
+                    aria-label={t("settings.demo")}
+                    checked={c.demoMode}
+                    onCheckedChange={(demoMode) => save({ ...c, demoMode })}
+                  />
+                </Item>
+              </Group>
 
-            <MinerTools />
-          </div>
-        </details>
+              <MinerTools />
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
     </div>
   );
@@ -163,10 +173,10 @@ function WorkerName({ c, save }: Props) {
       label={t("settings.worker")}
       hint={t("settings.worker.desc")}
     >
-      <input
+      <Input
         key={c.pool.worker}
         aria-label={t("settings.worker")}
-        className={cx(compact, "w-40")}
+        className="w-40"
         maxLength={32}
         spellCheck={false}
         defaultValue={c.pool.worker}
@@ -187,9 +197,9 @@ function StartupRows({ c, save }: Props) {
     <>
       <Item icon={<Play />} tone="green" label={t("startup.mine")} hint={t("startup.mine.desc")}>
         <Sw
-          label={t("startup.mine")}
+          aria-label={t("startup.mine")}
           checked={c.startOnLaunch}
-          onChange={(startOnLaunch) => save({ ...c, startOnLaunch })}
+          onCheckedChange={(startOnLaunch) => save({ ...c, startOnLaunch })}
         />
       </Item>
     </>
@@ -262,7 +272,7 @@ function DataGroup({ c }: { c: AppConfig }) {
               label={t("settings.delete")}
               hint={dataDir || undefined}
             >
-              <Button variant="danger" onClick={() => setConfirm(true)}>
+              <Button variant="destructive" onClick={() => setConfirm(true)}>
                 {t("settings.delete.short")}
               </Button>
             </Item>
@@ -290,13 +300,10 @@ function ManageDevice() {
   const many = useApp((s) => s.target != null || (s.fleet?.devices.length ?? 0) > 1);
   if (!shown || !many) return null;
   return (
-    <Button
-      size="sm"
-      variant="ghost"
-      title={t("remote.manage.hint")}
-      onClick={() => openDevice(shown.id)}
-    >
-      <Network /> {t("remote.manage.open")}
-    </Button>
+    <Tip content={t("remote.manage.hint")}>
+      <Button size="sm" variant="ghost" onClick={() => openDevice(shown.id)}>
+        <Network /> {t("remote.manage.open")}
+      </Button>
+    </Tip>
   );
 }

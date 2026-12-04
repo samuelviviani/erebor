@@ -9,7 +9,6 @@ import {
   Gauge,
   Gpu,
   Hand,
-  Loader2,
   Power,
   Receipt,
   ShieldCheck,
@@ -17,11 +16,18 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
+import { Spinner } from "../components/shadcn/spinner";
+import { RadioGroup, RadioGroupCard } from "../components/shadcn/radio-group";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "../components/shadcn/collapsible";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Logo, moveWindow } from "../components/Layout";
 import { PayoutChoice, payoutMode } from "../components/PayoutChoice";
 import { DefenderConsent, JobProgress, MinerSetup } from "../components/shared";
-import { Button, cx, Field, IconTile, inputClass, Segmented } from "../components/ui";
+import { Button, cx, Field, IconTile, Input, Segmented } from "../components/ui";
 import { api, errorText, type AppConfig, type HardwareInfo, type PoolInfo } from "../lib/api";
 import { shortAddress } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
@@ -260,8 +266,8 @@ export default function Onboarding() {
               <Section title={t("onb.welcome.title")} sub={t("onb.welcome.body")}>
                 {/* Only decides this setup and the main screen: both can change in Settings. */}
                 {!setupLocal && (
-                  <div
-                    role="radiogroup"
+                  <RadioGroup
+                    value={use ?? ""}
                     aria-label={t("onb.use.label")}
                     className="grid gap-3 sm:grid-cols-2"
                   >
@@ -271,11 +277,9 @@ export default function Onboarding() {
                         ["devices", Network, "onb.use.devices"],
                       ] as const
                     ).map(([value, Icon, key]) => (
-                      <button
+                      <RadioGroupCard
+                        value={value}
                         key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={use === value}
                         onClick={() => setUse(value)}
                         className={cx(
                           "press rounded-2xl border p-4 text-left transition-colors",
@@ -294,9 +298,9 @@ export default function Onboarding() {
                         <span className="mt-1 block text-sm leading-relaxed text-muted">
                           {t(`${key}.body`)}
                         </span>
-                      </button>
+                      </RadioGroupCard>
                     ))}
-                  </div>
+                  </RadioGroup>
                 )}
                 {use === "devices" && !setupLocal ? (
                   <p className="text-sm leading-relaxed text-muted">{t("onb.use.devices.next")}</p>
@@ -348,8 +352,7 @@ export default function Onboarding() {
                   </button>
                 )}
                 <Field label={t("settings.worker")} hint={t("settings.worker.desc")}>
-                  <input
-                    className={inputClass}
+                  <Input
                     value={draft.pool.worker}
                     maxLength={32}
                     spellCheck={false}
@@ -424,16 +427,18 @@ export default function Onboarding() {
                     </span>
                   </p>
                 )}
-                <details className="text-sm">
-                  <summary className="cursor-pointer text-faint hover:text-muted">
+                <Collapsible className="text-sm">
+                  <CollapsibleTrigger className="w-full text-left cursor-pointer text-faint hover:text-muted">
                     {t("onb.pc.manual")}
-                  </summary>
-                  <div className="space-y-4 pt-3">
-                    <MinerSetup kind="xmrig" />
-                    {gpu && <MinerSetup kind="srbminer" />}
-                    {gpu && <MinerSetup kind="lolminer" />}
-                  </div>
-                </details>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <div className="space-y-4 pt-3">
+                      <MinerSetup kind="xmrig" />
+                      {gpu && <MinerSetup kind="srbminer" />}
+                      {gpu && <MinerSetup kind="lolminer" />}
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
               </Section>
             )}
 
@@ -521,7 +526,7 @@ export default function Onboarding() {
               )}
               <div className="flex gap-2">
                 {step === "welcome" && use === "devices" && !setupLocal ? (
-                  <Button variant="primary" className="px-5" loading={saving} onClick={openDevices}>
+                  <Button variant="default" className="px-5" loading={saving} onClick={openDevices}>
                     {t("onb.use.openDevices")}
                     <ArrowRight className="size-4" />
                   </Button>
@@ -541,7 +546,7 @@ export default function Onboarding() {
                           {t("onb.ready.later")}
                         </Button>
                         <Button
-                          variant="primary"
+                          variant="default"
                           className="px-5"
                           onClick={() => finish(true)}
                           loading={saving}
@@ -553,7 +558,7 @@ export default function Onboarding() {
                       </>
                     ) : (
                       <Button
-                        variant="primary"
+                        variant="default"
                         className="px-5"
                         onClick={() => go(1)}
                         disabled={!canNext[step]}
@@ -645,9 +650,9 @@ function Task({
         {done ? (
           <Check className="size-4" />
         ) : active ? (
-          <Loader2 className="size-4 animate-spin text-accent" />
+          <Spinner aria-hidden className="text-accent" />
         ) : (
-          <Loader2 className="size-4 animate-spin" />
+          <Spinner aria-hidden />
         )}
       </span>
       <span className="min-w-0">

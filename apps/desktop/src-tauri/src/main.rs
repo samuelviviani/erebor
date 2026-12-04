@@ -414,8 +414,7 @@ fn set_mode(st: &AppState, mode: &str) -> R<Value> {
 /// System notifications for problems (warnings and errors) on this PC and on the other
 /// devices, also while the window sits in the tray, plus the monthly summary. While the
 /// window is in front the app's own toasts say the same, so nothing is sent. Not in demo
-/// mode, nor in the user's quiet hours. Device problems also go to Telegram when it is set
-/// up (this PC's own are sent by its engine).
+/// mode, nor in the user's quiet hours.
 fn notifier(app: tauri::AppHandle, st: Arc<AppState>, data_dir: PathBuf) {
     use erebor_core::config::Notify;
     use erebor_core::{controller::LOCAL_ID, notify};
@@ -508,10 +507,6 @@ fn notifier(app: tauri::AppHandle, st: Arc<AppState>, data_dir: PathBuf) {
                     if !due(key) {
                         continue;
                     }
-                    if notify::has_telegram(&n) && !silent {
-                        let (n, title, body) = (n.clone(), title.clone(), body.clone());
-                        std::thread::spawn(move || notify::send(&n, &title, &body));
-                    }
                     show(title, body);
                 }
             }
@@ -526,7 +521,7 @@ fn notifier(app: tauri::AppHandle, st: Arc<AppState>, data_dir: PathBuf) {
 }
 
 /// Once a month, the first time Erebor runs in it: what last month mined, what the
-/// electricity cost and what is left (system notification and Telegram). Remembered in
+/// electricity cost and what is left (a system notification). Remembered in
 /// `<data dir>/summary-month`, so it is sent once even across restarts.
 fn monthly_summary(
     st: &AppState,
@@ -553,11 +548,6 @@ fn monthly_summary(
     let _ = std::fs::write(&marker, &label);
     let currency = config["energy"]["currency"].as_str().unwrap_or("EUR");
     if let Some(body) = notify::month_summary(lang, &name, &report["earnings"], currency) {
-        if notify::has_telegram(n) {
-            let n = n.clone();
-            let body = body.clone();
-            std::thread::spawn(move || notify::send(&n, "Erebor", &body));
-        }
         show("Erebor".into(), body);
     }
 }

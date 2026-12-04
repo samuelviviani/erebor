@@ -1,7 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
-  ChevronDown,
+  ExternalLink,
   Pencil,
   Play,
   Plus,
@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { Skeleton } from "../components/shadcn/skeleton";
 import { useMemo, useRef, useState } from "react";
 import { AddDevice } from "../components/AddDevice";
 import {
@@ -37,14 +38,27 @@ import {
 } from "../components/fleet";
 import { PageTitle } from "../components/Layout";
 import { PowerKnob } from "../components/MinerStatus";
+import { ButtonGroup } from "../components/shadcn/button-group";
+import { Checkbox } from "../components/shadcn/checkbox";
+import {
+  ContextMenu,
+  ContextMenuCheckboxItem,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "../components/shadcn/context-menu";
 import {
   Button,
-  compactInput,
+  Card,
   ConfirmDialog,
   cx,
   Empty,
-  Notice,
+  Input,
   Segmented,
+  Select,
+  Notice,
+  Tip,
 } from "../components/ui";
 import { ChangeSettings } from "../components/ChangeSettings";
 import {
@@ -204,7 +218,7 @@ export default function Devices() {
     return (
       <div>
         <PageTitle>{t("fleet.title")}</PageTitle>
-        <div className="skeleton h-24 w-full" />
+        <Skeleton className="h-24 w-full" />
       </div>
     );
   }
@@ -232,7 +246,7 @@ export default function Devices() {
     <div>
       <PageTitle
         action={
-          <Button variant="primary" onClick={() => setAdding(true)}>
+          <Button variant="default" onClick={() => setAdding(true)}>
             <Plus /> {t("fleet.add.title")}
           </Button>
         }
@@ -245,12 +259,11 @@ export default function Devices() {
                 onShow={many ? () => setFilter("problems") : undefined}
               />
               {o.simulated > 0 && (
-                <span
-                  className="inline-flex items-center gap-1.5 text-xs text-faint"
-                  title={t("fleet.simulated.notice", { n: o.simulated })}
-                >
-                  <SimBadge /> {t("fleet.simulated.short", { n: o.simulated })}
-                </span>
+                <Tip content={t("fleet.simulated.notice", { n: o.simulated })}>
+                  <span className="inline-flex items-center gap-1.5 text-xs text-faint">
+                    <SimBadge /> {t("fleet.simulated.short", { n: o.simulated })}
+                  </span>
+                </Tip>
               )}
             </span>
           )
@@ -259,6 +272,7 @@ export default function Devices() {
         {t("fleet.title")}
       </PageTitle>
 
+      {/* The whole fleet now, each figure with what it is made of. */}
       <Strip
         figures={[
           {
@@ -331,8 +345,8 @@ export default function Devices() {
                 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint"
                 aria-hidden
               />
-              <input
-                className={cx(compactInput, "w-full pl-9")}
+              <Input
+                className="w-full pl-9"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={t("fleet.search")}
@@ -341,32 +355,20 @@ export default function Devices() {
             </label>
           )}
           {(data.groups.length > 0 || tags.length > 0) && (
-            <div className="relative">
-              <select
-                className={cx(compactInput, "min-w-40 appearance-none pr-9")}
-                value={groupFilter}
-                onChange={(e) => setGroupFilter(e.target.value)}
-                aria-label={t("fleet.filter.group")}
-              >
-                <option value="">{t("fleet.filter.allGroups")}</option>
-                <option value="none">{t("fleet.ungrouped")}</option>
-                {data.groups.map((g) => (
-                  <option key={g.id} value={`g:${g.id}`}>
-                    {g.name}
-                  </option>
-                ))}
-                {tags.map((tg) => (
-                  <option key={tg} value={`t:${tg}`}>
-                    #{tg}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-faint"
-                aria-hidden
-              />
-            </div>
+            <Select
+              className="min-w-40"
+              value={groupFilter}
+              onChange={setGroupFilter}
+              label={t("fleet.filter.group")}
+              items={[
+                { value: "", label: t("fleet.filter.allGroups") },
+                { value: "none", label: t("fleet.ungrouped") },
+                ...data.groups.map((g) => ({ value: `g:${g.id}`, label: g.name })),
+                ...tags.map((tg) => ({ value: `t:${tg}`, label: `#${tg}` })),
+              ]}
+            />
           )}
+          {/* Only the states some device is in. */}
           {many && (
             <Segmented
               size="sm"
@@ -381,6 +383,7 @@ export default function Devices() {
         </div>
       )}
 
+      {/* A group picked in the filter: what can be done to it, right above its devices. */}
       {groupFilter.startsWith("g:") &&
         (() => {
           const g = data.groups.find((x) => String(x.id) === groupFilter.slice(2));
@@ -427,10 +430,7 @@ export default function Devices() {
             <SlidersHorizontal /> {t("fleet.change")}
           </Button>
           <GroupPicker
-            className={cx(
-              compactInput,
-              "h-8 rounded-full border-line-strong bg-surface-2 px-3 text-xs",
-            )}
+            className="h-8 rounded-full border-line-strong bg-surface-2 px-3 text-xs"
             onPick={(g) => run(async () => void (await fleet.assignGroup(ids, g)))}
           />
           <form
@@ -444,11 +444,8 @@ export default function Devices() {
               if (list.length) run(async () => (await fleet.tag(ids, list), setTagText("")));
             }}
           >
-            <input
-              className={cx(
-                compactInput,
-                "h-8 w-32 rounded-full border-line-strong bg-surface-2 px-3 text-xs",
-              )}
+            <Input
+              className="h-8 w-32 rounded-full border-line-strong bg-surface-2 px-3 text-xs"
               value={tagText}
               onChange={(e) => setTagText(e.target.value)}
               placeholder={t("fleet.tags.ph")}
@@ -485,14 +482,12 @@ export default function Devices() {
               )}
             >
               {pick && (
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={allShown}
                   aria-label={t("fleet.selectAll")}
-                  onChange={() =>
+                  onCheckedChange={() =>
                     setSelected(allShown ? new Set() : new Set(shown.map((r) => r.id)))
                   }
-                  className="size-4 accent-[var(--accent)]"
                 />
               )}
               {(
@@ -669,130 +664,174 @@ function TableRow({
   const why =
     issue?.text ??
     (r.conn !== "online" ? `${t("fleet.col.seen")} ${ago(r.lastSeen)}` : mining ? r.coin : null);
+  const toggle = async () => {
+    setBusy(true);
+    await power(r, mining ? "stop" : "start");
+    setBusy(false);
+  };
   return (
-    <div
-      role="row"
-      style={{ height: ROW_H }}
-      className={cx(
-        "group/row grid cursor-pointer items-center gap-2 border-b border-line px-3 text-sm transition-colors duration-150 last:border-0 hover:bg-surface-2/70",
-        checked == null ? COLS : COLS_PICK,
-        checked && "bg-accent-soft/60",
-      )}
-      onClick={onOpen}
-    >
-      {checked != null && (
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={onCheck}
-          onClick={(e) => e.stopPropagation()}
-          aria-label={t("fleet.select", { name: r.name })}
-          className="size-4 accent-[var(--accent)]"
-        />
-      )}
-      <div className="flex min-w-0 items-center gap-2.5">
-        <DeviceIcon row={r} className="size-4" />
-        <div className="min-w-0">
-          <button
-            type="button"
-            title={r.name}
-            className="block max-w-full truncate text-left font-medium text-fg hover:underline"
-            onClick={(e) => (e.stopPropagation(), onOpen())}
-          >
-            {r.name}
-          </button>
-          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-faint">
-            <span className="shrink-0">{kindLabel(t, r.kind)}</span>
-            {r.simulated && <SimBadge />}
-            {r.groupName && <span className="truncate">· {r.groupName}</span>}
-            <DeviceTags tags={r.tags} />
-          </div>
-        </div>
-      </div>
-      <div className="min-w-0">
-        <div className="flex">
-          {r.conn === "online" ? (
-            <MiningBadge mining={r.mining} manageOnly={manageOnly} />
-          ) : (
-            <ConnBadge conn={r.conn} />
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          role="row"
+          style={{ height: ROW_H }}
+          className={cx(
+            "group/row grid cursor-pointer items-center gap-2 border-b border-line px-3 text-sm transition-colors duration-150 last:border-0 hover:bg-surface-2/70",
+            checked == null ? COLS : COLS_PICK,
+            checked && "bg-accent-soft/60",
           )}
-        </div>
-        {why && !manageOnly && (
-          <div
-            title={why}
-            className={cx(
-              "mt-1 truncate text-xs",
-              issue ? (issue.level === "err" ? "text-danger" : "text-warn") : "text-faint",
-            )}
-          >
-            {why}
+          onClick={onOpen}
+        >
+          {checked != null && (
+            <Checkbox
+              checked={checked}
+              onCheckedChange={onCheck}
+              onClick={(e) => e.stopPropagation()}
+              aria-label={t("fleet.select", { name: r.name })}
+            />
+          )}
+          <div className="flex min-w-0 items-center gap-2.5">
+            <DeviceIcon row={r} className="size-4" />
+            <div className="min-w-0">
+              {/* The name gets the whole line; marks go on the line under it. */}
+              <Tip content={r.name}>
+                <button
+                  type="button"
+                  className="block max-w-full truncate text-left font-medium text-fg hover:underline"
+                  onClick={(e) => (e.stopPropagation(), onOpen())}
+                >
+                  {r.name}
+                </button>
+              </Tip>
+              <div className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-faint">
+                <span className="shrink-0">{kindLabel(t, r.kind)}</span>
+                {r.simulated && <SimBadge />}
+                {r.groupName && <span className="truncate">· {r.groupName}</span>}
+                <DeviceTags tags={r.tags} />
+              </div>
+            </div>
           </div>
-        )}
-      </div>
-      <div className="num text-right">
-        <div>{r.hashrate != null ? hashrate(r.hashrate) : "—"}</div>
-        {r.algo && r.hashrate != null && <div className="text-2xs text-faint">{r.algo}</div>}
-      </div>
-      <div className={cx("num text-right max-lg:hidden", tempTone(r))}>
-        {r.tempC != null ? `${Math.round(r.tempC)}°` : "—"}
-      </div>
-      <div
-        className="num text-right"
-        title={
-          r.powerW != null
-            ? t(r.powerMeasured ? "fleet.power.measured" : "fleet.power.estimated")
-            : undefined
-        }
-      >
-        {r.powerW != null ? watts(r.powerW) : "—"}
-        {r.powerW != null && !r.powerMeasured && <span className="text-faint">*</span>}
-      </div>
-      <div
-        className={cx(
-          "num text-right max-lg:hidden",
-          r.netDay != null && r.netDay < 0 && "text-danger",
-        )}
-        title={r.netDay != null && r.costDay == null ? t("fleet.net.noCost") : undefined}
-      >
-        {r.netDay != null ? money(r.netDay, r.currency, lang) : "—"}
-        {r.netDay != null && r.costDay == null && <span className="text-faint">*</span>}
-      </div>
-      <div className="flex justify-end">
-        {cap.supported && !manageOnly && (
-          <button
-            type="button"
-            disabled={busy}
-            aria-label={`${t(mining ? "fleet.stop" : "fleet.start")} ${r.name}`}
-            title={t(mining ? "fleet.stop" : "fleet.start")}
-            onClick={async (e) => {
-              e.stopPropagation();
-              setBusy(true);
-              await power(r, mining ? "stop" : "start");
-              setBusy(false);
-            }}
-            className="group press shrink-0 rounded-full opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 focus-visible:opacity-100 disabled:opacity-50"
+          <div className="min-w-0">
+            <div className="flex">
+              {r.conn === "online" ? (
+                <MiningBadge mining={r.mining} manageOnly={manageOnly} />
+              ) : (
+                <ConnBadge conn={r.conn} />
+              )}
+            </div>
+            {why && !manageOnly && (
+              <Tip content={why}>
+                <div
+                  className={cx(
+                    "mt-1 truncate text-xs",
+                    issue ? (issue.level === "err" ? "text-danger" : "text-warn") : "text-faint",
+                  )}
+                >
+                  {why}
+                </div>
+              </Tip>
+            )}
+          </div>
+          <div className="num text-right">
+            <div>{r.hashrate != null ? hashrate(r.hashrate) : "—"}</div>
+            {r.algo && r.hashrate != null && <div className="text-2xs text-faint">{r.algo}</div>}
+          </div>
+          <div className={cx("num text-right max-lg:hidden", tempTone(r))}>
+            {r.tempC != null ? `${Math.round(r.tempC)}°` : "—"}
+          </div>
+          <Tip
+            content={
+              r.powerW != null
+                ? t(r.powerMeasured ? "fleet.power.measured" : "fleet.power.estimated")
+                : undefined
+            }
           >
-            <PowerKnob running={mining} paused={false} busy={busy} size="sm" />
-          </button>
+            <div className="num text-right">
+              {r.powerW != null ? watts(r.powerW) : "—"}
+              {r.powerW != null && !r.powerMeasured && <span className="text-faint">*</span>}
+            </div>
+          </Tip>
+          <Tip content={r.netDay != null && r.costDay == null ? t("fleet.net.noCost") : undefined}>
+            <div
+              className={cx(
+                "num text-right max-lg:hidden",
+                r.netDay != null && r.netDay < 0 && "text-danger",
+              )}
+            >
+              {r.netDay != null ? money(r.netDay, r.currency, lang) : "—"}
+              {r.netDay != null && r.costDay == null && <span className="text-faint">*</span>}
+            </div>
+          </Tip>
+          {/* Start or stop right here: the same power key as the top bar, shown on hover or
+          keyboard focus (the place kept). */}
+          <div className="flex justify-end">
+            {cap.supported && !manageOnly && (
+              <Tip content={t(mining ? "fleet.stop" : "fleet.start")}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`${t(mining ? "fleet.stop" : "fleet.start")} ${r.name}`}
+
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggle();
+                  }}
+                  className="group press shrink-0 rounded-full opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 focus-visible:opacity-100 disabled:opacity-50"
+                >
+                  <PowerKnob running={mining} paused={false} busy={busy} size="sm" />
+                </button>
+              </Tip>
+            )}
+          </div>
+        </div>
+      </ContextMenuTrigger>
+      {/* Right click: the row's actions without hunting for the hover key. */}
+      <ContextMenuContent className="w-48 rounded-2xl p-1.5">
+        <ContextMenuItem onSelect={onOpen} className="gap-2.5 rounded-xl px-2.5 py-2">
+          <ExternalLink /> {t("fleet.open")}
+        </ContextMenuItem>
+        {checked != null && (
+          <ContextMenuCheckboxItem
+            checked={checked}
+            onCheckedChange={onCheck}
+            className="rounded-xl py-2"
+          >
+            {t("fleet.select", { name: r.name })}
+          </ContextMenuCheckboxItem>
         )}
-      </div>
-    </div>
+        {!manageOnly && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              disabled={busy || !cap.supported}
+              variant={mining ? "destructive" : "default"}
+              onSelect={toggle}
+              className="gap-2.5 rounded-xl px-2.5 py-2"
+            >
+              {mining ? <Square /> : <Play />} {t(mining ? "fleet.stop" : "fleet.start")}
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
 function DeviceTags({ tags }: { tags: string[] }) {
   if (tags.length === 0) return null;
   return (
-    <span className="flex min-w-0 items-center gap-1 overflow-hidden" title={tags.join(", ")}>
-      {tags.map((tag) => (
-        <span
-          key={tag}
-          className="shrink-0 rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-muted"
-        >
-          #{tag}
-        </span>
-      ))}
-    </span>
+    <Tip content={tags.join(", ")}>
+      <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+        {tags.map((tag) => (
+          <span
+            key={tag}
+            className="shrink-0 rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-muted"
+          >
+            #{tag}
+          </span>
+        ))}
+      </span>
+    </Tip>
   );
 }
 
@@ -873,7 +912,7 @@ function GroupBar({
       wrap(fleet.saveGroup({ ...g, energyPrice: v }));
   };
   return (
-    <div className="panel mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3">
+    <Card className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3">
       <div className="min-w-0 flex-1">
         {renaming ? (
           <form
@@ -884,15 +923,15 @@ function GroupBar({
                 wrap(fleet.saveGroup({ ...g, name: name.trim() })).then(() => setRenaming(false));
             }}
           >
-            <input
+            <Input
               autoFocus
-              className={cx(compactInput, "h-8 w-48")}
+              className="h-8 w-48"
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === "Escape" && setRenaming(false)}
               aria-label={t("fleet.groups.name")}
             />
-            <Button size="sm" type="submit" variant="primary">
+            <Button size="sm" type="submit" variant="default">
               {t("save")}
             </Button>
           </form>
@@ -905,8 +944,8 @@ function GroupBar({
       </div>
       <label className="flex items-center gap-2 text-xs text-muted">
         {t("fleet.groups.price")}
-        <input
-          className={cx(compactInput, "num h-8 w-24")}
+        <Input
+          className="num h-8 w-24"
           inputMode="decimal"
           value={price}
           onChange={(e) => setPrice(e.target.value)}
@@ -916,17 +955,20 @@ function GroupBar({
         />
       </label>
       <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          variant="go"
-          disabled={!ids.length}
-          onClick={() => wrap(fleet.mining(ids, "start"))}
-        >
-          <Play /> {t("fleet.groups.startAllShort")}
-        </Button>
-        <Button size="sm" disabled={!ids.length} onClick={() => setConfirm("stop")}>
-          <Square /> {t("fleet.groups.stopAllShort")}
-        </Button>
+        {/* Start and stop the whole group: one control in two halves. */}
+        <ButtonGroup>
+          <Button
+            size="sm"
+            variant="go"
+            disabled={!ids.length}
+            onClick={() => wrap(fleet.mining(ids, "start"))}
+          >
+            <Play /> {t("fleet.groups.startAllShort")}
+          </Button>
+          <Button size="sm" disabled={!ids.length} onClick={() => setConfirm("stop")}>
+            <Square /> {t("fleet.groups.stopAllShort")}
+          </Button>
+        </ButtonGroup>
         <More
           items={[
             { label: t("fleet.groups.rename"), icon: <Pencil />, onClick: () => setRenaming(true) },
@@ -963,6 +1005,6 @@ function GroupBar({
           else wrap(fleet.deleteGroup(g.id)).then(onGone);
         }}
       />
-    </div>
+    </Card>
   );
 }

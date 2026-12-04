@@ -1,7 +1,19 @@
 import { type ReactNode } from "react";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "./shadcn/input-group";
+import { ToggleGroup, ToggleGroupItem } from "./shadcn/toggle-group";
 import type { AppConfig } from "../lib/api";
 import { useApp } from "../lib/store";
-import { compactInput, cx, Explain, type HelpTerm } from "./ui";
+import { Field, FieldContent, FieldDescription, FieldTitle } from "./shadcn/field";
+import {
+  Item as ShItem,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "./shadcn/item";
+import { Button, cx, Explain, type HelpTerm, Input } from "./ui";
 
 /**
  * Settings-style rows shared by Settings, Energy and Computer: a titled group, one row per
@@ -13,9 +25,6 @@ export const DAYS = {
 };
 
 export type Props = { c: AppConfig; save: (next: AppConfig) => Promise<void> };
-
-/** Small inputs for short values (time, price, watts): never a full-width box. */
-export const compact = compactInput;
 
 /** A titled block of rows. `aside`: a live reading or an action on the heading's right. */
 export function Group({
@@ -40,9 +49,9 @@ export function Group({
           {aside && <div className="text-xs text-faint">{aside}</div>}
         </div>
       )}
-      <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--highlight)]">
+      <ItemGroup className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--highlight)]">
         {children}
-      </div>
+      </ItemGroup>
     </section>
   );
 }
@@ -77,24 +86,25 @@ export function Item({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-13 items-center gap-3.5 px-4 py-2.5">
+    <ShItem className="min-h-13 flex-nowrap gap-3.5 rounded-none px-4 py-2.5">
       {icon && (
-        <span
+        <ItemMedia
           aria-hidden
-          className={cx(
-            "flex w-5 shrink-0 justify-center [&>svg]:size-[18px] [&>svg]:stroke-[2]",
-            TONES[tone],
-          )}
+          className={cx("w-5 [&_svg]:size-[18px] [&_svg]:stroke-[2]", TONES[tone])}
         >
           {icon}
-        </span>
+        </ItemMedia>
       )}
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm text-fg">{label}</span>
-        {hint && <span className="mt-0.5 block text-xs leading-relaxed text-faint">{hint}</span>}
-      </span>
-      {children && <div className="shrink-0">{children}</div>}
-    </div>
+      <ItemContent className="min-w-0 gap-0.5">
+        <ItemTitle className="font-normal text-fg">{label}</ItemTitle>
+        {hint && (
+          <ItemDescription className="line-clamp-none text-xs leading-relaxed text-faint">
+            {hint}
+          </ItemDescription>
+        )}
+      </ItemContent>
+      {children && <ItemActions className="shrink-0">{children}</ItemActions>}
+    </ShItem>
   );
 }
 
@@ -117,13 +127,17 @@ export function SubField({
   children: ReactNode;
 }) {
   return (
-    <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
-      <span className="text-sm text-muted sm:pt-2">{label}</span>
-      <div className="min-w-0">
+    <Field className="grid gap-x-4 gap-y-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+      <FieldTitle className="font-normal text-muted sm:pt-2">{label}</FieldTitle>
+      <FieldContent className="min-w-0">
         {children}
-        {hint && <p className="mt-1.5 text-xs leading-relaxed text-faint">{hint}</p>}
-      </div>
-    </div>
+        {hint && (
+          <FieldDescription className="mt-1 text-xs leading-relaxed text-faint">
+            {hint}
+          </FieldDescription>
+        )}
+      </FieldContent>
+    </Field>
   );
 }
 
@@ -137,15 +151,16 @@ export function StepButton({
   disabled?: boolean;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size="icon-sm"
       onClick={onClick}
       disabled={disabled}
       aria-label={label === "+" ? "+5 °C" : "−5 °C"}
-      className="press flex size-8 items-center justify-center rounded-full border border-line-strong text-base text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+      className="press rounded-full text-base text-muted"
     >
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -171,10 +186,10 @@ export function NumberField({
     return v.trim() === "" || !Number.isFinite(n) ? null : n;
   };
   return (
-    <label className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line-strong bg-bg/60 px-2.5 text-sm transition-[border-color,box-shadow] duration-200 focus-within:border-accent focus-within:shadow-[0_0_0_4px_var(--accent-soft)]">
-      {prefix && <span className="text-faint">{prefix}</span>}
-      <input
-        className="num w-14 bg-transparent text-right text-fg placeholder:text-faint focus:outline-none"
+    <InputGroup className="w-auto">
+      {prefix && <InputGroupAddon className="font-normal text-faint">{prefix}</InputGroupAddon>}
+      <InputGroupInput
+        className="num w-14 flex-none text-right"
         inputMode="decimal"
         aria-label={label}
         placeholder={placeholder}
@@ -191,8 +206,12 @@ export function NumberField({
           if (v !== value) onCommit(v);
         }}
       />
-      {suffix && <span className="text-xs text-faint">{suffix}</span>}
-    </label>
+      {suffix && (
+        <InputGroupAddon align="inline-end" className="text-xs font-normal text-faint">
+          {suffix}
+        </InputGroupAddon>
+      )}
+    </InputGroup>
   );
 }
 
@@ -212,24 +231,25 @@ export function Toggles({
   onChange: (v: boolean[]) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <ToggleGroup
+      type="multiple"
+      spacing={1.5}
+      value={labels.map((_, i) => String(i)).filter((i) => value[+i])}
+      onValueChange={(on) => onChange(labels.map((_, i) => on.includes(String(i))))}
+      className="flex-wrap"
+    >
       {labels.map((d, i) => (
-        <button
+        <ToggleGroupItem
           key={i}
-          type="button"
-          aria-pressed={value[i]}
-          onClick={() => onChange(value.map((v, j) => (j === i ? !v : v)))}
-          className={cx(
-            "press h-8 min-w-11 rounded-full border px-2.5 text-xs font-medium transition-colors",
-            value[i]
-              ? "border-accent/30 bg-accent-soft text-accent"
-              : "border-line text-faint hover:border-line-strong hover:text-fg",
-          )}
+          value={String(i)}
+          variant="outline"
+          size="sm"
+          className="press min-w-11 rounded-full! border-line px-2.5 text-xs text-faint shadow-none hover:border-line-strong hover:bg-transparent hover:text-fg data-[state=on]:border-accent/30 data-[state=on]:bg-accent-soft data-[state=on]:text-accent"
         >
           {d}
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }
 
@@ -250,11 +270,11 @@ export function TextField({
   wide?: boolean;
 }) {
   return (
-    <input
+    <Input
       key={value}
       aria-label={label}
       type={secret ? "password" : "text"}
-      className={cx(compact, wide ? "w-full" : "w-40")}
+      className={wide ? "w-full" : "w-40"}
       spellCheck={false}
       autoComplete="off"
       placeholder={placeholder}

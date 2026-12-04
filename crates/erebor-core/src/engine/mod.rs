@@ -647,8 +647,8 @@ impl Engine {
     /// Push a problem to the user's phone, at most once per code every 10 minutes, on a
     /// thread of its own (a slow server never stalls the engine).
     fn push(&mut self, code: &str, detail: Option<&str>) {
-        let n = &self.config.notify;
-        if !notify::has_telegram(n) || notify::quiet_now(n) {
+        let phones = crate::remote::push_tokens(&self.data_dir);
+        if phones.is_empty() || notify::quiet_now(&self.config.notify) {
             return;
         }
         // Only what needs the person: what Erebor fixes by itself stays in the app.
@@ -663,8 +663,10 @@ impl Engine {
             return;
         }
         self.pushed.insert(code.to_string(), Instant::now());
-        let (n, title) = (n.clone(), format!("{} · {headline}", self.worker_label()));
-        std::thread::spawn(move || notify::send(&n, &title, &body));
+        let title = format!("{} · {headline}", self.worker_label());
+        std::thread::spawn(move || {
+            let _ = notify::expo(&phones, &title, &body);
+        });
     }
 
     /// This PC as the pool sees it.
@@ -676,16 +678,16 @@ impl Engine {
         }
     }
 
-    /// Channels, title and body of a test message; sent by the caller outside the lock.
-    pub fn test_notify(&self) -> Result<(crate::config::Notify, String, String), String> {
-        let n = &self.config.notify;
-        if n.telegram_token.is_empty() || n.telegram_chat.is_empty() {
+    /// Paired phones, title and body of a test push; sent by the caller outside the lock.
+    pub fn test_notify(&self) -> Result<(Vec<String>, String, String), String> {
+        let phones = crate::remote::push_tokens(&self.data_dir);
+        if phones.is_empty() {
             return Err("notify_not_configured".into());
         }
         let (headline, body) =
             notify::message(&self.config.language, "test", None).unwrap_or_default();
         Ok((
-            n.clone(),
+            phones,
             format!("{} · {headline}", self.worker_label()),
             body,
         ))
@@ -724,9 +726,9 @@ fn kill_orphan(data_dir: &Path) {
     else {
         return;
     };
-    let mut sys = sysinfo::System::new();
+    let mut sys = crate::sys::System::new();
     sys.refresh_processes();
-    if let Some(p) = sys.process(sysinfo::Pid::from_u32(pid)) {
+    if let Some(p) = sys.process(crate::sys::Pid::from_u32(pid)) {
         let name = p.name().to_ascii_lowercase();
         if MinerKind::ALL.iter().any(|k| name.contains(k.dir_prefix())) {
             p.kill();

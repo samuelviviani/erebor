@@ -1,11 +1,12 @@
 import { Lightbulb, Sparkles, X } from "lucide-react";
+import { Skeleton } from "./shadcn/skeleton";
 import { useState } from "react";
 import { useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { useCoinChange } from "./CoinChange";
 import { CoinIcon } from "./CoinIcon";
 import { payoutMode } from "./PayoutChoice";
-import { Button, cx, Explain } from "./ui";
+import { Button, Card, cx, Explain, Tip } from "./ui";
 
 /** Below this gain the current setup counts as "already the best". */
 const MIN_GAIN = 5;
@@ -37,7 +38,7 @@ export function CoinAdvice({
   const { config, status, setPage } = useApp();
   const { ask, dialog } = useCoinChange();
   const [hidden, setHidden] = useState(readHidden);
-  if (!config || !status) return <div className="skeleton h-24" />;
+  if (!config || !status) return <Skeleton className="h-24" />;
   const a = status.advice;
   const coin = status.coin;
   const auto = status.autoCoin;
@@ -123,7 +124,7 @@ export function CoinAdvice({
   return (
     <div className="space-y-3">
       {card && (
-        <div className="panel flex items-center gap-4 p-4">
+        <Card className="flex items-center gap-4 p-4">
           <span className="relative shrink-0">
             <CoinIcon id={coin.id} size={44} className="shadow-[0_6px_16px_-6px_rgb(0_0_0/0.6)]" />
             {auto && (
@@ -150,7 +151,7 @@ export function CoinAdvice({
               {t("advice.change")}
             </Button>
           )}
-        </div>
+        </Card>
       )}
       {showTip && (
         <div
@@ -170,7 +171,7 @@ export function CoinAdvice({
           <Explain term="auto" align="right" />
           {tip.action && (
             <Button
-              variant="primary"
+              variant="default"
               size="sm"
               className="w-full sm:w-auto"
               onClick={tip.action.run}
@@ -178,15 +179,17 @@ export function CoinAdvice({
               {tip.action.label}
             </Button>
           )}
-          <button
-            type="button"
-            onClick={hide}
-            aria-label={t("advice.hide")}
-            title={t("advice.hide")}
-            className="-mt-0.5 -mr-1 flex size-7 shrink-0 items-center justify-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-fg"
-          >
-            <X className="size-3.5" aria-hidden />
-          </button>
+          <Tip content={t("advice.hide")}>
+            <button
+              type="button"
+              onClick={hide}
+              aria-label={t("advice.hide")}
+
+              className="-mt-0.5 -mr-1 flex size-7 shrink-0 items-center justify-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-fg"
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
+          </Tip>
         </div>
       )}
       {dialog}

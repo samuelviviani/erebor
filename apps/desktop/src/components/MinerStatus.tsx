@@ -5,7 +5,7 @@ import { hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { CoinIcon } from "./CoinIcon";
-import { cx } from "./ui";
+import { cx, Tip } from "./ui";
 
 type Phase = "running" | "paused" | "error" | "stopped";
 
@@ -179,21 +179,23 @@ export function StatusBar({ control = true }: { control?: boolean }) {
         </span>
       </div>
       {status && control && (
-        <button
-          type="button"
-          onClick={toggle}
-          disabled={busy || (!active && !!status.startBlocker)}
-          aria-label={active ? t("dash.stop.long") : t("dash.start.long")}
-          title={active ? t("dash.stop.long") : t("dash.start.long")}
-          className="group press shrink-0 rounded-full disabled:opacity-50"
-        >
-          <PowerKnob
-            running={state === "running"}
-            paused={state === "paused" || held}
-            busy={busy || phase.busy}
-            size="sm"
-          />
-        </button>
+        <Tip content={active ? t("dash.stop.long") : t("dash.start.long")}>
+          <button
+            type="button"
+            onClick={toggle}
+            disabled={busy || (!active && !!status.startBlocker)}
+            aria-label={active ? t("dash.stop.long") : t("dash.start.long")}
+
+            className="group press shrink-0 rounded-full disabled:opacity-50"
+          >
+            <PowerKnob
+              running={state === "running"}
+              paused={state === "paused" || held}
+              busy={busy || phase.busy}
+              size="sm"
+            />
+          </button>
+        </Tip>
       )}
     </div>
   );

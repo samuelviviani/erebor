@@ -1,9 +1,9 @@
 //! Hardware detection and live readings, with platform-specific adapters.
 //! Anything the OS does not expose is reported as `None`, never guessed.
 
+use crate::sys::{Components, System};
 use serde::Serialize;
 use std::process::Stdio;
-use sysinfo::{Components, System};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

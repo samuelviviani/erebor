@@ -1,4 +1,5 @@
 import { Trash2 } from "lucide-react";
+import { Tip } from "./ui";
 import { useEffect, useState } from "react";
 import {
   api,
@@ -11,7 +12,7 @@ import {
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { useLang } from "./fleet";
-import { Button, cx, Field, inputClass, Modal, Toggle } from "./ui";
+import { Button, Field, Input, Modal, Select, Toggle } from "./ui";
 
 /**
  * "Change settings…" for one device or a selection: the fields of a mining setup, applied
@@ -81,7 +82,7 @@ export function ChangeSettings({
             {t("cancel")}
           </Button>
           <Button
-            variant="primary"
+            variant="default"
             loading={busy}
             disabled={empty || (save && !name.trim())}
             onClick={apply}
@@ -95,38 +96,36 @@ export function ChangeSettings({
         {profiles.length > 0 && (
           <div className="flex items-end gap-2">
             <Field label={t("fleet.change.from")}>
-              <select
-                className={inputClass}
-                value={from?.id ?? ""}
-                onChange={(e) => {
-                  const p = profiles.find((x) => String(x.id) === e.target.value) ?? null;
+              <Select
+                value={from ? String(from.id) : ""}
+                onChange={(v) => {
+                  const p = profiles.find((x) => String(x.id) === v) ?? null;
                   setFrom(p);
                   setName(p?.name ?? "");
                   setSeed(seed + 1);
                 }}
-              >
-                <option value="">{t("fleet.change.fromNone")}</option>
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                items={[
+                  { value: "", label: t("fleet.change.fromNone") },
+                  ...profiles.map((p) => ({ value: String(p.id), label: p.name })),
+                ]}
+              />
             </Field>
             {from && (
-              <Button
-                variant="ghost"
-                aria-label={t("fleet.profiles.delete")}
-                title={t("fleet.profiles.delete")}
-                onClick={() =>
-                  fleet
-                    .deleteProfile(from.id)
-                    .then(() => (setFrom(null), setName(""), load()))
-                    .catch((e) => toast("error", translateError(lang, errorText(e))))
-                }
-              >
-                <Trash2 />
-              </Button>
+              <Tip content={t("fleet.profiles.delete")}>
+                <Button
+                  variant="ghost"
+                  aria-label={t("fleet.profiles.delete")}
+
+                  onClick={() =>
+                    fleet
+                      .deleteProfile(from.id)
+                      .then(() => (setFrom(null), setName(""), load()))
+                      .catch((e) => toast("error", translateError(lang, errorText(e))))
+                  }
+                >
+                  <Trash2 />
+                </Button>
+              </Tip>
             )}
           </div>
         )}
@@ -140,8 +139,7 @@ export function ChangeSettings({
           />
           {save && (
             <Field label={t("fleet.profiles.name")}>
-              <input
-                className={inputClass}
+              <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={t("fleet.profiles.name.ph")}
@@ -242,8 +240,7 @@ export function Fields({
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("fleet.coin")} hint={t("fleet.profiles.coin.hint")}>
-          <input
-            className={inputClass}
+          <Input
             value={coin}
             onChange={(e) => setCoin(e.target.value)}
             placeholder="AUTO, XMR, RVN…"
@@ -251,19 +248,19 @@ export function Fields({
           />
         </Field>
         <Field label={t("fleet.pool")}>
-          <select className={inputClass} value={pool} onChange={(e) => setPool(e.target.value)}>
-            <option value="">{t("fleet.profiles.keep")}</option>
-            {catalog.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={pool}
+            onChange={setPool}
+            items={[
+              { value: "", label: t("fleet.profiles.keep") },
+              ...catalog.map((x) => ({ value: x.id, label: x.name })),
+            ]}
+          />
         </Field>
       </div>
       <Field label={t("fleet.wallet")} hint={t("fleet.wallet.hint")}>
-        <input
-          className={cx(inputClass, "num")}
+        <Input
+          className="num"
           value={wallet}
           onChange={(e) => setWallet(e.target.value)}
           spellCheck={false}
@@ -272,8 +269,7 @@ export function Fields({
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label={t("fleet.worker")} hint={t("fleet.profiles.worker.hint")}>
-          <input
-            className={inputClass}
+          <Input
             value={worker}
             onChange={(e) => setWorker(e.target.value)}
             placeholder="{device}"
@@ -281,18 +277,20 @@ export function Fields({
           />
         </Field>
         <Field label={t("fleet.preset")}>
-          <select className={inputClass} value={preset} onChange={(e) => setPreset(e.target.value)}>
-            <option value="">{t("fleet.profiles.keep")}</option>
-            {(["eco", "balanced", "performance"] as const).map((x) => (
-              <option key={x} value={x}>
-                {t(`hw.mode.${x}`)}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={preset}
+            onChange={setPreset}
+            items={[
+              { value: "", label: t("fleet.profiles.keep") },
+              ...(["eco", "balanced", "performance"] as const).map((x) => ({
+                value: x,
+                label: t(`hw.mode.${x}`),
+              })),
+            ]}
+          />
         </Field>
         <Field label={t("hw.maxTemp")}>
-          <input
-            className={inputClass}
+          <Input
             inputMode="numeric"
             value={maxTemp}
             onChange={(e) => setMaxTemp(e.target.value.replace(/\D/g, ""))}
@@ -313,8 +311,7 @@ export function Fields({
       />
       <h3 className="pt-2 text-sm font-semibold text-fg">{t("fleet.profiles.asics")}</h3>
       <Field label={t("fleet.asic.url")}>
-        <input
-          className={inputClass}
+        <Input
           value={asicUrl}
           onChange={(e) => setAsicUrl(e.target.value)}
           placeholder="stratum+tcp://pool.example:3333"
@@ -323,8 +320,7 @@ export function Fields({
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label={t("fleet.asic.user")}>
-          <input
-            className={inputClass}
+          <Input
             value={asicUser}
             onChange={(e) => setAsicUser(e.target.value)}
             placeholder="bc1q….{device}"
@@ -332,16 +328,10 @@ export function Fields({
           />
         </Field>
         <Field label={t("fleet.asic.password")}>
-          <input
-            className={inputClass}
-            value={asicPass}
-            onChange={(e) => setAsicPass(e.target.value)}
-            placeholder="x"
-          />
+          <Input value={asicPass} onChange={(e) => setAsicPass(e.target.value)} placeholder="x" />
         </Field>
         <Field label={t("fleet.profiles.algo")}>
-          <input
-            className={inputClass}
+          <Input
             value={algo}
             onChange={(e) => setAlgo(e.target.value)}
             placeholder="sha256d"

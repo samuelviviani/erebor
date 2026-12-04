@@ -3,6 +3,17 @@ import "@testing-library/jest-dom/vitest";
 // jsdom has no layout: scrolling to a part of a page does nothing (tests spy on it).
 Element.prototype.scrollIntoView ??= function () {};
 Element.prototype.scrollTo ??= function () {};
+// Recharts (shadcn Chart) sizes itself with a ResizeObserver, which jsdom lacks.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+// Input OTP probes for password-manager badges; jsdom has no layout to hit-test.
+document.elementFromPoint ??= () => null;
+// Radix Select captures the pointer; jsdom has no pointer capture.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.releasePointerCapture ??= function () {};
 
 // The quick guide opens on first launch; tests that need it clear this flag.
 beforeEach(() => localStorage.setItem("erebor.guideSeen", "1"));

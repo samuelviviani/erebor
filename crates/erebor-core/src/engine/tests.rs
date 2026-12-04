@@ -656,6 +656,23 @@ fn power_is_the_measured_draw_of_the_mining_device() {
 }
 
 #[test]
+fn stored_temperature_is_the_mining_part_not_always_the_cpu() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let gpu = |t| crate::hardware::GpuLive {
+        temp_c: t,
+        ..Default::default()
+    };
+    e.live.cpu_temp_c = Some(45.0);
+    e.live.gpus = vec![gpu(Some(61.0)), gpu(None), gpu(Some(70.0))];
+    assert_eq!(e.mining_temp(Device::Cpu), Some(45.0));
+    assert_eq!(e.mining_temp(Device::Gpu), Some(70.0));
+    // A card without a sensor: no figure rather than the CPU's.
+    e.live.gpus = vec![gpu(None)];
+    assert_eq!(e.mining_temp(Device::Gpu), None);
+}
+
+#[test]
 fn mining_waits_while_a_listed_program_runs() {
     let d = tempfile::tempdir().unwrap();
     let (mut e, s) = engine(d.path(), false);

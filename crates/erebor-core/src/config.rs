@@ -484,12 +484,11 @@ pub struct CoinPoolChoice {
     pub backup: String,
 }
 
-/// Where problems are pushed. Empty Telegram fields: that channel is off.
+/// When problems are pushed (system notifications, paired phones). Old configs may still
+/// carry `telegramToken`/`telegramChat`: unknown fields, ignored and dropped on save.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Notify {
-    pub telegram_token: String,
-    pub telegram_chat: String,
     /// System notifications from the desktop app.
     pub desktop: bool,
     /// No notification between `quiet_start` and `quiet_end` (minutes from midnight).
@@ -503,8 +502,6 @@ pub struct Notify {
 impl Default for Notify {
     fn default() -> Self {
         Self {
-            telegram_token: String::new(),
-            telegram_chat: String::new(),
             desktop: true,
             quiet: false,
             quiet_start: 23 * 60,
@@ -665,14 +662,6 @@ impl AppConfig {
         }
         if self.energy.heating_credit_percent > 100 {
             return Err("energy.heatingCreditPercent: 0..100".into());
-        }
-        let n = &self.notify;
-        if !n
-            .telegram_token
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == ':' || c == '_' || c == '-')
-        {
-            return Err("notify.telegramToken: invalid".into());
         }
         let th = &self.energy.thermostat;
         if th.enabled {
@@ -836,7 +825,7 @@ impl AppConfig {
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let tmp = path.with_extension("json.tmp");
         let data = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        // Owner-only: it holds the Telegram bot token and the meter/thermostat tokens.
+        // Owner-only: it holds the meter/thermostat tokens.
         let _ = std::fs::remove_file(&tmp);
         let mut o = std::fs::OpenOptions::new();
         o.write(true).create_new(true);

@@ -1,22 +1,60 @@
 import NumberFlow from "@number-flow/react";
-import { CircleHelp, Loader2, X } from "lucide-react";
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ButtonHTMLAttributes,
-  type ReactNode,
-} from "react";
+import { CircleHelp, X } from "lucide-react";
+import { useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useT } from "../lib/i18n";
+import { cn } from "../lib/utils";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "./shadcn/alert-dialog";
+import { Alert } from "./shadcn/alert";
+import { Button } from "./shadcn/button";
+import { Card as ShCard } from "./shadcn/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./shadcn/dialog";
+import { Empty as ShEmpty, EmptyDescription, EmptyMedia } from "./shadcn/empty";
+import { Field as ShField, FieldDescription, FieldLabel } from "./shadcn/field";
+import { Label } from "./shadcn/label";
+import { Popover, PopoverContent, PopoverTrigger } from "./shadcn/popover";
+import {
+  Select as ShSelect,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./shadcn/select";
+import { Sheet, SheetContent } from "./shadcn/sheet";
+import { Switch } from "./shadcn/switch";
+import { ToggleGroup, ToggleGroupItem } from "./shadcn/toggle-group";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./shadcn/tooltip";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cx("panel p-5", className)}>{children}</section>;
+  return (
+    <ShCard
+      className={cn(
+        "block rounded-3xl border-line p-5 shadow-[var(--highlight),var(--shadow)]",
+        className,
+      )}
+    >
+      {children}
+    </ShCard>
+  );
 }
 
 export function CardTitle({
@@ -104,8 +142,8 @@ export type HelpTerm =
   | "backupPool";
 
 /**
- * "?" button that opens a short, plain-language explanation. Click, Enter or Space
- * opens it; Escape or a click outside closes it.
+ * "?" button that opens a short, plain-language explanation (shadcn Popover: click, Enter
+ * or Space opens it; Escape or a click outside closes it).
  */
 export function Explain({
   term,
@@ -115,168 +153,95 @@ export function Explain({
   align?: "center" | "left" | "right";
 }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) =>
-      ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
-  const pos = {
-    center: "left-1/2 -translate-x-1/2",
-    left: "-left-2",
-    right: "-right-2",
-  }[align];
   return (
-    <span ref={ref} className="relative inline-flex align-middle font-sans">
-      <button
-        type="button"
+    <Popover>
+      <PopoverTrigger
         aria-label={`${t("help.what")} ${t(`help.${term}.title`)}`}
-        aria-expanded={open}
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen(!open);
-        }}
-        className={cx(
-          "inline-flex rounded-full text-faint transition-colors duration-200 hover:text-accent",
-          open && "text-accent",
-        )}
+        onClick={(e) => e.stopPropagation()}
+        className="inline-flex rounded-full align-middle font-sans text-faint transition-colors duration-200 hover:text-accent data-[state=open]:text-accent"
       >
         <CircleHelp className="size-[15px]" aria-hidden />
-      </button>
-      {open && (
-        <span
-          role="dialog"
-          aria-label={t(`help.${term}.title`)}
-          className={cx(
-            "pop-in float absolute top-7 z-40 w-76 rounded-2xl p-4 text-left text-sm leading-relaxed font-normal tracking-normal text-muted normal-case",
-            pos,
-          )}
-        >
-          <span className="mb-1.5 block text-base font-semibold text-fg">
-            {t(`help.${term}.title`)}
-          </span>
-          {t(`help.${term}.body`)}
+      </PopoverTrigger>
+      <PopoverContent
+        role="dialog"
+        aria-label={t(`help.${term}.title`)}
+        align={({ center: "center", left: "start", right: "end" } as const)[align]}
+        className="w-76 text-left text-sm leading-relaxed font-normal tracking-normal text-muted normal-case"
+      >
+        <span className="mb-1.5 block text-base font-semibold text-fg">
+          {t(`help.${term}.title`)}
         </span>
-      )}
-    </span>
+        {t(`help.${term}.body`)}
+      </PopoverContent>
+    </Popover>
   );
 }
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "go" | "stop";
-type Size = "sm" | "md" | "lg";
+export { Button } from "./shadcn/button";
+export { Badge } from "./shadcn/badge";
+export { Input } from "./shadcn/input";
+export { Progress } from "./shadcn/progress";
+export { Switch } from "./shadcn/switch";
 
-/** The one button: pill-shaped, three sizes, a spring on press. */
-export function Button({
-  variant = "secondary",
-  size = "md",
-  loading,
-  className,
+/** A shadcn Tooltip on any element (hover or keyboard focus); no text, no tooltip. */
+export function Tip({
+  content,
   children,
-  ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: Variant;
-  size?: Size;
-  loading?: boolean;
-}) {
-  const styles: Record<Variant, string> = {
-    primary: "bg-accent-solid text-accent-fg hover:brightness-110",
-    secondary:
-      "border border-line-strong bg-surface-2 text-fg shadow-[var(--highlight)] hover:bg-surface-3",
-    ghost: "text-muted hover:bg-surface-2 hover:text-fg",
-    danger: "border border-danger/35 bg-danger/8 text-danger hover:bg-danger/15",
-    go: "bg-go text-bg hover:brightness-110",
-    stop: "bg-stop text-bg hover:brightness-110",
-  };
-  const sizes: Record<Size, string> = {
-    sm: "h-8 px-3 text-xs [&>svg]:size-3.5",
-    md: "h-9 px-4 text-sm [&>svg]:size-4",
-    lg: "h-12 px-6 text-base [&>svg]:size-[18px]",
-  };
-  return (
-    <button
-      type="button"
-      className={cx(
-        "inline-flex shrink-0 items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-[color,background-color,border-color,transform,filter,box-shadow] duration-200 ease-[var(--ease)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45",
-        styles[variant],
-        sizes[size],
-        className,
-      )}
-      disabled={rest.disabled || loading}
-      {...rest}
-    >
-      {loading && <Loader2 className="animate-spin" aria-hidden />}
-      {children}
-    </button>
-  );
-}
-
-export function Badge({
-  children,
-  tone = "neutral",
+  side,
 }: {
-  children: ReactNode;
-  tone?: "neutral" | "ok" | "warn" | "err";
+  content?: ReactNode;
+  children: ReactElement;
+  side?: "top" | "right" | "bottom" | "left";
 }) {
-  const t = {
-    neutral: "bg-surface-3 text-muted",
-    ok: "bg-go/12 text-go",
-    warn: "bg-warn/14 text-warn",
-    err: "bg-danger/14 text-danger",
-  }[tone];
+  if (content == null || content === "") return children;
   return (
-    <span
-      className={cx(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-semibold [&>svg]:size-3",
-        t,
-      )}
-    >
-      {children}
-    </span>
+    <TooltipProvider delayDuration={400}>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent side={side} sideOffset={4} className="max-w-72 rounded-lg bg-fg text-bg">
+          {content}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
-/** Bare switch (the row around it shows the label). The only switch in the app. */
-export function Switch({
-  label,
-  checked,
+/** Radix reserves "" for "no selection"; here it is an ordinary choice ("none", "keep", "all"). */
+const EMPTY = "\u0000";
+const enc = (v: string) => (v === "" ? EMPTY : v);
+
+/**
+ * A shadcn Select over a flat list of choices. `label` names it for screen readers when no
+ * Field is around it.
+ */
+export function Select({
+  value,
   onChange,
-  disabled,
+  items,
+  label,
+  className,
+  size,
 }: {
-  label: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  disabled?: boolean;
+  value: string;
+  onChange: (v: string) => void;
+  items: { value: string; label: ReactNode }[];
+  label?: string;
+  className?: string;
+  size?: "sm" | "default";
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cx(
-        "relative block h-[26px] w-[44px] shrink-0 rounded-full transition-colors duration-300 disabled:opacity-45",
-        checked
-          ? "bg-accent-solid shadow-[inset_0_1px_2px_rgb(0_0_0/0.15)]"
-          : "bg-surface-3 shadow-[inset_0_0_0_1px_var(--border-strong)]",
-      )}
-    >
-      <span
-        className={cx(
-          "absolute top-[3px] left-[3px] size-5 rounded-full bg-white shadow-[0_2px_6px_rgb(0_0_0/0.3)] transition-transform duration-300 ease-[var(--spring)]",
-          checked && "translate-x-[18px]",
-        )}
-      />
-    </button>
+    <ShSelect value={enc(value)} onValueChange={(v) => onChange(v === EMPTY ? "" : v)}>
+      <SelectTrigger aria-label={label} size={size} className={cn("w-full", className)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent position="popper" className="rounded-xl">
+        {items.map((i) => (
+          <SelectItem key={i.value} value={enc(i.value)} className="rounded-lg">
+            {i.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </ShSelect>
   );
 }
 
@@ -294,19 +259,27 @@ export function Toggle({
   description?: string;
   disabled?: boolean;
 }) {
+  const id = useId();
   return (
     <div className={cx("flex items-center justify-between gap-4 py-2", disabled && "opacity-50")}>
-      <span className="min-w-0">
+      <Label htmlFor={id} className="block min-w-0 font-normal">
         <span className="block text-sm">{label}</span>
         {description && (
           <span className="mt-0.5 block text-xs leading-relaxed text-faint">{description}</span>
         )}
-      </span>
-      <Switch label={label} checked={checked} onChange={onChange} disabled={disabled} />
+      </Label>
+      <Switch
+        id={id}
+        aria-label={label}
+        checked={checked}
+        onCheckedChange={onChange}
+        disabled={disabled}
+      />
     </div>
   );
 }
 
+/** A label above its control (the control sits inside the label, so they are linked). */
 export function Field({
   label,
   hint,
@@ -317,24 +290,21 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-muted">{label}</span>
-      {children}
-      {hint && <span className="mt-1.5 block text-xs leading-relaxed text-faint">{hint}</span>}
-    </label>
+    <ShField className="gap-1.5">
+      <FieldLabel className="block font-normal">
+        <span className="mb-1.5 block text-sm font-medium text-muted">{label}</span>
+        {children}
+      </FieldLabel>
+      {hint && (
+        <FieldDescription className="text-xs leading-relaxed text-faint">{hint}</FieldDescription>
+      )}
+    </ShField>
   );
 }
 
-export const inputClass =
-  "h-11 w-full rounded-xl border border-line-strong bg-bg/60 px-3.5 text-sm text-fg transition-[border-color,box-shadow] duration-200 placeholder:text-faint focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] focus:outline-none disabled:opacity-60 aria-[invalid=true]:border-danger/60";
-
-/** Short inputs (time, price, watts): never a full-width box. */
-export const compactInput =
-  "h-9 rounded-xl border border-line-strong bg-bg/60 px-2.5 text-sm text-fg transition-[border-color,box-shadow] duration-200 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] focus:outline-none";
-
 /**
- * Segmented control with a thumb that slides to the chosen option (measured, so labels of
- * any width work). Arrow keys move the choice like a native radio group.
+ * Segmented control (shadcn ToggleGroup, one choice) with a thumb that slides to the
+ * chosen option, measured so labels of any width work.
  */
 export function Segmented<T extends string>({
   value,
@@ -363,17 +333,14 @@ export function Segmented<T extends string>({
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [idx, labels]);
-  const move = (i: number) => {
-    const n = options.length;
-    const next = (i + n) % n;
-    refs.current[next]?.focus();
-    onChange(options[next].value);
-  };
   return (
-    <div
-      role="radiogroup"
+    <ToggleGroup
+      type="single"
+      value={value}
+      // Clicking the chosen option again would clear it: a segmented control always has one.
+      onValueChange={(v) => v && onChange(v as T)}
       aria-label={label}
-      className="relative inline-flex max-w-full rounded-full bg-surface-2 p-[3px]"
+      className="relative max-w-full rounded-full bg-surface-2 p-[3px]"
     >
       {thumb && thumb.w > 0 && (
         <span
@@ -383,33 +350,25 @@ export function Segmented<T extends string>({
         />
       )}
       {options.map((o, i) => (
-        <button
-          key={o.value}
-          ref={(el) => {
-            refs.current[i] = el;
-          }}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          aria-label={o.title}
-          title={o.title}
-          tabIndex={i === idx || (idx < 0 && i === 0) ? 0 : -1}
-          onClick={() => onChange(o.value)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowRight" || e.key === "ArrowDown") (e.preventDefault(), move(i + 1));
-            if (e.key === "ArrowLeft" || e.key === "ArrowUp") (e.preventDefault(), move(i - 1));
-          }}
-          className={cx(
-            "press relative z-10 inline-flex items-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors duration-200 [&>svg]:size-3.5",
-            size === "sm" ? "h-7 px-3 text-xs" : "h-8 px-3.5 text-sm",
-            value === o.value ? "text-fg" : "text-muted hover:text-fg",
-          )}
-        >
-          {o.icon}
-          {o.label}
-        </button>
+        <Tip key={o.value} content={o.title}>
+          <ToggleGroupItem
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
+            value={o.value}
+            aria-label={o.title}
+            className={cx(
+              "press relative z-10 min-w-0 gap-1.5 rounded-full! font-medium whitespace-nowrap hover:bg-transparent data-[state=on]:bg-transparent [&>svg]:size-3.5",
+              size === "sm" ? "h-7 px-3 text-xs" : "h-8 px-3.5 text-sm",
+              value === o.value ? "text-fg" : "text-muted hover:text-fg",
+            )}
+          >
+            {o.icon}
+            {o.label}
+          </ToggleGroupItem>
+        </Tip>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }
 
@@ -444,32 +403,30 @@ export function Flag({ lang }: { lang: "en" | "it" }) {
   );
 }
 
-export function Progress({ value }: { value: number }) {
-  return (
-    <div
-      className="h-1.5 w-full overflow-hidden rounded-full bg-surface-3"
-      role="progressbar"
-      aria-valuenow={Math.round(value * 100)}
-      aria-valuemin={0}
-      aria-valuemax={100}
-    >
-      <div
-        className="bar-live h-full w-full rounded-full transition-transform duration-300 ease-[var(--ease)]"
-        style={{ transform: `translateX(${Math.max(3, Math.round(value * 100)) - 100}%)` }}
-      />
-    </div>
-  );
-}
-
 export function Empty({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 py-10 text-center text-sm text-faint">
-      {icon && <IconTile tone="neutral">{icon}</IconTile>}
-      {children}
-    </div>
+    <ShEmpty className="gap-3 py-10 text-sm text-faint md:p-6">
+      {icon && (
+        <EmptyMedia
+          variant="icon"
+          className="mb-0 size-9 rounded-xl text-muted [&_svg:not([class*='size-'])]:size-[18px]"
+        >
+          {icon}
+        </EmptyMedia>
+      )}
+      <EmptyDescription className="text-faint">{children}</EmptyDescription>
+    </ShEmpty>
   );
 }
 
+const NOTICE: Record<"neutral" | "ok" | "warn" | "err", [string, string]> = {
+  neutral: ["border-line bg-surface-2/70 text-muted", "text-faint"],
+  ok: ["border-accent/25 bg-accent-soft text-fg", "text-accent"],
+  warn: ["border-warn/25 bg-warn/8 text-fg", "text-warn"],
+  err: ["border-danger/25 bg-danger/8 text-fg", "text-danger"],
+};
+
+/** An inline message (shadcn Alert) tinted by meaning. */
 export function Notice({
   tone = "neutral",
   icon,
@@ -479,23 +436,15 @@ export function Notice({
   icon?: ReactNode;
   children: ReactNode;
 }) {
-  const t = {
-    neutral: "border-line bg-surface-2/70 text-muted",
-    ok: "border-accent/25 bg-accent-soft text-fg",
-    warn: "border-warn/25 bg-warn/8 text-fg",
-    err: "border-danger/25 bg-danger/8 text-fg",
-  }[tone];
-  const ic = {
-    neutral: "text-faint",
-    ok: "text-accent",
-    warn: "text-warn",
-    err: "text-danger",
-  }[tone];
   return (
-    <div className={cx("flex gap-3 rounded-2xl border px-4 py-3 text-sm leading-relaxed", t)}>
-      {icon && <span className={cx("mt-0.5 shrink-0 [&>svg]:size-4", ic)}>{icon}</span>}
-      <div className="min-w-0 flex-1">{children}</div>
-    </div>
+    <Alert
+      // Only problems interrupt a screen reader; the rest is plain text on the page.
+      role={tone === "err" ? "alert" : "note"}
+      className={cx("rounded-2xl leading-relaxed has-[>svg]:gap-x-3", NOTICE[tone][0])}
+    >
+      {icon && <span className={cx("mt-0.5 [&>svg]:size-4", NOTICE[tone][1])}>{icon}</span>}
+      <div className={cx("min-w-0", icon ? "col-start-2" : "col-span-2")}>{children}</div>
+    </Alert>
   );
 }
 
@@ -508,7 +457,10 @@ export function Row({ label, children }: { label: ReactNode; children: ReactNode
   );
 }
 
-/** Accessible modal sheet (native <dialog>): Escape closes, focus stays inside, dimmed backdrop. */
+/** Modal sheet (shadcn Dialog): Escape and a click outside close it, focus stays inside. */
+/** The floating panels (notifications, "Stop for…"): frosted glass over the page. */
+export const PANEL = "glass flex flex-col gap-0 overflow-hidden rounded-2xl p-0 outline-none";
+
 export function Modal({
   open,
   onClose,
@@ -518,6 +470,7 @@ export function Modal({
   actions,
   closeLabel,
   wide,
+  sheet,
 }: {
   open: boolean;
   onClose: () => void;
@@ -527,66 +480,70 @@ export function Modal({
   actions?: ReactNode;
   closeLabel: string;
   wide?: boolean;
+  /** A panel from the right (shadcn Sheet) for long forms, instead of a centred dialog. */
+  sheet?: boolean;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    const d = ref.current;
-    if (!d || !open || d.open) return;
-    // Real modal (backdrop, focus trap) where supported; plain open elsewhere (tests).
-    if (typeof d.showModal === "function") d.showModal();
-    else d.setAttribute("open", "");
-    // Focus the sheet itself, not its first button: no ring on the close button at open;
-    // Tab still reaches every control.
-    d.focus();
-  }, [open]);
-  if (!open) return null;
+  // Sheet is built on the same Radix Dialog: only the root and the panel differ.
+  const Root = sheet ? Sheet : Dialog;
+  const Content = sheet ? SheetContent : DialogContent;
   return (
-    <dialog
-      ref={ref}
-      tabIndex={-1}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      aria-labelledby={titleId}
-      className={cx(
-        "sheet fixed inset-0 z-50 m-auto max-h-[calc(100vh-48px)] overflow-hidden rounded-3xl border border-line bg-surface p-0 text-fg shadow-[var(--shadow-lg)] outline-none",
-        wide ? "w-[min(600px,calc(100vw-32px))]" : "w-[min(440px,calc(100vw-32px))]",
-      )}
-    >
-      <div className="flex max-h-[calc(100vh-50px)] flex-col">
-        <div className="flex items-start gap-4 px-7 pt-7">
+    <Root open={open} onOpenChange={(o) => !o && onClose()}>
+      <Content
+        showCloseButton={false}
+        aria-describedby={undefined}
+        // No focus ring on the first control at open; Tab still reaches every one.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
+        tabIndex={-1}
+        className={cx(
+          "flex flex-col gap-0 overflow-hidden border-line bg-surface p-0 shadow-[var(--shadow-lg)] outline-none",
+          sheet
+            ? "w-full sm:max-w-[560px]"
+            : cx(
+                "max-h-[calc(100vh-48px)] rounded-3xl",
+                wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]",
+              ),
+        )}
+      >
+        <DialogHeader className="flex-row items-start gap-4 px-7 pt-7">
           {icon && <div className="shrink-0">{icon}</div>}
-          <div className="min-w-0 flex-1 self-center">
-            <h2 id={titleId} className="font-display text-xl leading-snug">
-              {title}
-            </h2>
-          </div>
-          <button
-            type="button"
-            aria-label={closeLabel}
-            onClick={onClose}
-            className="-mt-0.5 -mr-2 flex size-8 shrink-0 items-center justify-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-fg"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
+          <DialogTitle className="min-w-0 flex-1 self-center font-display text-xl leading-snug">
+            {title}
+          </DialogTitle>
+          <DialogClose asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={closeLabel}
+              className="-mt-0.5 -mr-2 rounded-full text-faint"
+            >
+              <X />
+            </Button>
+          </DialogClose>
+        </DialogHeader>
         {children && (
-          <div className="mt-3 min-h-0 overflow-y-auto px-7 pb-1 text-sm leading-relaxed text-muted">
+          <div
+            className={cx(
+              "mt-3 min-h-0 overflow-y-auto px-7 pb-1 text-sm leading-relaxed text-muted",
+              sheet && "flex-1",
+            )}
+          >
             {children}
           </div>
         )}
-        {actions && (
-          <div className="flex flex-wrap justify-end gap-2 px-7 pt-6 pb-7">{actions}</div>
+        {actions ? (
+          <DialogFooter className="flex-wrap gap-2 px-7 pt-6 pb-7">{actions}</DialogFooter>
+        ) : (
+          <div className="h-7" />
         )}
-        {!actions && <div className="h-7" />}
-      </div>
-    </dialog>
+      </Content>
+    </Root>
   );
 }
 
+/** A question before something that can't be undone (shadcn AlertDialog). */
 export function ConfirmDialog({
   open,
   title,
@@ -609,25 +566,33 @@ export function ConfirmDialog({
   onCancel: () => void;
 }) {
   return (
-    <Modal
-      open={open}
-      onClose={onCancel}
-      title={title ?? text}
-      icon={icon}
-      closeLabel={cancelLabel}
-      actions={
-        <>
-          <Button variant="ghost" onClick={onCancel}>
-            {cancelLabel}
-          </Button>
-          <Button variant={danger ? "danger" : "primary"} onClick={onConfirm}>
+    <AlertDialog open={open} onOpenChange={(o) => !o && onCancel()}>
+      <AlertDialogContent className="rounded-3xl border-line bg-surface p-7 shadow-[var(--shadow-lg)] sm:max-w-[440px]">
+        <AlertDialogHeader className="flex-row items-start gap-4 text-left">
+          {icon && <div className="shrink-0">{icon}</div>}
+          <div className="min-w-0 flex-1 self-center">
+            <AlertDialogTitle className="font-display text-xl leading-snug">
+              {title ?? text}
+            </AlertDialogTitle>
+            {title ? (
+              <AlertDialogDescription className="mt-3 leading-relaxed">
+                {text}
+              </AlertDialogDescription>
+            ) : null}
+          </div>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="pt-2">
+          <AlertDialogCancel variant="ghost">{cancelLabel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant={danger ? "destructive" : "default"}
+            // The caller closes it; letting Radix close too would also report a cancel.
+            onClick={(e) => (e.preventDefault(), onConfirm())}
+          >
             {confirmLabel}
-          </Button>
-        </>
-      }
-    >
-      {title ? text : null}
-    </Modal>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

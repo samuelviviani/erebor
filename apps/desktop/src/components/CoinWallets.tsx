@@ -1,4 +1,5 @@
 import { CheckCircle2, CircleAlert, Download, ExternalLink, XCircle } from "lucide-react";
+import { RadioGroup, RadioGroupCard } from "./shadcn/radio-group";
 import { useEffect, useState } from "react";
 import {
   api,
@@ -12,10 +13,11 @@ import {
 } from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
+import { Checkbox } from "./shadcn/checkbox";
 import { CoinIcon } from "./CoinIcon";
 import { payoutMode } from "./PayoutChoice";
 import { MINER_LABEL } from "./shared";
-import { Button, cx, Explain, Field, inputClass, Modal, Segmented, Toggle } from "./ui";
+import { Button, cx, Explain, Field, Input, Modal, Segmented, Select, Toggle } from "./ui";
 
 const NO_CHOICE: CoinPoolChoice = {
   pool: "",
@@ -166,7 +168,7 @@ export function CoinSheet({
   return (
     <Modal
       open
-      wide
+      sheet
       onClose={onClose}
       closeLabel={t("confirm.cancel")}
       icon={<CoinIcon id={coin.id} size={40} />}
@@ -181,7 +183,7 @@ export function CoinSheet({
           <Button variant="ghost" onClick={onClose}>
             {t("confirm.cancel")}
           </Button>
-          <Button variant="primary" onClick={save} loading={saving} disabled={!ready}>
+          <Button variant="default" onClick={save} loading={saving} disabled={!ready}>
             {t("wallet.save")}
           </Button>
         </>
@@ -301,8 +303,8 @@ function OwnRoute({
           )
         }
       >
-        <input
-          className={`${inputClass} font-mono text-xs`}
+        <Input
+          className="font-mono text-xs"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           spellCheck={false}
@@ -315,8 +317,8 @@ function OwnRoute({
           {t("adv.pool")}
           <Explain term="poolChoice" align="left" />
         </p>
-        <div
-          role="radiogroup"
+        <RadioGroup
+          value={ch.pool}
           aria-label={t("adv.pool")}
           className="divide-y divide-line overflow-hidden rounded-2xl border border-line"
         >
@@ -324,11 +326,9 @@ function OwnRoute({
             const p = pools.find((x) => x.pool === id);
             const on = ch.pool === id;
             return (
-              <button
+              <RadioGroupCard
+                value={id}
                 key={id}
-                type="button"
-                role="radio"
-                aria-checked={on}
                 onClick={() => setCh({ ...ch, pool: id, region: "" })}
                 className={cx(
                   "flex w-full items-center gap-3 px-3.5 py-2.5 text-left",
@@ -361,10 +361,10 @@ function OwnRoute({
                     on ? "border-accent bg-accent-solid" : "border-line",
                   )}
                 />
-              </button>
+              </RadioGroupCard>
             );
           })}
-        </div>
+        </RadioGroup>
       </div>
 
       {regions.length > 1 && (
@@ -387,19 +387,19 @@ function OwnRoute({
 
       {custom && (
         <div className="flex flex-wrap items-center gap-3">
-          <input
+          <Input
             aria-label={t("adv.custom.host")}
             placeholder="pool.example.com"
-            className={cx(inputClass, "w-56 font-mono text-xs")}
+            className="w-56 font-mono text-xs"
             value={ch.host}
             onChange={(e) => setCh({ ...ch, host: e.target.value })}
             spellCheck={false}
           />
-          <input
+          <Input
             aria-label={t("adv.custom.port")}
             placeholder="3333"
             inputMode="numeric"
-            className={cx(inputClass, "w-24 font-mono text-xs")}
+            className="w-24 font-mono text-xs"
             value={ch.port || ""}
             onChange={(e) =>
               setCh({
@@ -409,11 +409,7 @@ function OwnRoute({
             }
           />
           <label className="flex items-center gap-2 text-sm text-muted">
-            <input
-              type="checkbox"
-              checked={ch.tls}
-              onChange={(e) => setCh({ ...ch, tls: e.target.checked })}
-            />
+            <Checkbox checked={ch.tls} onCheckedChange={(v) => setCh({ ...ch, tls: v === true })} />
             TLS
           </label>
           <p className="w-full text-xs text-faint">{t("adv.custom.login")}</p>
@@ -425,21 +421,18 @@ function OwnRoute({
           {t("adv.backup")}
           <Explain term="backupPool" align="left" />
         </span>
-        <select
-          aria-label={t("adv.backup")}
-          className={cx(inputClass, "w-auto")}
+        <Select
+          label={t("adv.backup")}
+          className="w-auto"
           value={ch.backup}
-          onChange={(e) => setCh({ ...ch, backup: e.target.value })}
-        >
-          <option value="">{t("adv.backup.none")}</option>
-          {pools
-            .filter((p) => p.pool !== ch.pool && p.needsAddress)
-            .map((p) => (
-              <option key={p.pool} value={p.pool}>
-                {p.name}
-              </option>
-            ))}
-        </select>
+          onChange={(backup) => setCh({ ...ch, backup })}
+          items={[
+            { value: "", label: t("adv.backup.none") },
+            ...pools
+              .filter((p) => p.pool !== ch.pool && p.needsAddress)
+              .map((p) => ({ value: p.pool, label: p.name })),
+          ]}
+        />
       </div>
     </div>
   );
@@ -484,7 +477,7 @@ function Checklist({ option }: { option: CoinOption }) {
             </span>
             {r.code === "miner_missing" && (
               <Button
-                variant="secondary"
+                variant="outline"
                 className="h-8 px-3"
                 onClick={install}
                 disabled={installing}

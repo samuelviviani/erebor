@@ -13,6 +13,23 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "../components/shadcn/breadcrumb";
+import { Skeleton } from "../components/shadcn/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../components/shadcn/table";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ActionButton,
@@ -33,18 +50,19 @@ import {
   watts,
 } from "../components/fleet";
 import { AlertRows } from "../components/Alerts";
-import { compact, Group, Item, NumberField } from "../components/rows";
+import { Group, Item, NumberField } from "../components/rows";
 import {
   Button,
   Card,
   CardTitle,
-  compactInput,
   ConfirmDialog,
   cx,
   Field,
-  inputClass,
+  Input,
   Notice,
   Row,
+  Select,
+  Tip,
 } from "../components/ui";
 import {
   errorText,
@@ -125,7 +143,9 @@ export default function DeviceDetail() {
 
   return (
     <div>
-      <BackLink />
+      <BackLink name={row.name} />
+      {/* Who it is and what it is doing; then the two things people do here (open it,
+          start or stop it) and the rest behind "more". */}
       <header className="mb-6 flex flex-wrap items-center gap-4">
         <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-line bg-surface shadow-[var(--highlight)]">
           <DeviceIcon row={row} className="size-7 text-muted" />
@@ -143,15 +163,15 @@ export default function DeviceDetail() {
               }}
               className="flex items-center gap-2"
             >
-              <input
+              <Input
                 autoFocus
-                className={compactInput}
+                className="w-auto"
                 value={rename}
                 onChange={(e) => setRename(e.target.value)}
                 aria-label={t("fleet.rename")}
                 maxLength={64}
               />
-              <Button size="sm" type="submit" variant="primary">
+              <Button size="sm" type="submit" variant="default">
                 {t("save")}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setRename(null)}>
@@ -172,6 +192,7 @@ export default function DeviceDetail() {
               {row.conn === "online" && row.algo ? ` · ${row.algo}` : ""}
               {row.conn !== "online" ? ` · ${t("fleet.col.seen")} ${ago(row.lastSeen)}` : ""}
             </span>
+            {/* Why it needs looking at, in words (an error has its own notice below). */}
             {issue && row.conn === "online" && !row.error && (
               <span
                 className={cx(
@@ -188,7 +209,7 @@ export default function DeviceDetail() {
         <div className="flex items-center gap-2">
           {power.supported && (
             <Button
-              variant={mining ? "secondary" : "go"}
+              variant={mining ? "outline" : "go"}
               loading={busy === "power"}
               onClick={() =>
                 act(
@@ -203,21 +224,20 @@ export default function DeviceDetail() {
           )}
           {canOpen && (
             <>
-              <Button
-                onClick={() => goTo("computerSettings")}
-                disabled={busy === "open"}
-                title={t("fleet.settingsOf.hint")}
-              >
-                <Settings2 /> {t("fleet.settingsOf")}
-              </Button>
-              <Button
-                variant="primary"
-                loading={busy === "open"}
-                onClick={() => goTo("dashboard")}
-                title={t("remote.open.hint")}
-              >
-                <ArrowUpRight /> {t("remote.open")}
-              </Button>
+              <Tip content={t("fleet.settingsOf.hint")}>
+                <Button onClick={() => goTo("computerSettings")} disabled={busy === "open"}>
+                  <Settings2 /> {t("fleet.settingsOf")}
+                </Button>
+              </Tip>
+              <Tip content={t("remote.open.hint")}>
+                <Button
+                  variant="default"
+                  loading={busy === "open"}
+                  onClick={() => goTo("dashboard")}
+                >
+                  <ArrowUpRight /> {t("remote.open")}
+                </Button>
+              </Tip>
             </>
           )}
           <More
@@ -253,6 +273,7 @@ export default function DeviceDetail() {
           </Notice>
         )}
 
+        {/* Now, in one band: each figure with what it is made of. */}
         <Strip
           figures={[
             {
@@ -381,17 +402,34 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function BackLink() {
+/** All devices › this one: the way back, and where the page sits. */
+function BackLink({ name }: { name?: string }) {
   const t = useT();
   const setPage = useApp((s) => s.setPage);
   return (
-    <button
-      type="button"
-      onClick={() => setPage("devices")}
-      className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg"
-    >
-      <ArrowLeft className="size-4" /> {t("fleet.back")}
-    </button>
+    <Breadcrumb className="mb-4">
+      <BreadcrumbList>
+        <BreadcrumbItem>
+          <BreadcrumbLink asChild>
+            <button
+              type="button"
+              onClick={() => setPage("devices")}
+              className="inline-flex items-center gap-1.5"
+            >
+              <ArrowLeft className="size-4" /> {t("fleet.back")}
+            </button>
+          </BreadcrumbLink>
+        </BreadcrumbItem>
+        {name && (
+          <>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage className="max-w-60 truncate">{name}</BreadcrumbPage>
+            </BreadcrumbItem>
+          </>
+        )}
+      </BreadcrumbList>
+    </Breadcrumb>
   );
 }
 
@@ -399,18 +437,16 @@ function KindSelect({ row }: { row: DeviceRow }) {
   const t = useT();
   const { refreshFleet } = useApp();
   return (
-    <select
-      className={cx(compact, "w-40")}
+    <Select
+      className="w-40"
       value={row.kind}
-      onChange={(e) => fleet.setKind(row.id, e.target.value as DeviceKind).then(refreshFleet)}
-      aria-label={t("fleet.add.kind")}
-    >
-      {(["remote_pc", "server", "gpu_rig", "cpu_rig"] as const).map((k) => (
-        <option key={k} value={k}>
-          {kindLabel(t, k)}
-        </option>
-      ))}
-    </select>
+      onChange={(v) => fleet.setKind(row.id, v as DeviceKind).then(refreshFleet)}
+      label={t("fleet.add.kind")}
+      items={(["remote_pc", "server", "gpu_rig", "cpu_rig"] as const).map((k) => ({
+        value: k,
+        label: kindLabel(t, k),
+      }))}
+    />
   );
 }
 
@@ -441,7 +477,7 @@ export function Organize({ row, title }: { row: DeviceRow; title?: string }) {
       )}
       <Item icon={<Folder />} tone="indigo" label={t("fleet.group")}>
         <GroupPicker
-          className={cx(compact, "w-40")}
+          className="w-40"
           value={row.group}
           onPick={(g) => wrap(fleet.assignGroup([row.id], g))}
         />
@@ -454,16 +490,17 @@ export function Organize({ row, title }: { row: DeviceRow; title?: string }) {
       >
         <div className="flex max-w-80 flex-wrap items-center justify-end gap-1.5">
           {row.tags.map((x) => (
-            <button
-              key={x}
-              type="button"
-              title={t("fleet.tags.remove")}
-              aria-label={`${t("fleet.tags.remove")}: #${x}`}
-              onClick={() => wrap(fleet.tag([row.id], [x], true))}
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 text-xs text-muted transition-colors hover:border-danger/40 hover:text-danger"
-            >
-              #{x} <span aria-hidden>×</span>
-            </button>
+            <Tip key={x} content={t("fleet.tags.remove")}>
+              <button
+                type="button"
+
+                aria-label={`${t("fleet.tags.remove")}: #${x}`}
+                onClick={() => wrap(fleet.tag([row.id], [x], true))}
+                className="inline-flex h-7 items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 text-xs text-muted transition-colors hover:border-danger/40 hover:text-danger"
+              >
+                #{x} <span aria-hidden>×</span>
+              </button>
+            </Tip>
           ))}
           <form
             onSubmit={(e) => {
@@ -471,8 +508,8 @@ export function Organize({ row, title }: { row: DeviceRow; title?: string }) {
               if (tag.trim()) wrap(fleet.tag([row.id], [tag.trim()])).then(() => setTag(""));
             }}
           >
-            <input
-              className={cx(compact, "w-40")}
+            <Input
+              className="w-40"
               value={tag}
               onChange={(e) => setTag(e.target.value)}
               placeholder={t("fleet.tags.ph")}
@@ -574,32 +611,38 @@ function AsicPanel({ row }: { row: DeviceRow }) {
         {!st?.boards.length ? (
           <p className="text-sm text-faint">{t("fleet.unsupported")}</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-faint">
-              <tr>
-                <th className="py-1 font-medium">#</th>
-                <th className="py-1 text-right font-medium">{t("fleet.hashrate")}</th>
-                <th className="py-1 text-right font-medium">{t("fleet.asic.board")}</th>
-                <th className="py-1 text-right font-medium">{t("fleet.asic.chip")}</th>
-                <th className="py-1 text-right font-medium">{t("fleet.asic.chips")}</th>
-              </tr>
-            </thead>
-            <tbody className="num">
+          <Table>
+            <TableHeader className="text-xs [&_th]:text-faint">
+              <TableRow>
+                <TableHead className="py-1 font-medium">#</TableHead>
+                <TableHead className="py-1 text-right font-medium">{t("fleet.hashrate")}</TableHead>
+                <TableHead className="py-1 text-right font-medium">
+                  {t("fleet.asic.board")}
+                </TableHead>
+                <TableHead className="py-1 text-right font-medium">
+                  {t("fleet.asic.chip")}
+                </TableHead>
+                <TableHead className="py-1 text-right font-medium">
+                  {t("fleet.asic.chips")}
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="num">
               {st.boards.map((b) => (
-                <tr key={b.index} className="border-t border-line">
-                  <td className="py-1.5">{b.index}</td>
-                  <td className="text-right">{hashrate(b.hashrate)}</td>
-                  <td className="text-right">
+                <TableRow key={b.index}>
+                  <TableCell className="py-1.5">{b.index}</TableCell>
+                  <TableCell className="text-right">{hashrate(b.hashrate)}</TableCell>
+                  <TableCell className="text-right">
                     {b.tempC != null ? `${Math.round(b.tempC)}°` : "—"}
-                  </td>
-                  <td className="text-right">
+                  </TableCell>
+                  <TableCell className="text-right">
                     {b.chipTempC != null ? `${Math.round(b.chipTempC)}°` : "—"}
-                  </td>
-                  <td className="text-right">{b.chips ?? "—"}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="text-right">{b.chips ?? "—"}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
         <div className="mt-4 text-sm">
           <Row label={t("fleet.asic.fans")}>
@@ -630,8 +673,7 @@ function AsicPanel({ row }: { row: DeviceRow }) {
         </ul>
         <div className="mt-4 space-y-3 border-t border-line pt-4">
           <Field label={t("fleet.asic.url")}>
-            <input
-              className={inputClass}
+            <Input
               value={pool.url}
               onChange={(e) => setPool({ ...pool, url: e.target.value })}
               placeholder="stratum+tcp://pool.example:3333"
@@ -640,8 +682,7 @@ function AsicPanel({ row }: { row: DeviceRow }) {
           </Field>
           <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
             <Field label={t("fleet.asic.user")} hint={t("fleet.asic.user.hint")}>
-              <input
-                className={inputClass}
+              <Input
                 value={pool.user}
                 onChange={(e) => setPool({ ...pool, user: e.target.value })}
                 placeholder="bc1q….rig01"
@@ -649,8 +690,7 @@ function AsicPanel({ row }: { row: DeviceRow }) {
               />
             </Field>
             <Field label={t("fleet.asic.password")}>
-              <input
-                className={inputClass}
+              <Input
                 value={pool.password}
                 onChange={(e) => setPool({ ...pool, password: e.target.value })}
                 placeholder="x"
@@ -660,7 +700,7 @@ function AsicPanel({ row }: { row: DeviceRow }) {
           <div className="flex justify-end">
             <ActionButton
               cap={row.actions.setPool}
-              variant="primary"
+              variant="default"
               loading={busy}
               disabled={!pool.url || !pool.user}
               onClick={setNew}
@@ -689,7 +729,7 @@ function Operations({ id }: { id: string }) {
     <Group title={t("fleet.history")}>
       {ev == null ? (
         <div className="px-4 py-3">
-          <div className="skeleton h-4 w-1/3" />
+          <Skeleton className="h-4 w-1/3" />
         </div>
       ) : ev.length === 0 ? (
         <p className="px-4 py-3 text-sm text-faint">{t("fleet.history.empty")}</p>

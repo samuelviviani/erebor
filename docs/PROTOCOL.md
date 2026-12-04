@@ -120,6 +120,7 @@ Unauthenticated: `hello`, `pair`. Any other command from an untrusted certificat
 | `asics.action` | `{id, action:{action:"restart"} \| {action:"setPool",url,user,password} \| {action:"switchPool",index}}` | `{state:"accepted"\|"completed"}` | |
 | `asics.scan` | `{cidr, port?}` | found `{host,port}`; private, ≤ /22 | |
 | `p2p` | `{id}` (the controller's iroh id) | `{id, enabled}`: the agent's iroh id; the caller may now connect p2p | |
+| `push.register` | `{token}` (an Expo push token, or `null`) | `null`; the agent pushes its warnings and errors to that phone too (`notify::expo`), at most once per code every 10 minutes, never in quiet hours. Kept with the controller, dropped when it is revoked; anything not shaped like `ExponentPushToken[…]` is `invalid_push_token` | |
 | `controllers` | | trusted controllers (short fingerprints) | |
 | `audit` | | last 200 audit entries | |
 | `unpair` | | removes the calling controller | |

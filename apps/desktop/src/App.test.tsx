@@ -10,7 +10,6 @@ beforeEach(() => {
     status: null,
     info: null,
     page: "dashboard",
-    toasts: [],
     loadError: null,
     guide: false,
     history: [],
@@ -106,18 +105,21 @@ test("app settings and the computer's own settings are apart; advanced miner too
   expect(screen.queryByText("Advanced options")).not.toBeInTheDocument();
   // The computer's own settings are one of its sections, under Earnings.
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-  expect(await screen.findByRole("heading", { name: /settings$/ })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: /^Settings( of .+)?$/ })).toBeInTheDocument();
   expect(screen.queryByText("Language")).not.toBeInTheDocument();
   expect(screen.queryByText("Erebor fee")).not.toBeInTheDocument();
   expect(screen.queryByText("Time bands")).not.toBeInTheDocument();
   // Miners and pool are advanced: inside a closed disclosure.
-  expect(screen.getByText("Advanced options").closest("details")).not.toHaveAttribute("open");
-  expect(screen.getByText("XMRig")).not.toBeVisible();
+  expect(screen.getByRole("button", { name: /Advanced options/ })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  expect(screen.queryByText("XMRig")).not.toBeInTheDocument();
   // No remote access or node: those features are gone.
   expect(screen.queryByText(/other devices/)).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Energy" }));
-  expect(await screen.findByRole("heading", { name: "Energy" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: /^Energy( of .+)?$/ })).toBeInTheDocument();
   expect(screen.getByText("Time bands")).toBeInTheDocument();
   // One price, no rules: every half hour is the same, so there is no day plan to show.
   expect(screen.queryByRole("img", { name: "Today" })).not.toBeInTheDocument();
@@ -394,7 +396,7 @@ test("coins & wallets: a coin's sheet sets its own wallet and leaves it out of a
   expect(screen.getByText("left out of automatic")).toBeInTheDocument();
 });
 
-test("notifications: repeats merge into one, the stack fans out on hover", async () => {
+test("notifications: repeats merge into one toast with a count; each closes", async () => {
   installMockBackend({ onboardingCompleted: true, demoMode: true });
   render(<App />);
   await screen.findByText("Per month (estimate)");
@@ -404,14 +406,14 @@ test("notifications: repeats merge into one, the stack fans out on hover", async
     toast("warning", "Pool non raggiungibile");
     toast("info", "Moneta cambiata");
   });
-  expect(useApp.getState().toasts).toHaveLength(2);
-  expect(screen.getByText("×2")).toBeInTheDocument();
-  expect(screen.getByText("+1")).toBeInTheDocument();
-  const stack = screen.getByRole("region", { name: "Notifications" });
-  fireEvent.mouseEnter(stack);
-  expect(screen.queryByText("+1")).not.toBeInTheDocument();
-  fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
-  await waitFor(() => expect(useApp.getState().toasts).toHaveLength(1));
+  expect(await screen.findByText("Pool non raggiungibile ×2")).toBeInTheDocument();
+  expect(screen.getByText("Moneta cambiata")).toBeInTheDocument();
+  expect(screen.queryByText("Pool non raggiungibile")).not.toBeInTheDocument();
+  const n = screen.getAllByRole("button", { name: "Close toast" }).length;
+  fireEvent.click(screen.getAllByRole("button", { name: "Close toast" })[0]);
+  await waitFor(() =>
+    expect(screen.getAllByRole("button", { name: "Close toast" })).toHaveLength(n - 1),
+  );
 });
 
 test("mode: while mining a change restarts the miner, so it is confirmed first; cancel keeps the mode", async () => {
@@ -446,14 +448,16 @@ test("onboarding: English, no language switch", async () => {
 test("home: the coin in the title is a menu — automatic first, mineable coins, then all coins", async () => {
   installMockBackend({ onboardingCompleted: true, demoMode: true });
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: /Change coin/ }));
-  const menu = screen.getByRole("menu", { name: "Change coin" });
+  fireEvent.keyDown(await screen.findByRole("button", { name: /Change coin/ }), { key: "Enter" });
+  const menu = await screen.findByRole("menu", { name: /Change coin/ });
   expect(
     within(menu).getByRole("menuitemradio", { name: /Automatic \(recommended\)/ }),
   ).toHaveAttribute("aria-checked", "true");
   expect(within(menu).getByRole("menuitemradio", { name: /Monero/ })).toBeInTheDocument();
   fireEvent.click(within(menu).getByRole("menuitem", { name: /All coins and wallets/ }));
-  expect(await screen.findByRole("heading", { name: "Coins & wallets" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { name: /^Coins & wallets( of .+)?$/ }),
+  ).toBeInTheDocument();
 });
 
 test("with more than one computer the app opens on Devices, reachable above the computer's panel", async () => {
@@ -476,7 +480,7 @@ test("a computer set to manage only opens on another one and can't be picked", a
   expect(useApp.getState().page).toBe("devices");
   fireEvent.click(screen.getByRole("button", { name: /^Computer shown/ }));
   const self = await screen.findByRole("option", { name: /Manages only · not mining/ });
-  expect(self).toBeDisabled();
+  expect(self).toHaveAttribute("aria-disabled", "true");
 });
 
 test("home says what outside Erebor slows mining down: another miner, a card held below stock power", async () => {

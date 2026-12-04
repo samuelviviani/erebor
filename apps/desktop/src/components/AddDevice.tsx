@@ -1,11 +1,22 @@
-import { ArrowLeft, Check, ChevronDown, Copy, HardDrive, Monitor, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  Copy,
+  HardDrive,
+  Monitor,
+  QrCode,
+  RefreshCw,
+} from "lucide-react";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "./shadcn/input-otp";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./shadcn/collapsible";
+import { Fragment, useEffect, useState } from "react";
 import { errorText, fleet, type AsicStatus } from "../lib/api";
 import { hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { useLang } from "./fleet";
-import { Button, Field, inputClass, Modal, Notice, Segmented } from "./ui";
+import { Button, Field, Input, Modal, Notice, Segmented, Select } from "./ui";
 
 /** What people type, shown as XXXX-XXXX-XXXX (the agent ignores case and dashes). */
 const formatCode = (v: string) =>
@@ -27,7 +38,9 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
   const { fleet: list, refreshFleet, toast } = useApp();
   const [mode, setMode] = useState<"computer" | "asic" | "own">("computer");
   const [code, setCode] = useState("");
-  const [own, setOwn] = useState<{ code: string; expiresAt: number } | null>(null);
+  const [own, setOwn] = useState<{ code: string; expiresAt: number; qrSvg?: string | null } | null>(
+    null,
+  );
   const [now, setNow] = useState(() => Date.now() / 1000);
   const [copied, setCopied] = useState(false);
   const [address, setAddress] = useState("");
@@ -139,20 +152,24 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
             <Button variant="ghost" onClick={() => (setMode("computer"), setError(""))}>
               <ArrowLeft /> {t("fleet.add.back")}
             </Button>
-            <Button variant="primary" onClick={onClose}>
+            <Button variant="default" onClick={onClose}>
               {t("fleet.add.done")}
             </Button>
           </>
         ) : mode === "asic" ? (
-          <Button variant="primary" onClick={onClose}>
+          <Button variant="default" onClick={onClose}>
             {t("fleet.add.done")}
           </Button>
         ) : (
           <>
+            {/* The other way round: this computer's code, to type on the other one. */}
+            <Button variant="ghost" className="mr-auto text-muted" onClick={showOwn}>
+              <QrCode /> {t("fleet.add.own.action")}
+            </Button>
             <Button variant="ghost" onClick={onClose}>
               {t("cancel")}
             </Button>
-            <Button variant="primary" onClick={add} loading={busy === "add"} disabled={!canAdd}>
+            <Button variant="default" onClick={add} loading={busy === "add"} disabled={!canAdd}>
               {t("fleet.add.pair")}
             </Button>
           </>
@@ -177,47 +194,69 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
         {mode === "computer" && (
           <>
             <p className="text-sm leading-relaxed text-muted">{t("fleet.add.computer.lead")}</p>
-            <Field label={t("fleet.add.code")}>
-              <input
-                className={`${inputClass} num h-14 text-center text-xl font-semibold tracking-[0.2em] placeholder:font-normal placeholder:tracking-[0.2em]`}
-                value={code}
-                onChange={(e) => {
-                  setCode(formatCode(e.target.value));
-                  setError("");
-                }}
-                onKeyDown={(e) => e.key === "Enter" && add()}
-                placeholder="XXXX-XXXX-XXXX"
-                aria-invalid={error !== ""}
-                disabled={busy === "add"}
-                spellCheck={false}
-                autoComplete="off"
-                autoFocus
-              />
-            </Field>
-            <p className="text-xs text-faint" aria-live="polite">
+            {/* Three groups of four, like the code on the other screen. */}
+            <InputOTP
+              maxLength={12}
+              value={code.replace(/-/g, "")}
+              onChange={(v) => {
+                setCode(formatCode(v));
+                setError("");
+              }}
+              pattern="^[0-9A-Za-z]*$"
+              pasteTransformer={(text) => text.replace(/[^0-9A-Za-z]/g, "")}
+              onKeyDown={(e) => e.key === "Enter" && add()}
+              aria-label={t("fleet.add.code")}
+              aria-invalid={error !== ""}
+              disabled={busy === "add"}
+              autoFocus
+              containerClassName="justify-center gap-2 py-2"
+            >
+              {[0, 4, 8].map((g) => (
+                <Fragment key={g}>
+                  {g > 0 && (
+                    <span aria-hidden className="text-lg text-faint">
+                      –
+                    </span>
+                  )}
+                  <InputOTPGroup className="rounded-xl border border-line-strong bg-surface-2/60 px-1.5 has-[[data-active=true]]:border-accent has-[[data-active=true]]:ring-3 has-[[data-active=true]]:ring-accent/20">
+                    {[0, 1, 2, 3].map((k) => (
+                      <InputOTPSlot
+                        key={k}
+                        index={g + k}
+                        className="num h-12 w-7 border-0 bg-transparent! text-xl font-semibold uppercase shadow-none first:rounded-none first:border-l-0 last:rounded-none data-[active=true]:ring-0"
+                      />
+                    ))}
+                  </InputOTPGroup>
+                </Fragment>
+              ))}
+            </InputOTP>
+            <p className="text-center text-xs text-faint" aria-live="polite">
               {busy === "add" ? (
                 t("fleet.add.searching")
               ) : (
                 <>
                   {t("fleet.add.headless")}{" "}
-                  <code className="num text-muted">erebor agent setup</code>
+                  <code className="num rounded bg-surface-2 px-1.5 py-0.5 text-muted">
+                    erebor agent setup
+                  </code>
                 </>
               )}
             </p>
-            <div className="flex items-center justify-between gap-4 border-t border-line pt-4">
-              <div className="min-w-0 text-sm">
-                <p className="font-medium text-fg">{t("fleet.add.own.ask")}</p>
-                <p className="mt-0.5 text-xs text-muted">{t("fleet.add.own.askHint")}</p>
-              </div>
-              <Button size="sm" onClick={showOwn}>
-                {t("fleet.add.own.action")}
-              </Button>
-            </div>
           </>
         )}
         {mode === "own" && (
           <>
             <div className="rounded-2xl bg-surface-2 px-6 py-7 text-center">
+              {own?.qrSvg && !expired ? (
+                <figure className="mb-5 flex flex-col items-center gap-2">
+                  <img
+                    src={`data:image/svg+xml;utf8,${encodeURIComponent(own.qrSvg)}`}
+                    alt=""
+                    className="size-40 rounded-xl bg-white p-2"
+                  />
+                  <figcaption className="text-xs text-muted">{t("fleet.add.own.qr")}</figcaption>
+                </figure>
+              ) : null}
               <p className="text-xs font-medium text-faint">{t("fleet.add.own.label")}</p>
               <p
                 className={`num mt-2 text-3xl font-semibold tracking-[0.15em] select-all ${expired ? "text-faint line-through" : "text-fg"}`}
@@ -260,14 +299,14 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
               label={t("fleet.add.reader")}
               hint={via === "" ? t("fleet.add.reader.thisHint") : undefined}
             >
-              <select className={inputClass} value={via} onChange={(e) => setVia(e.target.value)}>
-                {gateways.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-                <option value="">{t("fleet.add.reader.this")}</option>
-              </select>
+              <Select
+                value={via}
+                onChange={setVia}
+                items={[
+                  ...gateways.map((g) => ({ value: g.id, label: g.name })),
+                  { value: "", label: t("fleet.add.reader.this") },
+                ]}
+              />
             </Field>
             <div>
               <div className="mb-2 flex items-center justify-between gap-2">
@@ -318,40 +357,41 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
                 </ul>
               )}
             </div>
-            <details className="group rounded-xl border border-line px-4 py-3">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm text-muted">
+            <Collapsible className="group rounded-xl border border-line px-4 py-3">
+              <CollapsibleTrigger className="w-full text-left flex cursor-pointer items-center justify-between gap-2 text-sm text-muted">
                 {t("fleet.add.notListed")}
                 <ChevronDown
-                  className="size-4 text-faint transition-transform group-open:rotate-180"
+                  className="size-4 text-faint transition-transform group-data-[state=open]:rotate-180"
                   aria-hidden
                 />
-              </summary>
-              <div className="mt-3 flex items-end gap-2">
-                <div className="flex-1">
-                  <Field label={t("fleet.add.ip")} hint={t("fleet.add.ip.hint")}>
-                    <input
-                      className={inputClass}
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      placeholder="192.168.1.50"
-                      spellCheck={false}
-                    />
-                  </Field>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="mt-3 flex items-end gap-2">
+                  <div className="flex-1">
+                    <Field label={t("fleet.add.ip")} hint={t("fleet.add.ip.hint")}>
+                      <Input
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        placeholder="192.168.1.50"
+                        spellCheck={false}
+                      />
+                    </Field>
+                  </div>
                 </div>
-              </div>
-              <div className="mt-2 flex justify-end">
-                <Button
-                  size="sm"
-                  disabled={!typed || (busy !== "" && busy !== "typed")}
-                  loading={busy === "typed"}
-                  onClick={() =>
-                    typed && addAsic("typed", typed[1], typed[2] ? Number(typed[2]) : null)
-                  }
-                >
-                  {t("fleet.add.addOne")}
-                </Button>
-              </div>
-            </details>
+                <div className="mt-2 flex justify-end">
+                  <Button
+                    size="sm"
+                    disabled={!typed || (busy !== "" && busy !== "typed")}
+                    loading={busy === "typed"}
+                    onClick={() =>
+                      typed && addAsic("typed", typed[1], typed[2] ? Number(typed[2]) : null)
+                    }
+                  >
+                    {t("fleet.add.addOne")}
+                  </Button>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
           </>
         )}
         {error && (

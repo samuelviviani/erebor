@@ -73,6 +73,19 @@ impl Fleet {
     }
 
     /// "start" | "stop" | "restart" on many devices.
+    /// Hand this phone's push token to every paired computer (`None`: take it back), so
+    /// each pushes its own problems here (`notify::expo`). ASICs can't push.
+    pub fn push_token(&self, token: Option<&str>) -> Vec<OpResult> {
+        let agents: Vec<DeviceRec> = self
+            .devices()
+            .into_iter()
+            .filter(|d| d.fingerprint.is_some() && d.kind != DeviceKind::Asic)
+            .collect();
+        self.for_each(&agents, |d| {
+            self.agent_call(d, "push.register", &json!({ "token": token }))
+        })
+    }
+
     pub fn mining(&self, devs: &[DeviceRec], action: &str) -> Vec<OpResult> {
         let (pending, cmd) = match action {
             "start" => (Mining::Starting, "mining.start"),
