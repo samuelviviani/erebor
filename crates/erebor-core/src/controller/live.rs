@@ -318,8 +318,8 @@ impl Fleet {
         }
     }
 
-    /// Background work for a long-running controller (the desktop app): streams, polls,
-    /// samples, alerts, retention.
+    /// Background work for a long-running controller (the desktop app or the agent):
+    /// streams, polls, samples, alerts and their notifications, retention.
     pub fn start(self: &Arc<Self>) {
         let f = self.clone();
         std::thread::spawn(move || {
@@ -350,6 +350,7 @@ impl Fleet {
                 f.refresh_market();
                 let rows = f.rows();
                 f.check_alerts(&rows);
+                f.flush_outbox();
                 let now = crate::now_unix();
                 if now - last_sample >= SAMPLE_EVERY {
                     last_sample = now;

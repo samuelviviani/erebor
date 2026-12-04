@@ -8,12 +8,14 @@ import {
   Monitor,
   Moon,
   Play,
+  Send,
+  Webhook,
   Sun,
   SunMoon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageTitle } from "../components/Layout";
-import { Group, Item, NumberField, type Props } from "../components/rows";
+import { Group, Item, NumberField, TextField, type Props } from "../components/rows";
 import { Button, Flag, Input, Segmented, Switch as Sw } from "../components/ui";
 import {
   api,
@@ -283,9 +285,9 @@ const minutes = (v: string) => {
 
 /**
  * Where problems are pushed: system notifications (sent by this app's notifier, also from
- * the tray) and the phones paired with the computer. "Test" sends on every channel that
- * is on. Another computer shown: only its quiet hours (its engine pushes to its phones);
- * this app's notifications stay this computer's.
+ * the tray), the phones paired with the computer, a Telegram bot and a webhook (the engine
+ * and the device controller send those, also with no window open). "Test" sends on every
+ * channel that is on. Another computer shown: its own channels and quiet hours.
  */
 /** `own`: this app's notifications (system ones too); else another computer's own. */
 export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
@@ -372,6 +374,32 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
           />
         </Item>
       )}
+      <Item icon={<Send />} tone="blue" label="Telegram" hint={t("notify.telegram.hint")}>
+        <div className="flex gap-2">
+          <TextField
+            secret
+            label={t("notify.telegramToken")}
+            value={n.telegramToken}
+            placeholder={t("notify.telegramToken")}
+            onCommit={(telegramToken) => set({ telegramToken })}
+          />
+          <TextField
+            label={t("notify.telegramChat")}
+            value={n.telegramChat}
+            placeholder={t("notify.telegramChat")}
+            onCommit={(telegramChat) => set({ telegramChat })}
+          />
+        </div>
+      </Item>
+      <Item icon={<Webhook />} tone="indigo" label="Webhook" hint={t("notify.webhook.hint")}>
+        <TextField
+          secret
+          label="Webhook"
+          value={n.webhook}
+          placeholder="https://…"
+          onCommit={(webhook) => set({ webhook })}
+        />
+      </Item>
     </Group>
   );
 }

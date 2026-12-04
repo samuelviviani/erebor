@@ -1,6 +1,6 @@
 //! Notifications for problems that need the person (warnings and errors Erebor can't
-//! fix by itself): the texts, shared by the desktop app's system notifications and the
-//! pushes to paired phones.
+//! fix by itself): the texts, shared by the desktop app's system notifications, the
+//! pushes to paired phones, the Telegram bot and the webhook the user may set up.
 //! Outgoing only: nothing listens.
 
 use crate::config::Notify;
@@ -219,6 +219,62 @@ pub fn device_message(lang: &str, code: &str, detail: Option<&str>) -> Option<(S
     Some((title.into(), body))
 }
 
+/// One message for a burst of device problems (`(device name, code, detail)`): the device's
+/// own text when there is one, else each problem with the devices it hit (first 8 names).
+pub fn device_digest(
+    lang: &str,
+    items: &[(String, String, Option<String>)],
+) -> Option<(String, String)> {
+    let known: Vec<_> = items
+        .iter()
+        .filter_map(|(name, code, detail)| {
+            device_message(lang, code, detail.as_deref()).map(|m| (name, code, m))
+        })
+        .collect();
+    match known.as_slice() {
+        [] => None,
+        [(name, _, (headline, body))] => Some((format!("{name} · {headline}"), body.clone())),
+        _ => {
+            let mut codes: Vec<(&String, &String, Vec<&String>)> = vec![];
+            for (name, code, (headline, _)) in &known {
+                match codes.iter_mut().find(|c| c.0 == *code) {
+                    Some(c) => c.2.push(name),
+                    None => codes.push((code, headline, vec![name])),
+                }
+            }
+            let devices: std::collections::HashSet<_> = known.iter().map(|k| k.0).collect();
+            let title = if lang == "it" {
+                format!(
+                    "Erebor · {} problemi su {} dispositivi",
+                    known.len(),
+                    devices.len()
+                )
+            } else {
+                format!(
+                    "Erebor · {} problems on {} devices",
+                    known.len(),
+                    devices.len()
+                )
+            };
+            let body = codes
+                .iter()
+                .map(|(_, headline, names)| {
+                    let shown: Vec<&str> = names.iter().take(8).map(|n| n.as_str()).collect();
+                    let more = names.len().saturating_sub(8);
+                    let more = if more > 0 {
+                        format!(" (+{more})")
+                    } else {
+                        String::new()
+                    };
+                    format!("{headline} ({}): {}{more}", names.len(), shown.join(", "))
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            Some((title, body))
+        }
+    }
+}
+
 /// Now inside the user's quiet hours (local time)?
 pub fn quiet_now(n: &Notify) -> bool {
     use chrono::Timelike;
@@ -331,6 +387,43 @@ pub fn month_summary(
 /// Push to phones through Expo's push service (it forwards to Apple/Google). Only the
 /// title and body travel: the same short texts as the system notifications, no address or
 /// amount.
+/// A Telegram bot or a webhook is set up.
+pub fn has_channels(n: &Notify) -> bool {
+    (!n.telegram_token.is_empty() && !n.telegram_chat.is_empty()) || !n.webhook.is_empty()
+}
+
+/// Send to the Telegram bot and the webhook that are set up. `event` goes into the
+/// webhook's JSON as is (device, code, level…), next to `title` and `body`.
+pub fn send(n: &Notify, title: &str, body: &str, event: &serde_json::Value) -> Result<(), String> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(10))
+        .build();
+    let mut result = Ok(());
+    let mut keep = |r: Result<ureq::Response, ureq::Error>| {
+        if let (Err(e), Ok(())) = (r, &result) {
+            result = Err(e.to_string());
+        }
+    };
+    if !n.telegram_token.is_empty() && !n.telegram_chat.is_empty() {
+        let url = format!(
+            "https://api.telegram.org/bot{}/sendMessage",
+            n.telegram_token
+        );
+        keep(agent.post(&url).send_json(serde_json::json!({
+            "chat_id": n.telegram_chat,
+            "text": format!("{title}\n{body}"),
+        })));
+    }
+    if !n.webhook.is_empty() {
+        let mut msg = serde_json::json!({"source": "erebor", "title": title, "body": body});
+        if let (Some(m), Some(e)) = (msg.as_object_mut(), event.as_object()) {
+            m.extend(e.clone());
+        }
+        keep(agent.post(&n.webhook).send_json(msg));
+    }
+    result
+}
+
 pub fn expo(tokens: &[String], title: &str, body: &str) -> Result<(), String> {
     if tokens.is_empty() {
         return Ok(());
@@ -351,6 +444,27 @@ pub fn expo(tokens: &[String], title: &str, body: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_burst_of_device_problems_is_one_message() {
+        let it = |n: &str, c: &str| (n.to_string(), c.to_string(), None);
+        let (t, b) = device_digest("en", &[it("A-01", "device_offline")]).unwrap();
+        assert_eq!(t, "A-01 · Not answering any more");
+        assert!(b.contains("may be off"));
+        let mut many: Vec<_> = (1..=11)
+            .map(|i| it(&format!("A-{i:02}"), "device_offline"))
+            .collect();
+        many.push(it("B-01", "rejected_high"));
+        let (t, b) = device_digest("en", &many).unwrap();
+        assert_eq!(t, "Erebor · 12 problems on 12 devices");
+        assert!(
+            b.starts_with("Not answering any more (11): A-01, A-02"),
+            "{b}"
+        );
+        assert!(b.contains("A-08 (+3)") && !b.contains("A-09"), "{b}");
+        assert!(b.contains("Many rejected shares (1): B-01"), "{b}");
+        assert_eq!(device_digest("en", &[]), None);
+    }
 
     #[test]
     fn messages_follow_the_language() {

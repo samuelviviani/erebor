@@ -186,6 +186,10 @@ export interface Thermostat {
 }
 
 export interface Notify {
+  telegramToken: string;
+  telegramChat: string;
+  /** POSTed a JSON message per problem (or digest). */
+  webhook: string;
   /** System notifications from the desktop app. */
   desktop: boolean;
   /** No notification between `quietStart` and `quietEnd` (minutes from midnight). */

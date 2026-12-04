@@ -159,12 +159,19 @@ export const it = {
   "notify.quiet": "Ore di silenzio",
   "notify.quiet.hint": "Nessuna notifica in questa fascia oraria (ora locale).",
   "notify.monthly": "Riepilogo mensile",
+  "notify.telegram.hint":
+    "Il token di un bot e il tuo chat ID. Problemi di questo computer e di ogni dispositivo che gestisce, anche con Erebor chiuso nella barra o in esecuzione come agent.",
+  "notify.telegramToken": "Token del bot",
+  "notify.telegramChat": "Chat ID",
+  "notify.webhook.hint":
+    "Ogni problema (o raffica di problemi) inviato in POST come JSON: Home Assistant, Slack, Discord, ntfy…",
   "notify.monthly.hint":
     "Il giorno 1: quanto ha minato il mese scorso, quanto è costato e cosa resta.",
   "notify.test.body": "Riceverai qui gli avvisi che richiedono la tua attenzione.",
   "notify.test": "Prova",
   "notify.sent": "Notifica di prova inviata",
-  "err.notify_not_configured": "Attiva prima le notifiche desktop o abbina un telefono",
+  "err.notify_not_configured":
+    "Attiva prima le notifiche desktop, configura Telegram o un webhook, o abbina un telefono",
   "err.notify_denied":
     "Le notifiche di Erebor sono bloccate: consentile nelle impostazioni di sistema",
   "dash.stopFor": "Ferma per…",

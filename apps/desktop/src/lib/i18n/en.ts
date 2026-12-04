@@ -157,11 +157,18 @@ export const en: Record<Key, string> = {
   "notify.quiet": "Quiet hours",
   "notify.quiet.hint": "No notification in this time window (local time).",
   "notify.monthly": "Monthly summary",
+  "notify.telegram.hint":
+    "A bot's token and your chat ID. Problems of this computer and of every device it manages, also with Erebor closed in the tray or running as an agent.",
+  "notify.telegramToken": "Bot token",
+  "notify.telegramChat": "Chat ID",
+  "notify.webhook.hint":
+    "Each problem (or burst of problems) POSTed as JSON: Home Assistant, Slack, Discord, ntfy…",
   "notify.monthly.hint": "On the 1st: what last month mined, cost and left.",
   "notify.test.body": "Problems that need your attention will show up here.",
   "notify.test": "Test",
   "notify.sent": "Test notification sent",
-  "err.notify_not_configured": "Turn on desktop notifications or pair a phone first",
+  "err.notify_not_configured":
+    "Turn on desktop notifications, set up Telegram or a webhook, or pair a phone first",
   "err.notify_denied": "Notifications are blocked for Erebor: allow them in the system settings",
   "dash.stopFor": "Stop for…",
   "dash.stopFor.min": "{n} minutes",

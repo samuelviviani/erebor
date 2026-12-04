@@ -8,7 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 - The desktop app's controls are rebuilt on one component set (shadcn/ui): selectors, menus, dialogs, charts and tooltips look and behave the same everywhere.
 - Notifications open in a panel above their sidebar entry instead of a page; each can be deleted, or all at once.
 - The temperature in Earnings is the mining part's (the graphics card for a GPU coin), no longer always the processor's. Samples recorded before keep the processor's reading.
-- Telegram notifications are removed: problems reach you as desktop notifications and on paired phones.
+- Notifications to a Telegram bot and to a webhook (JSON POST: Home Assistant, Slack, Discord, ntfy…), next to desktop notifications and paired phones. Problems of the managed devices are sent from the controller in one message per burst: a power cut that takes 50 machines offline is one message, not 50.
 
 ## [0.2.1] - 2026-12-02
 

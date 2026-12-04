@@ -647,8 +647,9 @@ impl Engine {
     /// Push a problem to the user's phone, at most once per code every 10 minutes, on a
     /// thread of its own (a slow server never stalls the engine).
     fn push(&mut self, code: &str, detail: Option<&str>) {
+        let n = self.config.notify.clone();
         let phones = crate::remote::push_tokens(&self.data_dir);
-        if phones.is_empty() || notify::quiet_now(&self.config.notify) {
+        if (phones.is_empty() && !notify::has_channels(&n)) || notify::quiet_now(&n) {
             return;
         }
         // Only what needs the person: what Erebor fixes by itself stays in the app.
@@ -664,7 +665,10 @@ impl Engine {
         }
         self.pushed.insert(code.to_string(), Instant::now());
         let title = format!("{} · {headline}", self.worker_label());
+        let event =
+            serde_json::json!({"device": self.worker_label(), "code": code, "detail": detail});
         std::thread::spawn(move || {
+            let _ = notify::send(&n, &title, &body, &event);
             let _ = notify::expo(&phones, &title, &body);
         });
     }
@@ -678,15 +682,20 @@ impl Engine {
         }
     }
 
-    /// Paired phones, title and body of a test push; sent by the caller outside the lock.
-    pub fn test_notify(&self) -> Result<(Vec<String>, String, String), String> {
+    /// Channels, paired phones, title and body of a test message; sent by the caller
+    /// outside the lock.
+    pub fn test_notify(
+        &self,
+    ) -> Result<(crate::config::Notify, Vec<String>, String, String), String> {
+        let n = &self.config.notify;
         let phones = crate::remote::push_tokens(&self.data_dir);
-        if phones.is_empty() {
+        if phones.is_empty() && !notify::has_channels(n) {
             return Err("notify_not_configured".into());
         }
         let (headline, body) =
             notify::message(&self.config.language, "test", None).unwrap_or_default();
         Ok((
+            n.clone(),
             phones,
             format!("{} · {headline}", self.worker_label()),
             body,

@@ -196,7 +196,8 @@ booleans, January first), `energy.heatingCreditPercent`, `energy.solar.*` (`enab
 `token`, `field`, `exportPositive`, `feedInPrice`), `energy.currency`,
 `energy.stopIfUnprofitable` (mining waits while it loses money and resumes when it pays),
 `energy.minProfitPerDay`, `energy.thermostat.*` (`enabled`, `url`, `token`, `field`,
-`onBelowC`, `offAboveC`);
+`onBelowC`, `offAboveC`); `notify.telegramToken`, `notify.telegramChat`, `notify.webhook`
+(`https://…`, gets a JSON `{"source","title","body",…}` per problem or burst);
 `schedule.enabled`, `schedule.startMinute`, `schedule.endMinute`,
 `schedule.days`; `autoUpdateMiners`; `startOnLaunch`.
 

@@ -362,6 +362,9 @@ fn newer(a: &str, b: &str) -> bool {
     p(a) > p(b)
 }
 
+/// A device problem waiting to go to Telegram/webhook: (ts, device id, code, detail).
+type Queued = (i64, String, String, Option<String>);
+
 pub struct Fleet {
     pub data_dir: PathBuf,
     db: Mutex<Connection>,
@@ -372,6 +375,7 @@ pub struct Fleet {
     market: Mutex<Option<(Instant, Value)>>,
     alerted: Mutex<HashMap<(String, String), i64>>,
     prev: Mutex<HashMap<String, (Conn, Mining, f64, f64)>>,
+    outbox: Mutex<Vec<Queued>>,
     stopped: AtomicBool,
     /// Agents last reached through p2p (away from their LAN): tried that way first.
     away: Mutex<std::collections::HashSet<String>>,
@@ -395,6 +399,7 @@ impl Fleet {
             market: Mutex::new(None),
             alerted: Mutex::new(HashMap::new()),
             prev: Mutex::new(HashMap::new()),
+            outbox: Mutex::new(vec![]),
             stopped: AtomicBool::new(false),
             away: Mutex::new(Default::default()),
             local_mining: AtomicBool::new(false),

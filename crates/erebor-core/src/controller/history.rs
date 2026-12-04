@@ -213,6 +213,64 @@ impl Fleet {
         a.insert(key, now);
         drop(a);
         self.event(Some(id), level, code, detail.as_deref());
+        // This computer's own problems are pushed by its engine.
+        if level != "info" && id != LOCAL_ID {
+            self.outbox.lock().unwrap_or_else(|p| p.into_inner()).push((
+                now,
+                id.to_string(),
+                code.to_string(),
+                detail,
+            ));
+        }
+    }
+
+    /// Device problems to the Telegram bot and webhook, one message per burst: sent once
+    /// nothing new has come for 20 s, so a power cut that takes 50 machines offline is one
+    /// message, not 50. Not in demo mode nor in the quiet hours.
+    pub(super) fn flush_outbox(&self) {
+        let now = crate::now_unix();
+        let batch = {
+            let mut o = self.outbox.lock().unwrap_or_else(|p| p.into_inner());
+            match o.iter().map(|x| x.0).max() {
+                Some(t) if now - t >= 20 || o.len() >= 500 => std::mem::take(&mut *o),
+                _ => return,
+            }
+        };
+        let Ok(cfg) = self.local_call("get_config", &Value::Null) else {
+            return;
+        };
+        let Ok(n) = serde_json::from_value::<crate::config::Notify>(cfg["notify"].clone()) else {
+            return;
+        };
+        if cfg["demoMode"] == true
+            || !crate::notify::has_channels(&n)
+            || crate::notify::quiet_now(&n)
+        {
+            return;
+        }
+        let names: HashMap<String, String> =
+            self.devices().into_iter().map(|d| (d.id, d.name)).collect();
+        let items: Vec<(String, String, Option<String>)> = batch
+            .iter()
+            .map(|(_, id, code, detail)| {
+                (
+                    names.get(id).cloned().unwrap_or_else(|| id.clone()),
+                    code.clone(),
+                    detail.clone(),
+                )
+            })
+            .collect();
+        let lang = cfg["language"].as_str().unwrap_or("en");
+        let Some((title, body)) = crate::notify::device_digest(lang, &items) else {
+            return;
+        };
+        let event = json!({"events": items.iter().map(|(device, code, detail)|
+            json!({"device": device, "code": code, "detail": detail})).collect::<Vec<_>>()});
+        std::thread::spawn(move || {
+            if let Err(e) = crate::notify::send(&n, &title, &body, &event) {
+                eprintln!("notification not sent: {e}");
+            }
+        });
     }
 
     pub(super) fn check_alerts(&self, rows: &[DeviceRow]) {

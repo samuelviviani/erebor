@@ -87,7 +87,16 @@ export function defaultConfig(): AppConfig {
     autoUpdateMiners: true,
     startOnLaunch: false,
     defenderAllowed: false,
-    notify: { desktop: true, quiet: false, quietStart: 1380, quietEnd: 420, monthlySummary: true },
+    notify: {
+      telegramToken: "",
+      telegramChat: "",
+      webhook: "",
+      desktop: true,
+      quiet: false,
+      quietStart: 1380,
+      quietEnd: 420,
+      monthlySummary: true,
+    },
     alerts: {
       hashrateDropPercent: 30,
       powerRisePercent: 50,

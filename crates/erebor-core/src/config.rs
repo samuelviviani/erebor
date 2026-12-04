@@ -484,11 +484,15 @@ pub struct CoinPoolChoice {
     pub backup: String,
 }
 
-/// When problems are pushed (system notifications, paired phones). Old configs may still
-/// carry `telegramToken`/`telegramChat`: unknown fields, ignored and dropped on save.
+/// Where and when problems are pushed: system notifications, paired phones, a Telegram
+/// bot, a webhook (both empty: off).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Notify {
+    pub telegram_token: String,
+    pub telegram_chat: String,
+    /// POSTed a JSON message per problem (or digest), e.g. Home Assistant, Slack, ntfy.
+    pub webhook: String,
     /// System notifications from the desktop app.
     pub desktop: bool,
     /// No notification between `quiet_start` and `quiet_end` (minutes from midnight).
@@ -502,6 +506,9 @@ pub struct Notify {
 impl Default for Notify {
     fn default() -> Self {
         Self {
+            telegram_token: String::new(),
+            telegram_chat: String::new(),
+            webhook: String::new(),
             desktop: true,
             quiet: false,
             quiet_start: 23 * 60,
@@ -662,6 +669,32 @@ impl AppConfig {
         }
         if self.energy.heating_credit_percent > 100 {
             return Err("energy.heatingCreditPercent: 0..100".into());
+        }
+        let n = &self.notify;
+        if !n
+            .telegram_token
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == ':' || c == '_' || c == '-')
+            || n.telegram_token.len() > 100
+        {
+            return Err("notify.telegramToken: invalid".into());
+        }
+        if !n
+            .telegram_chat
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '@')
+            || n.telegram_chat.len() > 64
+        {
+            return Err("notify.telegramChat: invalid".into());
+        }
+        if !n.webhook.is_empty()
+            && (!(n.webhook.starts_with("https://") || n.webhook.starts_with("http://"))
+                || n.webhook.len() > 2048
+                || n.webhook
+                    .chars()
+                    .any(|c| c.is_whitespace() || c.is_control()))
+        {
+            return Err("notify.webhook: invalid".into());
         }
         let th = &self.energy.thermostat;
         if th.enabled {
@@ -825,7 +858,7 @@ impl AppConfig {
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let tmp = path.with_extension("json.tmp");
         let data = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        // Owner-only: it holds the meter/thermostat tokens.
+        // Owner-only: it holds the Telegram bot token, the webhook and the meter/thermostat tokens.
         let _ = std::fs::remove_file(&tmp);
         let mut o = std::fs::OpenOptions::new();
         o.write(true).create_new(true);
