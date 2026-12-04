@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in Erebor doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems go to a [private report](https://github.com/samuelviviani/erebor/security/advisories/new), never here.
+        Before pasting logs, remove addresses, tokens and pool passwords.
+  - type: input
+    id: version
+    attributes:
+      label: Erebor version
+      description: Shown under the logo in the app, or by `erebor --version`.
+      placeholder: "0.2.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options: [Desktop app, CLI or terminal dashboard, Agent on another computer, ASIC]
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and hardware
+      placeholder: "Windows 11, Ryzen 7 5800X, RTX 3070"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Optional. `erebor logs`, or the miner log from the app.
+      render: text

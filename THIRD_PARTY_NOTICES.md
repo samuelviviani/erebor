@@ -10,7 +10,7 @@ Erebor **does not redistribute** any miner. On demand it downloads the official 
 the project's GitHub page, checks it against a SHA-256 pinned in this repository
 (`crates/erebor-core/*-manifest.json`), extracts it and runs it **unmodified** as a separate
 process with fixed arguments, talking to it through config files and a local API. Erebor is
-not a derivative work and stays MIT-licensed.
+not a derivative work of any miner and keeps its own licence.
 
 | Miner | Licence | Developer fee | Notes |
 |---|---|---|---|
@@ -41,29 +41,21 @@ is implied.
 
 | Crate | Licence |
 |---|---|
-| tauri, tauri-build, tauri-plugin-dialog, -opener, -updater, -process | MIT OR Apache-2.0 |
-| serde, serde_json | MIT OR Apache-2.0 |
+| tauri, tauri-build, tauri-plugin-dialog, -notification, -opener, -process, -single-instance, -updater, -window-state | MIT OR Apache-2.0 |
+| serde, serde_json, clap, anstream, anstyle, ctrlc | MIT OR Apache-2.0 |
+| sha2, hmac, base64, flate2, tar, rand, chrono | MIT OR Apache-2.0 |
+| ureq, rustls (webpki-roots: MPL-2.0 / CDLA) | MIT OR Apache-2.0 (rustls also ISC) |
+| iroh, rcgen | MIT OR Apache-2.0 |
 | rusqlite (bundled SQLite, public domain) | MIT |
-| sysinfo | MIT |
-| ureq (rustls, webpki-roots) | MIT OR Apache-2.0 (webpki-roots: MPL-2.0 / CDLA) |
-| sha2, base64, flate2, tar, rand, chrono, tempfile | MIT OR Apache-2.0 |
+| tokio, sysinfo, zip, minisign-verify, dialoguer, ratatui, crossterm | MIT |
 | tiny-keccak | CC0-1.0 |
-| zip | MIT |
-| minisign-verify | MIT |
-| clap, anstream, anstyle | MIT OR Apache-2.0 |
-| dialoguer | MIT |
-| ratatui, crossterm | MIT |
-| ctrlc | MIT OR Apache-2.0 |
 
 ## JavaScript
 
 | Package | Licence |
 |---|---|
-| react, react-dom | MIT |
+| react, react-dom, zustand, @number-flow/react | MIT |
 | @tauri-apps/api, @tauri-apps/plugin-*, @tauri-apps/cli | MIT OR Apache-2.0 |
 | lucide-react | ISC |
-| recharts | MIT |
-| zustand | MIT |
-| next | MIT |
-| tailwindcss, vite, vitest | MIT |
+| tailwindcss, vite, vitest, jsdom, @testing-library/*, prettier (development only) | MIT |
 | typescript | Apache-2.0 |

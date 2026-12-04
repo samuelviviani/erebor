@@ -1,5 +1,9 @@
 # Development
 
+Everything needed to build, run and test Erebor from a checkout. How the pieces fit is in
+[ARCHITECTURE.md](docs/ARCHITECTURE.md); the rules for a pull request are in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Requirements
 
 - Node.js ≥ 20.9, pnpm 10
@@ -38,6 +42,8 @@ The CLI, agent and TUI alone need only Rust ([docs/CLI.md](docs/CLI.md#build-fro
 `python3 brand/installer-art.py` redraws the Windows installer sidebar and header and the
 macOS DMG background (`apps/desktop/src-tauri/installer/`) from the brand marks. They are
 wired in `tauri.conf.json` (`bundle.windows.nsis`, `bundle.macOS.dmg`).
+`python3 brand/social-preview.py` redraws `brand/social-preview.png`, the image GitHub shows
+when the repository is shared (upload it in Settings > Social preview).
 
 ## Pinning a miner version
 
