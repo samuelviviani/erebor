@@ -1,12 +1,5 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
-import {
-  act,
-  within,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, within, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App";
 import { installMockBackend, VALID_WALLET } from "./dev/mockBackend";
 import { useApp } from "./lib/store";
@@ -29,20 +22,15 @@ beforeEach(() => {
 });
 afterEach(() => clearMocks());
 
-const next = () =>
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+const next = () => fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
 test("onboarding: three simple steps, Kryptex ID, miner installed automatically, no fee prompt", async () => {
   const backend = installMockBackend();
   render(<App />);
   expect(
-    await screen.findByText(
-      "Mine from your computer without becoming an expert",
-    ),
+    await screen.findByText("Mine from your computer without becoming an expert"),
   ).toBeInTheDocument();
-  expect(
-    screen.queryByText(/of mining time supports the project/),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByText(/of mining time supports the project/)).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   next();
 
@@ -58,9 +46,7 @@ test("onboarding: three simple steps, Kryptex ID, miner installed automatically,
   next();
 
   // PC: the pinned miner is installed without asking.
-  expect(
-    await screen.findByText("Getting your computer ready"),
-  ).toBeInTheDocument();
+  expect(await screen.findByText("Getting your computer ready")).toBeInTheDocument();
   await waitFor(() => expect(backend.calls).toContain("install_miner"));
   expect(
     await screen.findByText("Your computer is ready.", {}, { timeout: 4000 }),
@@ -82,15 +68,11 @@ test("onboarding: the main payout is Kryptex or Bitcoin, a Monero address is ref
   render(<App />);
   await screen.findByText("Mine from your computer without becoming an expert");
   next();
-  expect(
-    screen.queryByRole("radio", { name: /In the mined coin/ }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("radio", { name: /In the mined coin/ })).not.toBeInTheDocument();
   fireEvent.change(screen.getAllByRole("textbox")[0], {
     target: { value: VALID_WALLET },
   });
-  expect(
-    await screen.findByText(/Kryptex ID \(krx…\) or a Bitcoin address/),
-  ).toBeInTheDocument();
+  expect(await screen.findByText(/Kryptex ID \(krx…\) or a Bitcoin address/)).toBeInTheDocument();
 });
 
 test("demo path: start and stop from the dashboard", async () => {
@@ -103,15 +85,12 @@ test("demo path: start and stop from the dashboard", async () => {
   expect(screen.getByRole("status", { name: /data is simulated/ })).toBeInTheDocument();
   // Right after start the status line says what is happening instead of going blank.
   expect(screen.getAllByText("Starting the miner…").length).toBeGreaterThan(0);
-  await waitFor(
-    () => expect(screen.getAllByText(/kH\/s/).length).toBeGreaterThan(0),
-    { timeout: 5000 },
-  );
+  await waitFor(() => expect(screen.getAllByText(/kH\/s/).length).toBeGreaterThan(0), {
+    timeout: 5000,
+  });
 
   // Just start and stop: no pause button.
-  expect(
-    screen.queryByRole("button", { name: "Pausa" }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Pausa" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Stop mining" }));
   expect(await screen.findByText("Mining inactive")).toBeInTheDocument();
 });
@@ -122,9 +101,7 @@ test("app settings and the computer's own settings are apart; advanced miner too
   await screen.findByText("Per month (estimate)");
   // ⌘, / Ctrl+, opens the app's settings like any desktop app: no mining in there.
   fireEvent.keyDown(window, { key: ",", ctrlKey: true });
-  expect(
-    await screen.findByRole("heading", { name: "App settings" }),
-  ).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "App settings" })).toBeInTheDocument();
   expect(screen.getByText("Language")).toBeInTheDocument();
   expect(screen.queryByText("Advanced options")).not.toBeInTheDocument();
   // The computer's own settings are one of its sections, under Earnings.
@@ -175,9 +152,7 @@ test("demo banner: exit demo returns to the real onboarding when nothing real is
   });
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Exit demo" }));
-  expect(
-    await screen.findByRole("button", { name: "Try demo mode" }),
-  ).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Try demo mode" })).toBeInTheDocument();
   expect(backend.config.demoMode).toBe(false);
   expect(backend.config.onboardingCompleted).toBe(false);
 });
@@ -200,22 +175,14 @@ test("coins: automatic lists coins without selecting; choosing by hand warns and
   // The main payout sits on the same page.
   expect(screen.getByText("Your earnings go to")).toBeInTheDocument();
   expect(await screen.findByText("Pearl")).toBeInTheDocument();
-  expect(
-    screen.queryByRole("radio", { name: "Pearl" }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("radio", { name: "Pearl" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: "I choose" }));
-  expect(
-    await screen.findByText(/no longer switches on its own/),
-  ).toBeInTheDocument();
+  expect(await screen.findByText(/no longer switches on its own/)).toBeInTheDocument();
   expect(await screen.findByRole("radio", { name: "Pearl" })).toBeDisabled();
-  expect(
-    screen.getAllByText("Needs an NVIDIA or AMD graphics card").length,
-  ).toBeGreaterThan(0);
+  expect(screen.getAllByText("Needs an NVIDIA or AMD graphics card").length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("radio", { name: "Monero" }));
   // Nothing changes until confirmed.
-  expect(
-    await screen.findByRole("heading", { name: "Switch to Monero?" }),
-  ).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Switch to Monero?" })).toBeInTheDocument();
   expect(backend.config.coin).toBe("AUTO");
   fireEvent.click(screen.getByRole("button", { name: "Yes, switch coin" }));
   await waitFor(() => expect(backend.config.coin).toBe("XMR"));
@@ -234,23 +201,15 @@ test("advice: a Monero payout is told how to get BTC; a manual coin is told to g
     },
   });
   render(<App />);
-  expect(
-    await screen.findByText(/with a Monero address you receive XMR/),
-  ).toBeInTheDocument();
+  expect(await screen.findByText(/with a Monero address you receive XMR/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Change payout" }));
   expect(await screen.findByText("Monero address")).toBeInTheDocument();
   backend.config.wallet = "krxABC123";
   act(() => useApp.getState().setConfig(backend.config));
   act(() => useApp.getState().setPage("dashboard"));
-  expect(
-    await screen.findByText(/you picked Monero by hand/),
-  ).toBeInTheDocument();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Use the automatic choice" }),
-  );
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Yes, automatic choice" }),
-  );
+  expect(await screen.findByText(/you picked Monero by hand/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Use the automatic choice" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Yes, automatic choice" }));
   await waitFor(() => expect(backend.config.coin).toBe("AUTO"));
   // Back on automatic the advice has nothing to warn about: no tip on Home.
   await waitFor(() =>
@@ -268,33 +227,25 @@ test("help: question marks explain terms in plain words", async () => {
       })
     )[0],
   );
-  expect(
-    await screen.findByRole("dialog", { name: "Why it's an estimate" }),
-  ).toHaveTextContent(/Prices and difficulty/);
+  expect(await screen.findByRole("dialog", { name: "Why it's an estimate" })).toHaveTextContent(
+    /Prices and difficulty/,
+  );
 });
 
 test("quick guide opens only on first launch, and is not in the menu", async () => {
   localStorage.removeItem("erebor.guideSeen");
   installMockBackend({ onboardingCompleted: true, demoMode: true });
   render(<App />);
-  expect(
-    await screen.findByRole("heading", { name: "Welcome to Erebor" }),
-  ).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Welcome to Erebor" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  expect(
-    await screen.findByRole("heading", { name: "Erebor picks for you" }),
-  ).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Erebor picks for you" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   fireEvent.click(await screen.findByRole("button", { name: "Skip" }));
   await waitFor(() =>
-    expect(
-      screen.queryByRole("heading", { name: "Welcome to Erebor" }),
-    ).not.toBeInTheDocument(),
+    expect(screen.queryByRole("heading", { name: "Welcome to Erebor" })).not.toBeInTheDocument(),
   );
   expect(localStorage.getItem("erebor.guideSeen")).toBe("1");
-  expect(
-    screen.queryByRole("button", { name: "Quick guide" }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Quick guide" })).not.toBeInTheDocument();
 });
 
 test("onboarding: earnings can go straight to a Bitcoin wallet", async () => {
@@ -303,9 +254,10 @@ test("onboarding: earnings can go straight to a Bitcoin wallet", async () => {
   await screen.findByText("Mine from your computer without becoming an expert");
   next();
   // Bitcoin through unMineable is the recommended default.
-  expect(
-    screen.getByRole("radio", { name: /My Bitcoin wallet/ }),
-  ).toHaveAttribute("aria-checked", "true");
+  expect(screen.getByRole("radio", { name: /My Bitcoin wallet/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
   const input = screen.getAllByRole("textbox")[0];
   expect(input).toHaveAttribute("placeholder", "bc1…");
   fireEvent.change(input, {
@@ -319,9 +271,7 @@ test("onboarding: earnings can go straight to a Bitcoin wallet", async () => {
   next();
   fireEvent.click(await screen.findByRole("button", { name: "Later" }));
   await waitFor(() =>
-    expect(backend.config.wallet).toBe(
-      "bc1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysn4v0345",
-    ),
+    expect(backend.config.wallet).toBe("bc1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysn4v0345"),
   );
 });
 
@@ -332,12 +282,8 @@ test("Kryptex payout: the Bitcoin balance is spelled out in BTC", async () => {
     wallet: "krxABC123",
   });
   render(<App />);
-  expect(
-    await screen.findByText("Collected on Kryptex (estimate)"),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole("button", { name: /Check the real balance/ }),
-  ).toBeInTheDocument();
+  expect(await screen.findByText("Collected on Kryptex (estimate)")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Check the real balance/ })).toBeInTheDocument();
   expect(screen.getByText("0.00000011 BTC")).toBeInTheDocument();
 });
 
@@ -351,9 +297,9 @@ test("home: money net of electricity (or says it is not counted), the last hour 
   expect(await screen.findByText("Revenue per day")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Set the price/ })).toBeInTheDocument();
   expect(screen.queryByText("Commissione Erebor")).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("navigation", { name: "Erebor" }),
-  ).not.toHaveTextContent("Mining inactive");
+  expect(screen.getByRole("navigation", { name: "Erebor" })).not.toHaveTextContent(
+    "Mining inactive",
+  );
   // The link on Home (the last "Computer" button: the sidebar comes first).
   fireEvent.click(screen.getAllByRole("button", { name: "Computer" }).at(-1)!);
   expect(await screen.findByText("Demo GPU")).toBeInTheDocument();
@@ -413,10 +359,7 @@ test("coins & wallets: every coin opens, saying what mining it takes and what is
     "aria-checked",
     "true",
   );
-  expect(screen.getByRole("radio", { name: /2Miners/ })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  expect(screen.getByRole("radio", { name: /2Miners/ })).toHaveAttribute("aria-checked", "true");
 });
 
 test("coins & wallets: a coin's sheet sets its own wallet and leaves it out of automatic", async () => {
@@ -433,31 +376,21 @@ test("coins & wallets: a coin's sheet sets its own wallet and leaves it out of a
   render(<App />);
   await screen.findByText("Per month (estimate)");
   act(() => useApp.getState().setPage("coins"));
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Monero details" }),
-  );
-  expect(
-    await screen.findByRole("heading", { name: "Monero" }),
-  ).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Monero details" }));
+  expect(await screen.findByRole("heading", { name: "Monero" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("switch", { name: "Automatic mode may pick it" }));
   fireEvent.click(screen.getByRole("radio", { name: "My XMR wallet" }));
   const input = screen.getByRole("textbox");
   fireEvent.change(input, { target: { value: "4bad" } });
-  expect(
-    await screen.findByText(/Not a valid address for this coin/),
-  ).toBeInTheDocument();
+  expect(await screen.findByText(/Not a valid address for this coin/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   const good = `4${"a".repeat(94)}`;
   fireEvent.change(input, { target: { value: good } });
   expect(await screen.findByText("Valid Monero address")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() =>
-    expect(backend.config.coinWallets).toEqual({ XMR: good }),
-  );
+  await waitFor(() => expect(backend.config.coinWallets).toEqual({ XMR: good }));
   expect(backend.config.autoExclude).toEqual(["XMR"]);
-  expect(
-    await screen.findByText("XMR to your wallet · Kryptex"),
-  ).toBeInTheDocument();
+  expect(await screen.findByText("XMR to your wallet · Kryptex")).toBeInTheDocument();
   expect(screen.getByText("left out of automatic")).toBeInTheDocument();
 });
 
@@ -495,9 +428,7 @@ test("mode: while mining a change restarts the miner, so it is confirmed first; 
   expect(backend.config.performance.preset).toBe("balanced");
   fireEvent.click(screen.getByRole("radio", { name: /Performance/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Yes, switch" }));
-  await waitFor(() =>
-    expect(backend.config.performance.preset).toBe("performance"),
-  );
+  await waitFor(() => expect(backend.config.performance.preset).toBe("performance"));
   // Custom starts at the current share: nothing restarts, so nothing is asked.
   fireEvent.click(screen.getByRole("radio", { name: /Custom/ }));
   await waitFor(() => expect(backend.config.performance.preset).toBe("custom"));
@@ -517,21 +448,29 @@ test("home: the coin in the title is a menu — automatic first, mineable coins,
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Change coin/ }));
   const menu = screen.getByRole("menu", { name: "Change coin" });
-  expect(within(menu).getByRole("menuitemradio", { name: /Automatic \(recommended\)/ })).toHaveAttribute("aria-checked", "true");
+  expect(
+    within(menu).getByRole("menuitemradio", { name: /Automatic \(recommended\)/ }),
+  ).toHaveAttribute("aria-checked", "true");
   expect(within(menu).getByRole("menuitemradio", { name: /Monero/ })).toBeInTheDocument();
   fireEvent.click(within(menu).getByRole("menuitem", { name: /All coins and wallets/ }));
   expect(await screen.findByRole("heading", { name: "Coins & wallets" })).toBeInTheDocument();
 });
 
 test("with more than one computer the app opens on Devices, reachable above the computer's panel", async () => {
-  installMockBackend({ onboardingCompleted: true, demoMode: true, defaultView: "mining" }, { devices: true });
+  installMockBackend(
+    { onboardingCompleted: true, demoMode: true, defaultView: "mining" },
+    { devices: true },
+  );
   render(<App />);
   await waitFor(() => expect(useApp.getState().page).toBe("devices"));
   expect(screen.getByRole("button", { name: "Devices" })).toHaveAttribute("aria-current", "page");
 });
 
 test("a computer set to manage only opens on another one and can't be picked", async () => {
-  installMockBackend({ onboardingCompleted: true, demoMode: true, mineHere: false }, { devices: true });
+  installMockBackend(
+    { onboardingCompleted: true, demoMode: true, mineHere: false },
+    { devices: true },
+  );
   render(<App />);
   await waitFor(() => expect(useApp.getState().target).not.toBeNull());
   expect(useApp.getState().page).toBe("devices");
@@ -546,7 +485,9 @@ test("home says what outside Erebor slows mining down: another miner, a card hel
     installMockBackend({ onboardingCompleted: true, demoMode: true });
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Start mining" }));
-    expect(await screen.findByText(/SRBMiner-MULTI \(25826\) is mining on this computer outside Erebor/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/SRBMiner-MULTI \(25826\) is mining on this computer outside Erebor/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/runs at 160 W instead of its stock 200 W/)).toBeInTheDocument();
     expect(screen.getByText("nvidia-smi -pl 200")).toBeInTheDocument();
     // Erebor's own limit refused by the driver: let Erebor set it (Linux, once): on another
@@ -557,8 +498,12 @@ test("home says what outside Erebor slows mining down: another miner, a card hel
       await act(() => useApp.getState().selectDevice(null));
     }
     // (The mock answers for every computer with one engine: this one mines too.)
-    fireEvent.click(await screen.findByRole("button", { name: "Let Erebor set it" }, { timeout: 4000 }));
-    expect(await screen.findByText("Done: Erebor sets the power limit from now on.")).toBeInTheDocument();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Let Erebor set it" }, { timeout: 4000 }),
+    );
+    expect(
+      await screen.findByText("Done: Erebor sets the power limit from now on."),
+    ).toBeInTheDocument();
   } finally {
     window.history.pushState({}, "", "/");
   }
@@ -578,13 +523,20 @@ test("settings wait for Save changes (like Discord): reset undoes them, leaving 
   act(() => useApp.getState().setPage("dashboard"));
   expect(useApp.getState().page).toBe("computer");
   fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-  await waitFor(() => expect(screen.queryByText("Careful — you have unsaved changes!")).not.toBeInTheDocument());
-  expect(screen.getByRole("switch", { name: "Automatic restart" })).toHaveAttribute("aria-checked", String(before));
+  await waitFor(() =>
+    expect(screen.queryByText("Careful — you have unsaved changes!")).not.toBeInTheDocument(),
+  );
+  expect(screen.getByRole("switch", { name: "Automatic restart" })).toHaveAttribute(
+    "aria-checked",
+    String(before),
+  );
   fireEvent.click(screen.getByRole("switch", { name: "Automatic restart" }));
   fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(backend.config.safety.autoRestart).toBe(!before));
   // Saved: the bar just sinks away, no message.
-  await waitFor(() => expect(screen.queryByText("Careful — you have unsaved changes!")).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.queryByText("Careful — you have unsaved changes!")).not.toBeInTheDocument(),
+  );
   expect(screen.queryByText("Changes saved")).not.toBeInTheDocument();
   // The theme is the app's state: applied at once, no bar.
   act(() => useApp.getState().setPage("settings"));

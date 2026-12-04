@@ -1,6 +1,29 @@
-import { Boxes, CircleCheck, CircleMinus, CircleX, Cpu, Gpu, HardDrive, Monitor, MoreHorizontal, Server, Undo2, X } from "lucide-react";
+import {
+  Boxes,
+  CircleCheck,
+  CircleMinus,
+  CircleX,
+  Cpu,
+  Gpu,
+  HardDrive,
+  Monitor,
+  MoreHorizontal,
+  Server,
+  Undo2,
+  X,
+} from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { errorText, fleet, type Capability, type Conn, type DeviceKind, type DeviceRow, type FleetHistory, type MiningState, type OpResult } from "../lib/api";
+import {
+  errorText,
+  fleet,
+  type Capability,
+  type Conn,
+  type DeviceKind,
+  type DeviceRow,
+  type FleetHistory,
+  type MiningState,
+  type OpResult,
+} from "../lib/api";
 import { hashrate, money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
@@ -31,7 +54,14 @@ export function useLang() {
 
 export function ConnBadge({ conn }: { conn: Conn }) {
   const t = useT();
-  const tone = conn === "online" ? "ok" : conn === "connecting" ? "warn" : conn === "offline" ? "neutral" : "err";
+  const tone =
+    conn === "online"
+      ? "ok"
+      : conn === "connecting"
+        ? "warn"
+        : conn === "offline"
+          ? "neutral"
+          : "err";
   return <Badge tone={tone}>{t(`fleet.conn.${conn}`)}</Badge>;
 }
 
@@ -39,7 +69,14 @@ export function ConnBadge({ conn }: { conn: Conn }) {
 export function MiningBadge({ mining, manageOnly }: { mining: MiningState; manageOnly?: boolean }) {
   const t = useT();
   if (manageOnly) return <Badge tone="neutral">{t("switcher.manageOnly")}</Badge>;
-  const tone = mining === "mining" ? "ok" : mining === "error" ? "err" : mining === "idle" ? "neutral" : "warn";
+  const tone =
+    mining === "mining"
+      ? "ok"
+      : mining === "error"
+        ? "err"
+        : mining === "idle"
+          ? "neutral"
+          : "warn";
   return <Badge tone={tone}>{t(`fleet.mining.${mining}`)}</Badge>;
 }
 
@@ -53,7 +90,11 @@ export function SimBadge() {
 }
 
 /** A button for an action a device may not support: disabled, with the reason as tooltip. */
-export function ActionButton({ cap, children, ...rest }: { cap: Capability; children: ReactNode } & Parameters<typeof Button>[0]) {
+export function ActionButton({
+  cap,
+  children,
+  ...rest
+}: { cap: Capability; children: ReactNode } & Parameters<typeof Button>[0]) {
   const lang = useLang();
   const why = !cap.supported && cap.reason ? translateError(lang, cap.reason) : undefined;
   return (
@@ -73,13 +114,26 @@ const RESULT_ICON = {
 };
 
 /** What a bulk operation did, device by device. */
-export function ResultsModal({ results, onClose }: { results: OpResult[] | null; onClose: () => void }) {
+export function ResultsModal({
+  results,
+  onClose,
+}: {
+  results: OpResult[] | null;
+  onClose: () => void;
+}) {
   const t = useT();
   const lang = useLang();
   if (!results) return null;
   const ok = results.filter((r) => r.state === "completed").length;
   return (
-    <Modal open onClose={onClose} closeLabel={t("close")} title={t("fleet.results.title", { ok, n: results.length })} wide actions={<Button onClick={onClose}>{t("close")}</Button>}>
+    <Modal
+      open
+      onClose={onClose}
+      closeLabel={t("close")}
+      title={t("fleet.results.title", { ok, n: results.length })}
+      wide
+      actions={<Button onClick={onClose}>{t("close")}</Button>}
+    >
       <ul className="divide-y divide-line">
         {results.map((r) => (
           <li key={r.id} className="flex items-start gap-3 py-2.5">
@@ -88,7 +142,8 @@ export function ResultsModal({ results, onClose }: { results: OpResult[] | null;
               <span className="block font-medium text-fg">{r.name}</span>
               <span className="block text-xs text-faint">
                 {t(`fleet.result.${r.state}`)}
-                {r.error && ` · ${translateError(lang, r.error.split(":")[0])}${r.error.includes(":") ? ` (${r.error.split(":").slice(1).join(":")})` : ""}`}
+                {r.error &&
+                  ` · ${translateError(lang, r.error.split(":")[0])}${r.error.includes(":") ? ` (${r.error.split(":").slice(1).join(":")})` : ""}`}
               </span>
             </span>
           </li>
@@ -122,16 +177,32 @@ export const RANGES = [
   { secs: 2592000, key: "30d" },
 ] as const;
 
-export type Metric = { key: string; label: string; ts: number[]; values: (number | null)[]; fmt: (v: number) => string; now?: string };
+export type Metric = {
+  key: string;
+  label: string;
+  ts: number[];
+  values: (number | null)[];
+  fmt: (v: number) => string;
+  now?: string;
+};
 
-export const watts = (w: number) => (Math.abs(w) >= 10_000 ? `${(w / 1000).toFixed(1)} kW` : `${Math.round(w)} W`);
+export const watts = (w: number) =>
+  Math.abs(w) >= 10_000 ? `${(w / 1000).toFixed(1)} kW` : `${Math.round(w)} W`;
 
 /**
  * History as one chart driven by tabs: each tab is a figure (its current value) and picks
  * what the chart shows. `live` overrides a tab's figure with the current reading (keyed
  * power, revenue, cost, net, temp, or `hash:<algo>`); otherwise the last bucket is shown.
  */
-export function HistoryChart({ id, live = {}, figures = true }: { id: string | null; live?: Record<string, string | undefined>; figures?: boolean }) {
+export function HistoryChart({
+  id,
+  live = {},
+  figures = true,
+}: {
+  id: string | null;
+  live?: Record<string, string | undefined>;
+  figures?: boolean;
+}) {
   const t = useT();
   const lang = useLang();
   const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("24h");
@@ -139,7 +210,11 @@ export function HistoryChart({ id, live = {}, figures = true }: { id: string | n
   const secs = RANGES.find((r) => r.key === range)!.secs;
   useEffect(() => {
     let alive = true;
-    const load = () => fleet.history(id, secs).then((x) => alive && setH(x)).catch(() => {});
+    const load = () =>
+      fleet
+        .history(id, secs)
+        .then((x) => alive && setH(x))
+        .catch(() => {});
     load();
     const i = setInterval(load, 60_000);
     return () => {
@@ -154,11 +229,37 @@ export function HistoryChart({ id, live = {}, figures = true }: { id: string | n
     const eur = (v: number) => money(v, currency, lang);
     return [
       { key: "power", label: t("fleet.power"), ts, values: pts.map((p) => p.powerW), fmt: watts },
-      { key: "net", label: t("fleet.netDay"), ts, values: pts.map((p) => (p.revenueDay != null && p.costDay != null ? p.revenueDay - p.costDay : null)), fmt: eur },
-      { key: "revenue", label: t("fleet.revenueDay"), ts, values: pts.map((p) => p.revenueDay), fmt: eur },
+      {
+        key: "net",
+        label: t("fleet.netDay"),
+        ts,
+        values: pts.map((p) =>
+          p.revenueDay != null && p.costDay != null ? p.revenueDay - p.costDay : null,
+        ),
+        fmt: eur,
+      },
+      {
+        key: "revenue",
+        label: t("fleet.revenueDay"),
+        ts,
+        values: pts.map((p) => p.revenueDay),
+        fmt: eur,
+      },
       { key: "cost", label: t("fleet.costDay"), ts, values: pts.map((p) => p.costDay), fmt: eur },
-      { key: "temp", label: t("fleet.tempMax"), ts, values: pts.map((p) => p.tempMax), fmt: (v: number) => `${Math.round(v)} °C` },
-      ...Object.entries(h?.hashrate ?? {}).map(([algo, s]) => ({ key: `hash:${algo}`, label: `${t("fleet.hashrate")} · ${algo}`, ts: s.map((x) => x.ts), values: s.map((x) => x.hashrate), fmt: hashrate })),
+      {
+        key: "temp",
+        label: t("fleet.tempMax"),
+        ts,
+        values: pts.map((p) => p.tempMax),
+        fmt: (v: number) => `${Math.round(v)} °C`,
+      },
+      ...Object.entries(h?.hashrate ?? {}).map(([algo, s]) => ({
+        key: `hash:${algo}`,
+        label: `${t("fleet.hashrate")} · ${algo}`,
+        ts: s.map((x) => x.ts),
+        values: s.map((x) => x.hashrate),
+        fmt: hashrate,
+      })),
     ].map((m) => {
       const last = [...m.values].reverse().find((v) => v != null);
       return { ...m, now: live[m.key] ?? (last != null ? m.fmt(last) : undefined) };
@@ -169,7 +270,15 @@ export function HistoryChart({ id, live = {}, figures = true }: { id: string | n
       metrics={metrics}
       label={t("fleet.analytics")}
       long={secs > 86_400}
-      controls={<Segmented size="sm" label={t("fleet.range")} value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: t(`fleet.range.${r.key}`) }))} />}
+      controls={
+        <Segmented
+          size="sm"
+          label={t("fleet.range")}
+          value={range}
+          onChange={setRange}
+          options={RANGES.map((r) => ({ value: r.key, label: t(`fleet.range.${r.key}`) }))}
+        />
+      }
       note={t("fleet.estimates")}
       figures={figures}
     />
@@ -208,22 +317,44 @@ export function ChartPanel({
           <h2 className="text-sm font-semibold text-fg">{label}</h2>
           <div className="flex flex-wrap items-center gap-2">
             {shown.length > 1 && cur && (
-              <Segmented size="sm" label={label} value={cur.key} onChange={setPick} options={shown.map((m) => ({ value: m.key, label: m.label }))} />
+              <Segmented
+                size="sm"
+                label={label}
+                value={cur.key}
+                onChange={setPick}
+                options={shown.map((m) => ({ value: m.key, label: m.label }))}
+              />
             )}
             {controls}
           </div>
         </div>
         {empty ? (
-          <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-faint">{t("fleet.analytics.empty")}</p>
+          <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-faint">
+            {t("fleet.analytics.empty")}
+          </p>
         ) : (
-          <TrendChart key={cur.key} ts={cur.ts} values={cur.values} fmt={cur.fmt} label={cur.label} long={long} />
+          <TrendChart
+            key={cur.key}
+            ts={cur.ts}
+            values={cur.values}
+            fmt={cur.fmt}
+            label={cur.label}
+            long={long}
+          />
         )}
         {note && <p className="mt-3 text-xs text-faint">{note}</p>}
       </section>
     );
   return (
     <section className="panel overflow-hidden">
-      <div role="tablist" aria-label={label} className={cx("grid grid-cols-2 border-b border-line sm:grid-cols-3", shown.length > 4 ? "lg:grid-cols-6" : "lg:grid-cols-4")}>
+      <div
+        role="tablist"
+        aria-label={label}
+        className={cx(
+          "grid grid-cols-2 border-b border-line sm:grid-cols-3",
+          shown.length > 4 ? "lg:grid-cols-6" : "lg:grid-cols-4",
+        )}
+      >
         {shown.map((m) => (
           <button
             key={m.key}
@@ -231,11 +362,21 @@ export function ChartPanel({
             role="tab"
             aria-selected={m === cur}
             onClick={() => setPick(m.key)}
-            className={cx("relative min-w-0 px-4 py-3 text-left transition-colors", m === cur ? "bg-surface-2/70" : "hover:bg-surface-2/40")}
+            className={cx(
+              "relative min-w-0 px-4 py-3 text-left transition-colors",
+              m === cur ? "bg-surface-2/70" : "hover:bg-surface-2/40",
+            )}
           >
             <span className="block truncate text-xs text-faint">{m.label}</span>
-            <span className="num mt-0.5 block truncate text-base font-semibold tracking-tight text-fg">{m.now ?? "—"}</span>
-            {m === cur && <span aria-hidden className="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-accent" />}
+            <span className="num mt-0.5 block truncate text-base font-semibold tracking-tight text-fg">
+              {m.now ?? "—"}
+            </span>
+            {m === cur && (
+              <span
+                aria-hidden
+                className="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-accent"
+              />
+            )}
           </button>
         ))}
       </div>
@@ -245,9 +386,18 @@ export function ChartPanel({
           {controls}
         </div>
         {empty ? (
-          <p className="flex h-[200px] items-center justify-center text-center text-sm text-faint">{t("fleet.analytics.empty")}</p>
+          <p className="flex h-[200px] items-center justify-center text-center text-sm text-faint">
+            {t("fleet.analytics.empty")}
+          </p>
         ) : (
-          <TrendChart key={cur.key} ts={cur.ts} values={cur.values} fmt={cur.fmt} label={cur.label} long={long} />
+          <TrendChart
+            key={cur.key}
+            ts={cur.ts}
+            values={cur.values}
+            fmt={cur.fmt}
+            label={cur.label}
+            long={long}
+          />
         )}
         {note && <p className="mt-3 text-xs text-faint">{note}</p>}
       </div>
@@ -268,7 +418,23 @@ export function niceStep(raw: number) {
  * Line over time with a light wash, round y ticks, time labels, and a crosshair that
  * snaps to the nearest reading (pointer or arrow keys). Plain SVG, measured width.
  */
-export function TrendChart({ ts, values, fmt, label, long, tone = "text-accent", height: CH = 200 }: { ts: number[]; values: (number | null)[]; fmt: (v: number) => string; label: string; long: boolean; tone?: string; height?: number }) {
+export function TrendChart({
+  ts,
+  values,
+  fmt,
+  label,
+  long,
+  tone = "text-accent",
+  height: CH = 200,
+}: {
+  ts: number[];
+  values: (number | null)[];
+  fmt: (v: number) => string;
+  label: string;
+  long: boolean;
+  tone?: string;
+  height?: number;
+}) {
   const lang = useLang();
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(640);
@@ -293,17 +459,34 @@ export function TrendChart({ ts, values, fmt, label, long, tone = "text-accent",
   const y = (v: number) => PAD.t + (1 - (v - bot) / (top - bot)) * (CH - PAD.t - PAD.b);
   // Contiguous runs: a gap in the data is a gap in the line.
   const runs: [number, number][][] = [[]];
-  values.forEach((v, i) => (v == null ? runs[runs.length - 1].length && runs.push([]) : runs[runs.length - 1].push([x(ts[i]), y(v)])));
-  const line = runs.filter((r) => r.length).map((r) => `M${r.map((p) => p.join(",")).join("L")}`).join("");
+  values.forEach((v, i) =>
+    v == null
+      ? runs[runs.length - 1].length && runs.push([])
+      : runs[runs.length - 1].push([x(ts[i]), y(v)]),
+  );
+  const line = runs
+    .filter((r) => r.length)
+    .map((r) => `M${r.map((p) => p.join(",")).join("L")}`)
+    .join("");
   const base = y(Math.max(bot, 0));
-  const area = runs.filter((r) => r.length > 1).map((r) => `M${r[0][0]},${base}L${r.map((p) => p.join(",")).join("L")}L${r[r.length - 1][0]},${base}Z`).join("");
-  const when = (s: number, o: Intl.DateTimeFormatOptions) => new Date(s * 1000).toLocaleString(lang, o);
-  const xFmt: Intl.DateTimeFormatOptions = long ? { day: "numeric", month: "short" } : { hour: "2-digit", minute: "2-digit" };
+  const area = runs
+    .filter((r) => r.length > 1)
+    .map(
+      (r) =>
+        `M${r[0][0]},${base}L${r.map((p) => p.join(",")).join("L")}L${r[r.length - 1][0]},${base}Z`,
+    )
+    .join("");
+  const when = (s: number, o: Intl.DateTimeFormatOptions) =>
+    new Date(s * 1000).toLocaleString(lang, o);
+  const xFmt: Intl.DateTimeFormatOptions = long
+    ? { day: "numeric", month: "short" }
+    : { hour: "2-digit", minute: "2-digit" };
   const xTicks = [0, 1, 2, 3, 4].map((k) => t0 + ((t1 - t0) * k) / 4);
   const nearest = (px: number) => {
     let best: number | null = null;
     values.forEach((v, i) => {
-      if (v != null && (best == null || Math.abs(x(ts[i]) - px) < Math.abs(x(ts[best]) - px))) best = i;
+      if (v != null && (best == null || Math.abs(x(ts[i]) - px) < Math.abs(x(ts[best]) - px)))
+        best = i;
     });
     return best;
   };
@@ -321,7 +504,8 @@ export function TrendChart({ ts, values, fmt, label, long, tone = "text-accent",
       tabIndex={0}
       aria-label={`${label}: ${fmt(nums[0])} → ${fmt(nums[nums.length - 1])}`}
       onKeyDown={(e) => {
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") (e.preventDefault(), step1(e.key === "ArrowRight" ? 1 : -1));
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft")
+          (e.preventDefault(), step1(e.key === "ArrowRight" ? 1 : -1));
       }}
       onBlur={() => setHover(null)}
     >
@@ -331,29 +515,63 @@ export function TrendChart({ ts, values, fmt, label, long, tone = "text-accent",
         className="block touch-none select-none"
         role="img"
         aria-hidden
-        onPointerMove={(e) => setHover(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))}
+        onPointerMove={(e) =>
+          setHover(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))
+        }
         onPointerLeave={() => setHover(null)}
       >
         {ticks.map((v) => (
           <g key={v}>
             <line x1={pl} x2={w - PAD.r} y1={y(v)} y2={y(v)} stroke="var(--border)" />
-            <text x={pl - 8} y={y(v)} dy="0.32em" textAnchor="end" className="num fill-faint text-2xs">
+            <text
+              x={pl - 8}
+              y={y(v)}
+              dy="0.32em"
+              textAnchor="end"
+              className="num fill-faint text-2xs"
+            >
               {fmt(v)}
             </text>
           </g>
         ))}
         {xTicks.map((s, k) => (
-          <text key={k} x={x(s)} y={CH - 4} textAnchor={k === 0 ? "start" : k === 4 ? "end" : "middle"} className="num fill-faint text-2xs">
+          <text
+            key={k}
+            x={x(s)}
+            y={CH - 4}
+            textAnchor={k === 0 ? "start" : k === 4 ? "end" : "middle"}
+            className="num fill-faint text-2xs"
+          >
             {when(s, xFmt)}
           </text>
         ))}
         <g className={tone}>
           <path d={area} fill="currentColor" opacity={0.1} />
-          <path d={line} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <path
+            d={line}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
           {hover != null && hv != null && (
             <>
-              <line x1={x(ts[hover])} x2={x(ts[hover])} y1={PAD.t} y2={CH - PAD.b} stroke="var(--border-strong)" />
-              <circle cx={x(ts[hover])} cy={y(hv)} r={4} fill="currentColor" stroke="var(--surface)" strokeWidth={2} />
+              <line
+                x1={x(ts[hover])}
+                x2={x(ts[hover])}
+                y1={PAD.t}
+                y2={CH - PAD.b}
+                stroke="var(--border-strong)"
+              />
+              <circle
+                cx={x(ts[hover])}
+                cy={y(hv)}
+                r={4}
+                fill="currentColor"
+                stroke="var(--surface)"
+                strokeWidth={2}
+              />
             </>
           )}
         </g>
@@ -365,14 +583,28 @@ export function TrendChart({ ts, values, fmt, label, long, tone = "text-accent",
           style={{ left: Math.min(Math.max(x(ts[hover]), pl + 50), w - 60) }}
         >
           <div className="num text-sm font-semibold text-fg">{fmt(hv)}</div>
-          <div className="num text-2xs text-faint">{when(ts[hover], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
+          <div className="num text-2xs text-faint">
+            {when(ts[hover], {
+              day: "numeric",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-export type Figure = { key: string; label: string; value: ReactNode; sub?: ReactNode; tone?: string; title?: string };
+export type Figure = {
+  key: string;
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  tone?: string;
+  title?: string;
+};
 
 /**
  * The live figures in one band, each with a line of context (what it is made of, how it
@@ -384,8 +616,19 @@ export function Strip({ figures }: { figures: Figure[] }) {
       {figures.map((f) => (
         <div key={f.key} title={f.title} className="min-w-0 px-5 py-4">
           <dt className="truncate text-xs text-faint">{f.label}</dt>
-          <dd className={cx("num mt-1.5 truncate text-xl leading-tight font-semibold tracking-tight", f.tone ?? "text-fg")}>{f.value}</dd>
-          {f.sub != null && <dd className="num mt-1 line-clamp-2 text-xs leading-snug text-pretty text-muted">{f.sub}</dd>}
+          <dd
+            className={cx(
+              "num mt-1.5 truncate text-xl leading-tight font-semibold tracking-tight",
+              f.tone ?? "text-fg",
+            )}
+          >
+            {f.value}
+          </dd>
+          {f.sub != null && (
+            <dd className="num mt-1 line-clamp-2 text-xs leading-snug text-pretty text-muted">
+              {f.sub}
+            </dd>
+          )}
         </div>
       ))}
     </dl>
@@ -410,15 +653,31 @@ export function useIssue() {
   const lang = useLang();
   const ago = useAgo();
   return (r: DeviceRow): Issue | null => {
-    if (r.conn !== "online") return { level: "err", text: r.conn === "offline" ? t("fleet.why.offline", { ago: ago(r.lastSeen) }) : t(`fleet.conn.${r.conn}`) };
-    if (r.mining === "error") return { level: "err", text: r.error ? translateError(lang, r.error) : t("fleet.mining.error") };
+    if (r.conn !== "online")
+      return {
+        level: "err",
+        text:
+          r.conn === "offline"
+            ? t("fleet.why.offline", { ago: ago(r.lastSeen) })
+            : t(`fleet.conn.${r.conn}`),
+      };
+    if (r.mining === "error")
+      return {
+        level: "err",
+        text: r.error ? translateError(lang, r.error) : t("fleet.mining.error"),
+      };
     const max = r.maxTempC;
-    if (r.tempC != null && max != null && r.tempC >= max) return { level: "warn", text: t("fleet.why.hot", { t: Math.round(r.tempC), max }) };
+    if (r.tempC != null && max != null && r.tempC >= max)
+      return { level: "warn", text: t("fleet.why.hot", { t: Math.round(r.tempC), max }) };
     if (r.error) return { level: "warn", text: translateError(lang, r.error) };
     const shares = r.accepted + r.rejected;
     if (r.alerts && shares >= 20 && (r.rejected / shares) * 100 >= r.alerts.rejectedPercent)
-      return { level: "warn", text: t("fleet.why.rejected", { p: Math.round((r.rejected / shares) * 100) }) };
-    if (r.netDay != null && r.netDay < 0 && r.mining === "mining") return { level: "warn", text: t("fleet.why.loss", { v: money(r.netDay, r.currency, lang) }) };
+      return {
+        level: "warn",
+        text: t("fleet.why.rejected", { p: Math.round((r.rejected / shares) * 100) }),
+      };
+    if (r.netDay != null && r.netDay < 0 && r.mining === "mining")
+      return { level: "warn", text: t("fleet.why.loss", { v: money(r.netDay, r.currency, lang) }) };
     return null;
   };
 }
@@ -430,7 +689,13 @@ export function More({
   label,
   align = "right",
 }: {
-  items: { label: string; icon?: ReactNode; onClick: () => void; cap?: Capability; danger?: boolean }[];
+  items: {
+    label: string;
+    icon?: ReactNode;
+    onClick: () => void;
+    cap?: Capability;
+    danger?: boolean;
+  }[];
   label?: ReactNode;
   align?: "left" | "right";
 }) {
@@ -457,17 +722,33 @@ export function More({
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-fg", open && "bg-surface-2 text-fg")}
+          className={cx(
+            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-fg",
+            open && "bg-surface-2 text-fg",
+          )}
         >
           {label}
         </button>
       ) : (
-        <Button variant="ghost" aria-label={t("fleet.more")} title={t("fleet.more")} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Button
+          variant="ghost"
+          aria-label={t("fleet.more")}
+          title={t("fleet.more")}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
           <MoreHorizontal />
         </Button>
       )}
       {open && (
-        <div role="menu" className={cx("absolute top-full z-30 mt-1 w-52 rounded-2xl border border-line-strong bg-surface p-1.5 shadow-[var(--shadow-lg)]", align === "left" ? "left-0" : "right-0")}>
+        <div
+          role="menu"
+          className={cx(
+            "absolute top-full z-30 mt-1 w-52 rounded-2xl border border-line-strong bg-surface p-1.5 shadow-[var(--shadow-lg)]",
+            align === "left" ? "left-0" : "right-0",
+          )}
+        >
           {items.map((i) => {
             const off = !!i.cap && !i.cap.supported;
             return (
@@ -501,7 +782,15 @@ export function More({
  * A group for one device or a selection: none, an existing one, or a new one named right
  * here. `value` undefined: an action ("Move to group…") rather than the current group.
  */
-export function GroupPicker({ value, onPick, className }: { value?: number | null; onPick: (id: number | null) => Promise<unknown>; className?: string }) {
+export function GroupPicker({
+  value,
+  onPick,
+  className,
+}: {
+  value?: number | null;
+  onPick: (id: number | null) => Promise<unknown>;
+  className?: string;
+}) {
   const t = useT();
   const lang = useLang();
   const { fleet: data, refreshFleet, toast } = useApp();
@@ -565,7 +854,13 @@ export function GroupPicker({ value, onPick, className }: { value?: number | nul
   );
 }
 
-export function DeviceIcon({ row, className }: { row: Pick<DeviceRow, "kind">; className?: string }) {
+export function DeviceIcon({
+  row,
+  className,
+}: {
+  row: Pick<DeviceRow, "kind">;
+  className?: string;
+}) {
   const Icon = KIND_ICON[row.kind] ?? Boxes;
   return <Icon className={cx("shrink-0 text-faint", className)} aria-hidden />;
 }

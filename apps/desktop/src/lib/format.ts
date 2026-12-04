@@ -37,7 +37,8 @@ export function btc(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return DASH;
   if (v === 0) return "0 BTC";
   const sats = v * 1e8;
-  if (Math.abs(v) < 0.001) return `${sats < 10 ? sats.toFixed(1) : Math.round(sats).toLocaleString()} sat`;
+  if (Math.abs(v) < 0.001)
+    return `${sats < 10 ? sats.toFixed(1) : Math.round(sats).toLocaleString()} sat`;
   return `${v.toFixed(6)} BTC`;
 }
 
@@ -52,7 +53,8 @@ export function coinAmount(v: number, ticker: string): string {
   if (!Number.isFinite(v)) return DASH;
   if (v === 0) return `0 ${ticker}`;
   const abs = Math.abs(v);
-  const digits = abs >= 100 ? 2 : abs >= 1 ? 4 : Math.min(10, Math.max(4, -Math.floor(Math.log10(abs)) + 3));
+  const digits =
+    abs >= 100 ? 2 : abs >= 1 ? 4 : Math.min(10, Math.max(4, -Math.floor(Math.log10(abs)) + 3));
   return `${v.toFixed(digits)} ${ticker}`;
 }
 

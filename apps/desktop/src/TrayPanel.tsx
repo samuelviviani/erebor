@@ -55,11 +55,7 @@ export default function TrayPanel() {
   const body = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => {
-    const [c, s, f] = await Promise.allSettled([
-      api.getConfig(),
-      api.getStatus(),
-      fleet.list(),
-    ]);
+    const [c, s, f] = await Promise.allSettled([api.getConfig(), api.getStatus(), fleet.list()]);
     if (c.status === "fulfilled") useApp.getState().setConfig(c.value);
     if (s.status === "fulfilled") setStatus(s.value);
     if (f.status === "fulfilled") setList(f.value);
@@ -83,8 +79,7 @@ export default function TrayPanel() {
   // Light or dark with the menu bar, not with the app's own theme.
   useEffect(() => {
     const q = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () =>
-      (document.documentElement.dataset.theme = q.matches ? "dark" : "light");
+    const apply = () => (document.documentElement.dataset.theme = q.matches ? "dark" : "light");
     apply();
     q.addEventListener("change", apply);
     return () => q.removeEventListener("change", apply);
@@ -108,10 +103,8 @@ export default function TrayPanel() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") trayPanel("hide");
       else if (e.metaKey && e.key === "o") (e.preventDefault(), open());
-      else if (e.metaKey && e.key === ",")
-        (e.preventDefault(), open("settings"));
-      else if (e.metaKey && e.key === "q")
-        (e.preventDefault(), trayPanel("quit"));
+      else if (e.metaKey && e.key === ",") (e.preventDefault(), open("settings"));
+      else if (e.metaKey && e.key === "q") (e.preventDefault(), trayPanel("quit"));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -133,10 +126,7 @@ export default function TrayPanel() {
       : config.performance.preset
     : undefined;
   const on =
-    !!status &&
-    (status.state === "running" ||
-      status.state === "paused" ||
-      status.held != null);
+    !!status && (status.state === "running" || status.state === "paused" || status.held != null);
 
   const act = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -174,12 +164,7 @@ export default function TrayPanel() {
           </span>
         )}
         <span className="ml-auto">
-          {config && (
-            <StateLabel
-              status={local ? status : null}
-              mining={o?.mining ?? 0}
-            />
-          )}
+          {config && <StateLabel status={local ? status : null} mining={o?.mining ?? 0} />}
         </span>
       </header>
 
@@ -187,34 +172,18 @@ export default function TrayPanel() {
 
       {/* Figures: estimates are labelled as such, missing data is a dash */}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-        <Figure
-          label={t(
-            net != null || m?.revenueDay == null ? "tray.net" : "tray.revenue",
-          )}
-        >
-          <span
-            className={cx(
-              net != null && (net >= 0 ? "text-go" : "text-danger"),
-            )}
-          >
+        <Figure label={t(net != null || m?.revenueDay == null ? "tray.net" : "tray.revenue")}>
+          <span className={cx(net != null && (net >= 0 ? "text-go" : "text-danger"))}>
             {money(net ?? m?.revenueDay, m?.currency ?? currency, locale)}
           </span>
         </Figure>
         <Figure label={t("tray.hashrate")}>
           {o?.hashrate.length
             ? o.hashrate.map((h, i) => (
-                <span
-                  key={h.algo}
-                  className={cx(
-                    "block truncate",
-                    i > 0 && "text-sm font-medium",
-                  )}
-                >
+                <span key={h.algo} className={cx("block truncate", i > 0 && "text-sm font-medium")}>
                   {hashrate(h.hashrate)}
                   {o.hashrate.length > 1 && (
-                    <span className="ml-1.5 text-2xs font-normal text-faint">
-                      {h.algo}
-                    </span>
+                    <span className="ml-1.5 text-2xs font-normal text-faint">{h.algo}</span>
                   )}
                 </span>
               ))
@@ -241,30 +210,19 @@ export default function TrayPanel() {
           <section>
             <div className="mb-1.5 flex items-baseline justify-between text-xs">
               <span className="text-muted">{t("nav.devices")}</span>
-              <span className="text-go">
-                {t("tray.online", { n: o?.online ?? 0 })}
-              </span>
+              <span className="text-go">{t("tray.online", { n: o?.online ?? 0 })}</span>
             </div>
             <ul className="-mx-2">
               {sortDevices(devices)
                 .slice(0, MAX_DEVICES)
                 .map((d) => (
-                  <DeviceLine
-                    key={d.id}
-                    d={d}
-                    onOpen={() => open("device", d.id)}
-                  />
+                  <DeviceLine key={d.id} d={d} onOpen={() => open("device", d.id)} />
                 ))}
               {devices.length > MAX_DEVICES && (
                 <li>
                   <Row onClick={() => open("devices")}>
-                    <span className="text-muted">
-                      {t("tray.all", { n: devices.length })}
-                    </span>
-                    <ChevronRight
-                      className="ml-auto size-4 text-faint"
-                      aria-hidden
-                    />
+                    <span className="text-muted">{t("tray.all", { n: devices.length })}</span>
+                    <ChevronRight className="ml-auto size-4 text-faint" aria-hidden />
                   </Row>
                 </li>
               )}
@@ -291,19 +249,12 @@ export default function TrayPanel() {
                     ` ${gpu ? config!.performance.customGpuPercent : config!.performance.customThreadsPercent}%`}
                 </span>
                 <ChevronRight
-                  className={cx(
-                    "size-4 text-faint transition-transform",
-                    modes && "rotate-90",
-                  )}
+                  className={cx("size-4 text-faint transition-transform", modes && "rotate-90")}
                   aria-hidden
                 />
               </Row>
               {modes && (
-                <div
-                  role="radiogroup"
-                  aria-label={t("home.mode")}
-                  className="flex flex-col pl-6"
-                >
+                <div role="radiogroup" aria-label={t("home.mode")} className="flex flex-col pl-6">
                   {(["eco", "balanced", "performance"] as const).map((p) => {
                     const Icon = MODES[p].icon;
                     return (
@@ -315,18 +266,13 @@ export default function TrayPanel() {
                         onClick={() => setMode(p)}
                       >
                         <Icon
-                          className={cx(
-                            "size-4",
-                            preset === p ? MODES[p].text : "text-faint",
-                          )}
+                          className={cx("size-4", preset === p ? MODES[p].text : "text-faint")}
                           aria-hidden
                         />
                         <span className={cx(preset !== p && "text-muted")}>
                           {t(`hw.mode.${p}`)}
                         </span>
-                        {preset === p && (
-                          <span className="ml-auto text-xs text-faint">✓</span>
-                        )}
+                        {preset === p && <span className="ml-auto text-xs text-faint">✓</span>}
                       </Row>
                     );
                   })}
@@ -378,13 +324,7 @@ export default function TrayPanel() {
 }
 
 /** This computer's state (or, when it does not mine, how many devices do). */
-function StateLabel({
-  status,
-  mining,
-}: {
-  status: Status | null;
-  mining: number;
-}) {
+function StateLabel({ status, mining }: { status: Status | null; mining: number }) {
   const t = useT();
   let tone = "text-faint";
   let text: string;
@@ -394,10 +334,7 @@ function StateLabel({
   } else if (status.held) {
     [tone, text] = ["text-hold", t("dash.waiting")];
   } else if (status.resumeInSecs != null) {
-    [tone, text] = [
-      "text-hold",
-      t("dash.resumeIn", { m: Math.ceil(status.resumeInSecs / 60) }),
-    ];
+    [tone, text] = ["text-hold", t("dash.resumeIn", { m: Math.ceil(status.resumeInSecs / 60) })];
   } else if (status.state === "running") {
     [tone, text] = ["text-go", t("state.running")];
   } else if (status.state === "paused") {
@@ -418,16 +355,8 @@ function StateLabel({
 /** This computer first, then mining, online, and the rest. */
 function sortDevices(list: DeviceRow[]) {
   const rank = (d: DeviceRow) =>
-    d.kind === "local_pc"
-      ? 0
-      : d.mining === "mining"
-        ? 1
-        : d.conn === "online"
-          ? 2
-          : 3;
-  return [...list].sort(
-    (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
-  );
+    d.kind === "local_pc" ? 0 : d.mining === "mining" ? 1 : d.conn === "online" ? 2 : 3;
+  return [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
 const KIND_ICON: Partial<Record<DeviceRow["kind"], LucideIcon>> = {
@@ -475,18 +404,13 @@ function DeviceLine({ d, onOpen }: { d: DeviceRow; onOpen: () => void }) {
         <Icon className="size-4 shrink-0 text-muted" aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block truncate">{d.name}</span>
-          <span className="block truncate text-xs text-faint">
-            {d.hardware}
-          </span>
+          <span className="block truncate text-xs text-faint">{d.hardware}</span>
         </span>
         <span className="shrink-0 text-right text-xs">
           <span className="num block">{right[0]}</span>
           <span className="num block text-faint">{right[1]}</span>
         </span>
-        <span
-          className={cx("size-1.5 shrink-0 rounded-full", dot)}
-          aria-hidden
-        />
+        <span className={cx("size-1.5 shrink-0 rounded-full", dot)} aria-hidden />
       </Row>
     </li>
   );
@@ -501,11 +425,7 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Row({
-  children,
-  className,
-  ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement>) {
+function Row({ children, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
       type="button"

@@ -1,6 +1,19 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
-import { api, errorText, fleet, own, setTarget, statusOf, type AppConfig, type AppInfo, type FleetEvent, type FleetList, type Preset, type Status } from "./api";
+import {
+  api,
+  errorText,
+  fleet,
+  own,
+  setTarget,
+  statusOf,
+  type AppConfig,
+  type AppInfo,
+  type FleetEvent,
+  type FleetList,
+  type Preset,
+  type Status,
+} from "./api";
 
 export type Page =
   | "dashboard"
@@ -54,7 +67,11 @@ export const shareOf = (preset: Preset, custom: number) =>
   preset === "custom" ? custom : { eco: 25, balanced: 50, performance: 100 }[preset];
 /** What the miner is launched with (engine `Performance::launch`): only a change here restarts it. */
 const launch = (p: AppConfig["performance"]) =>
-  JSON.stringify([shareOf(p.preset, p.customThreadsPercent), shareOf(p.gpuPreset, p.customGpuPercent), p.gpuPowerLimitW]);
+  JSON.stringify([
+    shareOf(p.preset, p.customThreadsPercent),
+    shareOf(p.gpuPreset, p.customGpuPercent),
+    p.gpuPowerLimitW,
+  ]);
 
 /** 2 s polling → 5 minutes of history. */
 export const HISTORY = 150;
@@ -90,7 +107,12 @@ function toSample(status: Status): Sample {
     cpuPower: h.powerW,
     power: status.powerW ?? h.powerW,
     hash: status.state === "running" ? (status.stats?.hashrate10s ?? null) : null,
-    gpus: h.gpus.map((g, i) => ({ util: g.utilPercent, temp: g.tempC, power: g.powerW, hash: status.gpus[i]?.hashrate ?? null })),
+    gpus: h.gpus.map((g, i) => ({
+      util: g.utilPercent,
+      temp: g.tempC,
+      power: g.powerW,
+      hash: status.gpus[i]?.hashrate ?? null,
+    })),
   };
 }
 function resume(list: Sample[] | undefined): Sample[] {
@@ -98,7 +120,19 @@ function resume(list: Sample[] | undefined): Sample[] {
   const recent = (list ?? []).filter((x) => x.ts >= now - HISTORY * 2000);
   const last = recent[recent.length - 1];
   if (!last || now - last.ts < 5000) return recent;
-  return [...recent, { ts: now, gap: true, cpu: 0, cpuTemp: null, cpuPower: null, power: null, hash: null, gpus: [] }];
+  return [
+    ...recent,
+    {
+      ts: now,
+      gap: true,
+      cpu: 0,
+      cpuTemp: null,
+      cpuPower: null,
+      power: null,
+      hash: null,
+      gpus: [],
+    },
+  ];
 }
 
 export interface Toast {
@@ -206,7 +240,10 @@ const TOAST_MS = { info: 3500, warning: 6000, error: 8000 } as const;
 const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 function scheduleToast(id: number, ms: number) {
   clearTimeout(toastTimers.get(id));
-  toastTimers.set(id, setTimeout(() => useApp.getState().dismissToast(id), ms));
+  toastTimers.set(
+    id,
+    setTimeout(() => useApp.getState().dismissToast(id), ms),
+  );
 }
 
 /** Another computer's config, shown in this computer's language and theme. */
@@ -232,12 +269,21 @@ export const anyUnsaved = (s: AppStore) => !!unsaved(s) || Object.keys(s.side).l
  * held for the unsaved bar until Save applies it. Returns the value to show and the
  * setter. `apply` gets the edited value and the saved one (to send only what changed).
  */
-export function useHeld<T>(key: string, saved: T | null, apply: (value: T, saved: T) => Promise<unknown>) {
+export function useHeld<T>(
+  key: string,
+  saved: T | null,
+  apply: (value: T, saved: T) => Promise<unknown>,
+) {
   const [value, setValue] = useState<T | null>(null);
   const setSide = useApp((s) => s.setSide);
   useEffect(() => {
     const dirty = value != null && saved != null && JSON.stringify(value) !== JSON.stringify(saved);
-    setSide(key, dirty ? { apply: async () => void (await apply(value, saved)), reset: () => setValue(null) } : null);
+    setSide(
+      key,
+      dirty
+        ? { apply: async () => void (await apply(value, saved)), reset: () => setValue(null) }
+        : null,
+    );
   }, [key, value, saved, setSide]);
   useEffect(() => () => setSide(key, null), [key, setSide]);
   // Applied (the saved value caught up) or reset: show the saved one again.
@@ -249,11 +295,16 @@ export function useHeld<T>(key: string, saved: T | null, apply: (value: T, saved
 
 /** Fields of `next` that differ from `saved`: an edit sends only what it changed. */
 export function changed<T extends object>(next: T, saved: T): Partial<T> {
-  return Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(saved[k as keyof T]))) as Partial<T>;
+  return Object.fromEntries(
+    Object.entries(next).filter(
+      ([k, v]) => JSON.stringify(v) !== JSON.stringify(saved[k as keyof T]),
+    ),
+  ) as Partial<T>;
 }
 
 /** Settings edited on this page: they are shown while being edited (see `draft`). */
-export const useEdited = (own = false) => useApp((s) => (s.draft?.own === own ? s.draft.config : null));
+export const useEdited = (own = false) =>
+  useApp((s) => (s.draft?.own === own ? s.draft.config : null));
 
 /** Unsaved settings hold navigation: the bar shakes instead (like Discord). */
 function held() {
@@ -282,7 +333,8 @@ export const useApp = create<AppStore>((set, get) => ({
   edit: (config, own = false) => set({ draft: { config, own } }),
   applyDraft: async () => {
     const d = get().draft;
-    if (d && unsaved(get())) await (d.own ? get().saveOwnConfig(d.config) : get().saveConfig(d.config));
+    if (d && unsaved(get()))
+      await (d.own ? get().saveOwnConfig(d.config) : get().saveConfig(d.config));
     set({ draft: null });
     // One after the other: edits of the same settings (device statistics, alert limits)
     // each merge their own fields onto what the one before saved.
@@ -322,7 +374,14 @@ export const useApp = create<AppStore>((set, get) => ({
     if (s.target == null) set({ ownConfig: s.config, ownInfo: s.info });
     setTarget(id);
     kept.set(s.target ?? "local", s.history);
-    set({ target: id, status: null, history: resume(kept.get(id ?? "local")), coinBusy: null, restartUntil: 0, page: "dashboard" });
+    set({
+      target: id,
+      status: null,
+      history: resume(kept.get(id ?? "local")),
+      coinBusy: null,
+      restartUntil: 0,
+      page: "dashboard",
+    });
     try {
       if (id == null) localStorage.removeItem(TARGET_KEY);
       else localStorage.setItem(TARGET_KEY, id);
@@ -379,17 +438,33 @@ export const useApp = create<AppStore>((set, get) => ({
     try {
       const [info, config] = await Promise.all([api.appInfo(), api.getConfig()]);
       // Device management as the main screen: open on it.
-      set({ info, config, loadError: null, ...(config.defaultView === "devices" && get().page === "dashboard" ? { page: "devices" as Page } : {}) });
+      set({
+        info,
+        config,
+        loadError: null,
+        ...(config.defaultView === "devices" && get().page === "dashboard"
+          ? { page: "devices" as Page }
+          : {}),
+      });
       await Promise.all([get().refreshFleet(), get().refreshStatus()]);
       // Back on the computer last shown, if it is still there and answering.
       const saved = readTarget();
-      if (saved && get().fleet?.devices.some((d) => d.id === saved && d.conn === "online" && d.kind !== "asic")) {
-        await get().selectDevice(saved).catch(() => {});
+      if (
+        saved &&
+        get().fleet?.devices.some((d) => d.id === saved && d.conn === "online" && d.kind !== "asic")
+      ) {
+        await get()
+          .selectDevice(saved)
+          .catch(() => {});
       }
       // This computer only manages the others: show the first one that answers instead.
-      const first = get().fleet?.devices.find((d) => d.id !== "local" && d.conn === "online" && d.kind !== "asic");
+      const first = get().fleet?.devices.find(
+        (d) => d.id !== "local" && d.conn === "online" && d.kind !== "asic",
+      );
       if (get().target == null && !minesHere(config) && first) {
-        await get().selectDevice(first.id).catch(() => {});
+        await get()
+          .selectDevice(first.id)
+          .catch(() => {});
       }
       // More than one computer: open on the overview of all of them.
       if (get().page === "dashboard" && (get().fleet?.devices.length ?? 0) > 1) {
@@ -409,7 +484,8 @@ export const useApp = create<AppStore>((set, get) => ({
       if (get().target !== target) return;
       set({ status, history: [...get().history, toSample(status)].slice(-HISTORY) });
       // Jobs (install, benchmark) change protected config fields in the backend.
-      if (status.job?.done && prev?.job && !prev.job.done) set({ config: view(await api.getConfig()) });
+      if (status.job?.done && prev?.job && !prev.job.done)
+        set({ config: view(await api.getConfig()) });
     } catch {
       // Keep the last status; the UI shows connection state from it.
     }
@@ -420,8 +496,11 @@ export const useApp = create<AppStore>((set, get) => ({
       const prev = get().config;
       const active = get().status?.state === "running" || get().status?.state === "paused";
       const same = (k: keyof AppConfig) => JSON.stringify(prev?.[k]) === JSON.stringify(next[k]);
-      const relaunch = !(["wallet", "coin", "pool"] as const).every(same) || (!!prev && launch(prev.performance) !== launch(next.performance));
-      if (active && prev?.demoMode === next.demoMode && relaunch) set({ restartUntil: Date.now() + 30_000 });
+      const relaunch =
+        !(["wallet", "coin", "pool"] as const).every(same) ||
+        (!!prev && launch(prev.performance) !== launch(next.performance));
+      if (active && prev?.demoMode === next.demoMode && relaunch)
+        set({ restartUntil: Date.now() + 30_000 });
       // Another computer keeps its own language and theme.
       const send = get().target != null && remoteUi ? { ...next, ...remoteUi } : next;
       const saved = view(await api.updateConfig(send));
@@ -438,7 +517,11 @@ export const useApp = create<AppStore>((set, get) => ({
   exitDemo: async () => {
     const c = get().config!;
     try {
-      await get().saveConfig({ ...c, demoMode: false, onboardingCompleted: !!c.wallet && !!c.miner.path });
+      await get().saveConfig({
+        ...c,
+        demoMode: false,
+        onboardingCompleted: !!c.wallet && !!c.miner.path,
+      });
       set({ page: "dashboard" });
     } catch (e) {
       get().toast("error", String(e));
@@ -448,7 +531,9 @@ export const useApp = create<AppStore>((set, get) => ({
   toast: (level, text) => {
     const list = get().toasts;
     const same = list.find((t) => t.level === level && t.text === text);
-    const next = same ? { ...same, count: same.count + 1 } : { id: ++toastSeq, level, text, count: 1 };
+    const next = same
+      ? { ...same, count: same.count + 1 }
+      : { id: ++toastSeq, level, text, count: 1 };
     set({ toasts: [...list.filter((t) => t !== same), next].slice(-5) });
     scheduleToast(next.id, TOAST_MS[level]);
   },
@@ -468,7 +553,11 @@ export const useApp = create<AppStore>((set, get) => ({
 /** The theme actually shown: "system" follows the operating system, live. */
 export function useResolvedTheme(): "dark" | "light" {
   const theme = useApp((s) => s.config?.theme ?? "light");
-  const [query] = useState(() => (typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: light)") : null));
+  const [query] = useState(() =>
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: light)")
+      : null,
+  );
   const [light, setLight] = useState(!!query?.matches);
   useEffect(() => {
     if (!query) return;

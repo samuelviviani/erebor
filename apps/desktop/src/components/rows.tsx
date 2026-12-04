@@ -12,7 +12,6 @@ export const DAYS = {
   en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
 };
 
-
 export type Props = { c: AppConfig; save: (next: AppConfig) => Promise<void> };
 
 /** Small inputs for short values (time, price, watts): never a full-width box. */
@@ -82,18 +81,17 @@ export function Item({
       {icon && (
         <span
           aria-hidden
-          className={cx("flex w-5 shrink-0 justify-center [&>svg]:size-[18px] [&>svg]:stroke-[2]", TONES[tone])}
+          className={cx(
+            "flex w-5 shrink-0 justify-center [&>svg]:size-[18px] [&>svg]:stroke-[2]",
+            TONES[tone],
+          )}
         >
           {icon}
         </span>
       )}
       <span className="min-w-0 flex-1">
         <span className="block text-sm text-fg">{label}</span>
-        {hint && (
-          <span className="mt-0.5 block text-xs leading-relaxed text-faint">
-            {hint}
-          </span>
-        )}
+        {hint && <span className="mt-0.5 block text-xs leading-relaxed text-faint">{hint}</span>}
       </span>
       {children && <div className="shrink-0">{children}</div>}
     </div>
@@ -105,9 +103,7 @@ export function Item({
  * lined up with that row's text (past the icon), so they read as part of it.
  */
 export function Sub({ children }: { children: ReactNode }) {
-  return (
-    <div className="space-y-4 bg-bg/40 py-4 pr-4 pl-[50px] text-sm">{children}</div>
-  );
+  return <div className="space-y-4 bg-bg/40 py-4 pr-4 pl-[50px] text-sm">{children}</div>;
 }
 
 /** One field inside a `Sub`: its name on the left, the control and a plain hint on the right. */
@@ -169,9 +165,7 @@ export function NumberField({
   suffix?: string;
   placeholder?: string;
 }) {
-  const locale = useApp((s) =>
-    s.config?.language === "en" ? "en-US" : "it-IT",
-  );
+  const locale = useApp((s) => (s.config?.language === "en" ? "en-US" : "it-IT"));
   const parse = (v: string) => {
     const n = Number(v.trim().replace(",", "."));
     return v.trim() === "" || !Number.isFinite(n) ? null : n;
@@ -271,4 +265,3 @@ export function TextField({
     />
   );
 }
-

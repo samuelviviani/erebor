@@ -14,22 +14,19 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageTitle } from "../components/Layout";
+import { Group, Item, NumberField, TextField, type Props } from "../components/rows";
+import { Button, compactInput, cx, Flag, Segmented, Switch as Sw } from "../components/ui";
 import {
-  Group,
-  Item,
-  NumberField,
-  TextField,
-  type Props,
-} from "../components/rows";
-import {
-  Button,
-  compactInput,
-  cx,
-  Flag,
-  Segmented,
-  Switch as Sw,
-} from "../components/ui";
-import { api, errorText, fleet, inApp, local, own as ownApi, systemNotify, type AppConfig, type FleetSettings } from "../lib/api";
+  api,
+  errorText,
+  fleet,
+  inApp,
+  local,
+  own as ownApi,
+  systemNotify,
+  type AppConfig,
+  type FleetSettings,
+} from "../lib/api";
 import { translateError, useT } from "../lib/i18n";
 import { changed, minesHere, useApp, useEdited, useHeld, useRemote } from "../lib/store";
 
@@ -61,13 +58,15 @@ export default function Settings() {
   const saveNow = useApp((s) => s.saveNow);
   const toast = useApp((s) => s.toast);
   const saveOwn = (patch: Pick<AppConfig, "language"> | Pick<AppConfig, "theme">) =>
-    saveNow((o) => ({ ...o, ...patch }), true).catch((e) => toast("error", translateError(c.language, errorText(e))));
+    saveNow((o) => ({ ...o, ...patch }), true).catch((e) =>
+      toast("error", translateError(c.language, errorText(e))),
+    );
 
   return (
     <div className="max-w-2xl">
       <PageTitle sub={t("settings.section.app.hint")}>{t("nav.settings")}</PageTitle>
       <div className="space-y-9">
-          <Group title={t("settings.group.general")}>
+        <Group title={t("settings.group.general")}>
           <Item icon={<Languages />} tone="blue" label={t("settings.language")}>
             <Segmented
               label={t("settings.language")}
@@ -91,16 +90,16 @@ export default function Settings() {
               ]}
             />
           </Item>
-            <LoginItem />
-          </Group>
+          <LoginItem />
+        </Group>
 
-          <DevicesGroup c={ownC} save={saveOwnAll} />
+        <DevicesGroup c={ownC} save={saveOwnAll} />
 
-          {/* Notifications: where they go (when a device raises one: in its own settings).
+        {/* Notifications: where they go (when a device raises one: in its own settings).
               Opened from the notifications page, Settings starts here (below the sticky bar). */}
-          <div id="notifications" className="scroll-mt-20 space-y-9">
-            <NotifyGroup c={ownC} save={saveOwnAll} own />
-          </div>
+        <div id="notifications" className="scroll-mt-20 space-y-9">
+          <NotifyGroup c={ownC} save={saveOwnAll} own />
+        </div>
 
         <p className="px-1 text-xs leading-relaxed text-faint">
           {t("settings.privacy.desc")} {t("settings.licenses.desc")}
@@ -144,11 +143,17 @@ function DevicesGroup({ c, save }: Props) {
   const mines = minesHere(c);
   const [saved, setS] = useState<FleetSettings | null>(null);
   useEffect(() => {
-    fleet.settings().then(setS).catch(() => {});
+    fleet
+      .settings()
+      .then(setS)
+      .catch(() => {});
   }, []);
   // Held for the unsaved bar; only the fields changed here are sent.
-  const [s, set] = useHeld("fleetSettings", saved, async (next: FleetSettings, was: FleetSettings) =>
-    setS(await fleet.setSettings({ ...(await fleet.settings()), ...changed(next, was) })),
+  const [s, set] = useHeld(
+    "fleetSettings",
+    saved,
+    async (next: FleetSettings, was: FleetSettings) =>
+      setS(await fleet.setSettings({ ...(await fleet.settings()), ...changed(next, was) })),
   );
   // The currency is the app's state, like this computer's: applied at once.
   const setCurrency = async (currency: FleetSettings["currency"]) => {
@@ -162,7 +167,9 @@ function DevicesGroup({ c, save }: Props) {
   const exportAll = async () => {
     try {
       const v = await fleet.exportAll(false);
-      const url = URL.createObjectURL(new Blob([JSON.stringify(v, null, 2)], { type: "application/json" }));
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(v, null, 2)], { type: "application/json" }),
+      );
       const a = document.createElement("a");
       a.href = url;
       a.download = "erebor-devices.json";
@@ -189,7 +196,9 @@ function DevicesGroup({ c, save }: Props) {
         icon={<Play />}
         tone="green"
         label={t("fleet.local.title")}
-        hint={t(mines ? "fleet.local.on" : c.onboardingCompleted ? "fleet.local.off" : "fleet.local.body")}
+        hint={t(
+          mines ? "fleet.local.on" : c.onboardingCompleted ? "fleet.local.off" : "fleet.local.body",
+        )}
       >
         <Sw
           label={t("fleet.local.title")}
@@ -203,26 +212,60 @@ function DevicesGroup({ c, save }: Props) {
       {s && (
         <>
           <Item label={t("fleet.settings.currency")} hint={t("fleet.settings.currency.hint")}>
-            <Segmented label={t("fleet.settings.currency")} value={s.currency} onChange={setCurrency} options={[{ value: "EUR", label: "€ EUR" }, { value: "USD", label: "$ USD" }]} />
+            <Segmented
+              label={t("fleet.settings.currency")}
+              value={s.currency}
+              onChange={setCurrency}
+              options={[
+                { value: "EUR", label: "€ EUR" },
+                { value: "USD", label: "$ USD" },
+              ]}
+            />
           </Item>
           <Item label={t("fleet.settings.price")} hint={t("fleet.settings.price.hint")}>
-            <NumberField label={t("fleet.settings.price")} value={s.energyPrice} suffix={`${s.currency}/kWh`} placeholder="—" onCommit={(v) => set({ ...s, energyPrice: v == null ? null : Math.max(0, v) })} />
+            <NumberField
+              label={t("fleet.settings.price")}
+              value={s.energyPrice}
+              suffix={`${s.currency}/kWh`}
+              placeholder="—"
+              onCommit={(v) => set({ ...s, energyPrice: v == null ? null : Math.max(0, v) })}
+            />
           </Item>
           <Item label={t("fleet.settings.retention")} hint={t("fleet.settings.retention.hint")}>
-            <NumberField label={t("fleet.settings.retention")} value={s.retentionDays} suffix={t("fleet.settings.days")} onCommit={(v) => v != null && set({ ...s, retentionDays: Math.min(3650, Math.max(1, Math.round(v))) })} />
+            <NumberField
+              label={t("fleet.settings.retention")}
+              value={s.retentionDays}
+              suffix={t("fleet.settings.days")}
+              onCommit={(v) =>
+                v != null &&
+                set({ ...s, retentionDays: Math.min(3650, Math.max(1, Math.round(v))) })
+              }
+            />
           </Item>
           <Item label={t("fleet.settings.discovery")} hint={t("fleet.settings.discovery.hint")}>
-            <Sw label={t("fleet.settings.discovery")} checked={s.discovery} onChange={(discovery) => set({ ...s, discovery })} />
+            <Sw
+              label={t("fleet.settings.discovery")}
+              checked={s.discovery}
+              onChange={(discovery) => set({ ...s, discovery })}
+            />
           </Item>
         </>
       )}
-      <Item label={t("fleet.settings.backup")} hint={t("fleet.settings.backup.hint", { fp: data?.identity ?? "—" })}>
+      <Item
+        label={t("fleet.settings.backup")}
+        hint={t("fleet.settings.backup.hint", { fp: data?.identity ?? "—" })}
+      >
         <div className="flex gap-2">
           <Button size="sm" onClick={exportAll}>
             <Download /> {t("fleet.settings.export")}
           </Button>
           <label className="inline-flex">
-            <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => importFile(e.target.files?.[0])} />
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              onChange={(e) => importFile(e.target.files?.[0])}
+            />
             <span className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border border-line-strong bg-surface-2 px-3 text-xs font-medium hover:bg-surface-3">
               <Upload className="size-3.5" /> {t("fleet.settings.import")}
             </span>
@@ -233,7 +276,8 @@ function DevicesGroup({ c, save }: Props) {
   );
 }
 
-const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const hhmm = (m: number) =>
+  `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const minutes = (v: string) => {
   const [h, m] = v.split(":").map(Number);
   return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
@@ -286,8 +330,17 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
       }
     >
       {!remote && (
-        <Item icon={<Bell />} tone="red" label={t("notify.desktop")} hint={t("notify.desktop.hint")}>
-          <Sw label={t("notify.desktop")} checked={n.desktop} onChange={(desktop) => set({ desktop })} />
+        <Item
+          icon={<Bell />}
+          tone="red"
+          label={t("notify.desktop")}
+          hint={t("notify.desktop.hint")}
+        >
+          <Sw
+            label={t("notify.desktop")}
+            checked={n.desktop}
+            onChange={(desktop) => set({ desktop })}
+          />
         </Item>
       )}
       <Item icon={<Moon />} tone="indigo" label={t("notify.quiet")} hint={t("notify.quiet.hint")}>
@@ -303,8 +356,17 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
         </div>
       </Item>
       {!remote && (
-        <Item icon={<CalendarDays />} tone="green" label={t("notify.monthly")} hint={t("notify.monthly.hint")}>
-          <Sw label={t("notify.monthly")} checked={n.monthlySummary} onChange={(monthlySummary) => set({ monthlySummary })} />
+        <Item
+          icon={<CalendarDays />}
+          tone="green"
+          label={t("notify.monthly")}
+          hint={t("notify.monthly.hint")}
+        >
+          <Sw
+            label={t("notify.monthly")}
+            checked={n.monthlySummary}
+            onChange={(monthlySummary) => set({ monthlySummary })}
+          />
         </Item>
       )}
       <Item icon={<Send />} tone="blue" label="Telegram" hint={t("notify.hint")}>
@@ -327,4 +389,3 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
     </Group>
   );
 }
-

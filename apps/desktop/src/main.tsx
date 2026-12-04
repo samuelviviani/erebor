@@ -18,7 +18,9 @@ async function boot() {
     // ?cfg={...} adds config fields (whole objects), e.g. to show options switched on.
     const cfg = q.get("cfg");
     installMockBackend(
-      demo ? { onboardingCompleted: true, demoMode: true, ...(cfg ? JSON.parse(cfg) : {}) } : undefined,
+      demo
+        ? { onboardingCompleted: true, demoMode: true, ...(cfg ? JSON.parse(cfg) : {}) }
+        : undefined,
       // Simulated remote devices and ASICs in the device list: in demo mode, or ?devices.
       { devices: demo || q.has("devices") },
     );

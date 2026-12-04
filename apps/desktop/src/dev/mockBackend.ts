@@ -87,8 +87,21 @@ export function defaultConfig(): AppConfig {
     autoUpdateMiners: true,
     startOnLaunch: false,
     defenderAllowed: false,
-    notify: { telegramToken: "", telegramChat: "", desktop: true, quiet: false, quietStart: 1380, quietEnd: 420, monthlySummary: true },
-    alerts: { hashrateDropPercent: 30, powerRisePercent: 50, rejectedPercent: 5, cooldownMinutes: 30 },
+    notify: {
+      telegramToken: "",
+      telegramChat: "",
+      desktop: true,
+      quiet: false,
+      quietStart: 1380,
+      quietEnd: 420,
+      monthlySummary: true,
+    },
+    alerts: {
+      hashrateDropPercent: 30,
+      powerRisePercent: 50,
+      rejectedPercent: 5,
+      cooldownMinutes: 30,
+    },
     donationPercent: 0,
     defaultView: "",
     mineHere: null,
@@ -195,7 +208,10 @@ export interface MockState {
   installing: "xmrig" | "srbminer";
 }
 
-export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices?: boolean } = {}): MockState {
+export function installMockBackend(
+  initial?: Partial<AppConfig>,
+  opts: { devices?: boolean } = {},
+): MockState {
   const fleetCall = mockFleet(!!opts.devices);
   const st: MockState = {
     config: { ...defaultConfig(), ...initial },
@@ -218,14 +234,10 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
 
   const status = (): Status => {
     const secs = st.running ? now() - st.startedAt : 0;
-    const h =
-      st.running && !st.paused
-        ? 4200 + 120 * Math.sin(Date.now() / 7000)
-        : null;
+    const h = st.running && !st.paused ? 4200 + 120 * Math.sin(Date.now() / 7000) : null;
     // Gentle noise so live charts move like real sensors.
     const n = (amp: number) =>
-      amp * Math.sin(Date.now() / 3100) +
-      (amp / 2) * Math.sin(Date.now() / 1300);
+      amp * Math.sin(Date.now() / 3100) + (amp / 2) * Math.sin(Date.now() / 1300);
     return {
       demo: true,
       state: st.running ? (st.paused ? "paused" : "running") : "stopped",
@@ -337,14 +349,18 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
         coin: COINS.find((c) => c.id === "XMR")!,
         payout: "kryptex",
         btcPerDay: 2.1e-6,
-        currentBtcPerDay:
-          st.config.coin === "AUTO" || st.config.coin === "XMR" ? 2.1e-6 : null,
+        currentBtcPerDay: st.config.coin === "AUTO" || st.config.coin === "XMR" ? 2.1e-6 : null,
       },
       held: null,
       // ?outside: another miner and a capped card, as on a computer set up by hand before.
       outside:
         st.running && new URLSearchParams(location.search).has("outside")
-          ? { otherMiners: ["SRBMiner-MULTI (25826)"], gpuPowerCapped: [160, 200], gpuLimitIgnored: [180, 200], gpuLimitFix: "allow" }
+          ? {
+              otherMiners: ["SRBMiner-MULTI (25826)"],
+              gpuPowerCapped: [160, 200],
+              gpuLimitIgnored: [180, 200],
+              gpuLimitFix: "allow",
+            }
           : { otherMiners: [], gpuPowerCapped: null, gpuLimitIgnored: null, gpuLimitFix: null },
       energyPrice: st.config.energy.pricePerKwh,
       solarExportW: st.config.energy.solar.enabled ? 420 : null,
@@ -375,8 +391,7 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
         // Demo GPU draw (178 W) × range; cost only with an electricity price.
         const kwhPrice = st.config.energy.pricePerKwh;
         const energyKwh = (178 * range) / 3_600_000;
-        const energyCost =
-          energyKwh != null && kwhPrice != null ? energyKwh * kwhPrice : null;
+        const energyCost = energyKwh != null && kwhPrice != null ? energyKwh * kwhPrice : null;
         return {
           ...emptyEarnings,
           miningSecs: range,
@@ -436,8 +451,7 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
           }
         : null;
     if (ipc === "plugin:updater|download") {
-      const send = (ipcArgs as { onEvent: { onmessage: (e: unknown) => void } })
-        .onEvent.onmessage;
+      const send = (ipcArgs as { onEvent: { onmessage: (e: unknown) => void } }).onEvent.onmessage;
       const total = 40;
       send({ event: "Started", data: { contentLength: total } });
       return (async () => {
@@ -452,7 +466,11 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
       return new Promise((r) => setTimeout(() => r(null), 1200));
     // The launch window's hand-off "opens" the app; the app's own is a no-op here.
     if (ipc === "launch_ready" && !q.has("splash")) return null;
-    if (ipc === "plugin:process|restart" || ipc === "plugin:window|close" || ipc === "launch_ready") {
+    if (
+      ipc === "plugin:process|restart" ||
+      ipc === "plugin:window|close" ||
+      ipc === "launch_ready"
+    ) {
       if (ipc !== "plugin:process|restart") q.delete("splash");
       else if (q.has("splash")) q.delete("update");
       else q.set("splash", "");
@@ -482,9 +500,7 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
         if (/^krx[a-z0-9]{3,29}$/i.test(String(a.address)))
           return { network: "mainnet", kind: "kryptex" };
         if (
-          /^(bc1[02-9ac-hj-np-z]{11,71}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/.test(
-            String(a.address),
-          )
+          /^(bc1[02-9ac-hj-np-z]{11,71}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/.test(String(a.address))
         )
           return { network: "mainnet", kind: "bitcoin" };
         if (
@@ -501,8 +517,7 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
           XMR: /^[48]\w{94}$/,
         };
         const generic = /^[A-Za-z0-9:_]{20,128}$/;
-        if ((ok[String(a.coin)] ?? generic).test(String(a.address)))
-          return null;
+        if ((ok[String(a.coin)] ?? generic).test(String(a.address))) return null;
         throw { code: "unknown_prefix" };
       }
       case "pool_catalog":
@@ -589,18 +604,22 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
           COINS.map((c) => [
             c.id,
             [
-              ...(c.host ? [{
-                pool: "kryptex",
-                name: "Kryptex",
-                hosts: [["eu", c.host]],
-                port: 7000,
-                feePercent: null,
-                scheme: "PPS+",
-                minPayout: null,
-                login: "slash",
-                balanceUrl: null,
-                needsAddress: true,
-              }] : []),
+              ...(c.host
+                ? [
+                    {
+                      pool: "kryptex",
+                      name: "Kryptex",
+                      hosts: [["eu", c.host]],
+                      port: 7000,
+                      feePercent: null,
+                      scheme: "PPS+",
+                      minPayout: null,
+                      login: "slash",
+                      balanceUrl: null,
+                      needsAddress: true,
+                    },
+                  ]
+                : []),
               {
                 pool: "2miners",
                 name: "2Miners",
@@ -652,40 +671,35 @@ export function installMockBackend(initial?: Partial<AppConfig>, opts: { devices
         return null;
       case "coin_options":
         return COINS.map((coin): CoinOption => {
-          const hw =
-            coin.device === "gpu"
-              ? st.config.demoMode
-                ? "not_in_demo"
-                : "no_gpu"
-              : null;
+          const hw = coin.device === "gpu" ? (st.config.demoMode ? "not_in_demo" : "no_gpu") : null;
           const own = !!st.config.coinWallets?.[coin.id];
           const pay = !coin.host && !own ? "own_wallet_required" : null;
           const installed = st.config.demoMode || !!st.config.miner.path;
           return {
-          coin,
-          blocker: pay ?? hw,
-          requirements: [
-            {
-              kind: "hardware",
-              status: hw ? "missing" : "ok",
-              code: hw ?? coin.device,
-            },
-            { kind: "system", status: "ok", code: "system" },
-            {
-              kind: "miner",
-              status: installed ? "ok" : "warn",
-              code: installed ? "miner_installed" : "miner_missing",
-            },
-            {
-              kind: "payout",
-              status: pay ? "missing" : "ok",
-              code: pay ?? (own ? "own_wallet" : "main_payout"),
-            },
-          ],
-          minerInstalled: installed,
-          hashrate: coin.id === "XMR" ? 4200 : null,
-          btcPerDay: coin.id === "XMR" ? 2.1e-6 : null,
-          valuePerDay: coin.id === "XMR" ? 0.12 : null,
+            coin,
+            blocker: pay ?? hw,
+            requirements: [
+              {
+                kind: "hardware",
+                status: hw ? "missing" : "ok",
+                code: hw ?? coin.device,
+              },
+              { kind: "system", status: "ok", code: "system" },
+              {
+                kind: "miner",
+                status: installed ? "ok" : "warn",
+                code: installed ? "miner_installed" : "miner_missing",
+              },
+              {
+                kind: "payout",
+                status: pay ? "missing" : "ok",
+                code: pay ?? (own ? "own_wallet" : "main_payout"),
+              },
+            ],
+            minerInstalled: installed,
+            hashrate: coin.id === "XMR" ? 4200 : null,
+            btcPerDay: coin.id === "XMR" ? 2.1e-6 : null,
+            valuePerDay: coin.id === "XMR" ? 0.12 : null,
           };
         });
       case "select_miner":

@@ -21,15 +21,7 @@ import {
 import { hashrate } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp, useRemote } from "../lib/store";
-import {
-  Badge,
-  Button,
-  Field,
-  inputClass,
-  Notice,
-  Progress,
-  Toggle,
-} from "./ui";
+import { Badge, Button, Field, inputClass, Notice, Progress, Toggle } from "./ui";
 
 /** Kryptex sign-in: after login it shows the account's real BTC balance. */
 export const KRYPTEX_LOGIN = "https://www.kryptex.com/login";
@@ -105,10 +97,7 @@ export function WalletInput({
       label={label ?? t("wallet.address")}
       hint={
         state ? (
-          <span
-            className={state.ok ? "text-accent" : "text-danger"}
-            role="status"
-          >
+          <span className={state.ok ? "text-accent" : "text-danger"} role="status">
             {state.ok ? (
               <CheckCircle2 className="mr-1 inline size-3.5" />
             ) : (
@@ -158,9 +147,7 @@ export function PoolForm({
   const pick = (id: string) => {
     const p = catalog.find((c) => c.id === id);
     onChange(
-      p
-        ? { ...pool, id: p.id, host: p.host, port: p.port, tls: p.tls }
-        : { ...pool, id: "custom" },
+      p ? { ...pool, id: p.id, host: p.host, port: p.port, tls: p.tls } : { ...pool, id: "custom" },
     );
     setCheck(null);
   };
@@ -209,9 +196,7 @@ export function PoolForm({
             <input
               className={inputClass}
               value={pool.host}
-              onChange={(e) =>
-                onChange({ ...pool, host: e.target.value.trim() })
-              }
+              onChange={(e) => onChange({ ...pool, host: e.target.value.trim() })}
               placeholder="pool.example.org"
               spellCheck={false}
             />
@@ -226,10 +211,7 @@ export function PoolForm({
               onChange={(e) =>
                 onChange({
                   ...pool,
-                  port: Math.max(
-                    0,
-                    Math.min(65535, Number(e.target.value) || 0),
-                  ),
+                  port: Math.max(0, Math.min(65535, Number(e.target.value) || 0)),
                 })
               }
             />
@@ -244,18 +226,11 @@ export function PoolForm({
         />
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          onClick={runCheck}
-          loading={checking}
-          disabled={!pool.host || !pool.port}
-        >
+        <Button onClick={runCheck} loading={checking} disabled={!pool.host || !pool.port}>
           {t("onb.pool.check")}
         </Button>
         {check && (
-          <span
-            className={`text-xs ${check.ok ? "text-accent" : "text-danger"}`}
-            role="status"
-          >
+          <span className={`text-xs ${check.ok ? "text-accent" : "text-danger"}`} role="status">
             {check.msg}
           </span>
         )}
@@ -270,10 +245,7 @@ export function JobProgress() {
   const lang = useApp((s) => s.config?.language ?? "en");
   if (!job) return null;
   return (
-    <div
-      className="space-y-2 rounded-lg border border-line bg-bg p-3"
-      aria-live="polite"
-    >
+    <div className="space-y-2 rounded-lg border border-line bg-bg p-3" aria-live="polite">
       <div className="flex items-center justify-between gap-3 text-sm">
         <span>{job.done ? t("job.done") : t(`job.${job.kind}`)}</span>
         <span className="num text-xs text-muted">
@@ -286,15 +258,9 @@ export function JobProgress() {
         </span>
       </div>
       <Progress value={job.progress} />
-      {job.error && (
-        <p className="text-xs text-danger">{translateError(lang, job.error)}</p>
-      )}
+      {job.error && <p className="text-xs text-danger">{translateError(lang, job.error)}</p>}
       {!job.done && (
-        <Button
-          variant="ghost"
-          onClick={() => api.cancelJob()}
-          disabled={job.kind === "install"}
-        >
+        <Button variant="ghost" onClick={() => api.cancelJob()} disabled={job.kind === "install"}>
           {t("job.cancel")}
         </Button>
       )}
@@ -310,12 +276,7 @@ export function DefenderConsent({ onSkip }: { onSkip?: () => void }) {
   const [busy, setBusy] = useState(false);
   // Windows asks for admin approval on that computer's own screen.
   const remote = useRemote();
-  if (
-    remote ||
-    !info?.platform.startsWith("windows") ||
-    !config ||
-    config.defenderAllowed
-  )
+  if (remote || !info?.platform.startsWith("windows") || !config || config.defenderAllowed)
     return null;
   const allow = async () => {
     setBusy(true);
@@ -330,8 +291,7 @@ export function DefenderConsent({ onSkip }: { onSkip?: () => void }) {
   return (
     <Notice tone="warn">
       <p className="flex items-center gap-2 font-medium">
-        <ShieldAlert className="size-4 shrink-0 text-warn" />{" "}
-        {t("defender.title")}
+        <ShieldAlert className="size-4 shrink-0 text-warn" /> {t("defender.title")}
       </p>
       <p className="mt-1 text-muted">{t("defender.body")}</p>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -390,7 +350,16 @@ export function useMiner(kind: MinerKind) {
     }
   };
   // A file on another computer can't be picked from here.
-  return { m, label, pinned, pinnedVersion, outdated, busy, install, select: remote ? null : select };
+  return {
+    m,
+    label,
+    pinned,
+    pinnedVersion,
+    outdated,
+    busy,
+    install,
+    select: remote ? null : select,
+  };
 }
 
 export function MinerSetup({ kind = "xmrig" }: { kind?: MinerKind }) {
@@ -415,10 +384,7 @@ export function MinerSetup({ kind = "xmrig" }: { kind?: MinerKind }) {
               <ShieldAlert className="size-3.5" /> {t("mining.unverified")}
             </Badge>
           )}
-          <span
-            className="w-full truncate font-mono text-xs text-faint"
-            title={m.path}
-          >
+          <span className="w-full truncate font-mono text-xs text-faint" title={m.path}>
             {m.path}
           </span>
         </div>
@@ -426,9 +392,7 @@ export function MinerSetup({ kind = "xmrig" }: { kind?: MinerKind }) {
         <p className="text-sm text-muted">{t("mining.notConfigured")}</p>
       )}
       {!pinned && (
-        <p className="text-xs text-faint">
-          {t("mining.install.unavailable", { m: label })}
-        </p>
+        <p className="text-xs text-faint">{t("mining.install.unavailable", { m: label })}</p>
       )}
       <div className="flex flex-wrap gap-2">
         <Button

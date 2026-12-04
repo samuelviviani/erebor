@@ -28,9 +28,7 @@ export default function Energy() {
   const cur = c.energy.currency === "USD" ? "$" : "€";
   // A window like 22:00–07:00 ends the next morning: say so, it is easy to misread.
   const overnight = (start: number, end: number) =>
-    end <= start && start !== end
-      ? t("energy.overnight", { t: minutesToTime(end) })
-      : undefined;
+    end <= start && start !== end ? t("energy.overnight", { t: minutesToTime(end) }) : undefined;
   // Edits wait in the draft until the unsaved bar applies them.
   const save = async (next: AppConfig) => edit(next);
 
@@ -39,16 +37,19 @@ export default function Energy() {
       <PageTitle sub={t("energy.sub")}>{t("nav.energy")}</PageTitle>
       <div className="space-y-9">
         <Group title={t("energy.group.price")} help="power" aside={<PriceNow cur={cur} />}>
-          <Item icon={<Zap />} tone="yellow" label={t("settings.price.short")} hint={t("settings.price.hint")}>
+          <Item
+            icon={<Zap />}
+            tone="yellow"
+            label={t("settings.price.short")}
+            hint={t("settings.price.hint")}
+          >
             <NumberField
               label={t("settings.price")}
               prefix={cur}
               suffix="/kWh"
               placeholder="0,25"
               value={c.energy.pricePerKwh}
-              onCommit={(pricePerKwh) =>
-                save({ ...c, energy: { ...c.energy, pricePerKwh } })
-              }
+              onCommit={(pricePerKwh) => save({ ...c, energy: { ...c.energy, pricePerKwh } })}
             />
           </Item>
           <Bands c={c} save={save} cur={cur} />
@@ -89,13 +90,16 @@ export default function Energy() {
               </SubField>
             </Sub>
           )}
-          <Item icon={<CalendarClock />} tone="orange" label={t("settings.schedule")} hint={t("settings.schedule.desc")}>
+          <Item
+            icon={<CalendarClock />}
+            tone="orange"
+            label={t("settings.schedule")}
+            hint={t("settings.schedule.desc")}
+          >
             <Sw
               label={t("settings.schedule")}
               checked={c.schedule.enabled}
-              onChange={(enabled) =>
-                save({ ...c, schedule: { ...c.schedule, enabled } })
-              }
+              onChange={(enabled) => save({ ...c, schedule: { ...c.schedule, enabled } })}
             />
           </Item>
           {c.schedule.enabled && (
@@ -110,18 +114,14 @@ export default function Energy() {
                   onStart={(startMinute) =>
                     save({ ...c, schedule: { ...c.schedule, startMinute } })
                   }
-                  onEnd={(endMinute) =>
-                    save({ ...c, schedule: { ...c.schedule, endMinute } })
-                  }
+                  onEnd={(endMinute) => save({ ...c, schedule: { ...c.schedule, endMinute } })}
                 />
               </SubField>
               <SubField label={t("energy.days")}>
                 <Toggles
                   labels={DAYS[c.language]}
                   value={c.schedule.days}
-                  onChange={(days) =>
-                    save({ ...c, schedule: { ...c.schedule, days } })
-                  }
+                  onChange={(days) => save({ ...c, schedule: { ...c.schedule, days } })}
                 />
               </SubField>
             </Sub>
@@ -189,29 +189,21 @@ function IdleRow({ c, save }: Props) {
         label={t("settings.idle")}
         hint={t("settings.idle.hint")}
       >
-        <Sw
-          label={t("settings.idle")}
-          checked={on}
-          onChange={(v) => set(v ? 5 : null)}
-        />
+        <Sw label={t("settings.idle")} checked={on} onChange={(v) => set(v ? 5 : null)} />
       </Item>
       {on && (
         <Sub>
           <SubField
             label={t("settings.idle.after")}
             hint={
-              idleSecs === null
-                ? t("settings.idle.unsupported")
-                : t("settings.idle.after.hint")
+              idleSecs === null ? t("settings.idle.unsupported") : t("settings.idle.after.hint")
             }
           >
             <NumberField
               label={t("settings.idle.after")}
               suffix={t("unit.minutes")}
               value={c.performance.idleMinutes}
-              onCommit={(v) =>
-                set(v == null ? 5 : Math.min(240, Math.max(1, Math.round(v))))
-              }
+              onCommit={(v) => set(v == null ? 5 : Math.min(240, Math.max(1, Math.round(v))))}
             />
           </SubField>
         </Sub>
@@ -224,18 +216,12 @@ function IdleRow({ c, save }: Props) {
 function Bands({ c, save, cur }: Props & { cur: string }) {
   const t = useT();
   const bands = c.energy.bands;
-  const set = (next: PriceBand[]) =>
-    save({ ...c, energy: { ...c.energy, bands: next } });
+  const set = (next: PriceBand[]) => save({ ...c, energy: { ...c.energy, bands: next } });
   const patch = (i: number, p: Partial<PriceBand>) =>
     set(bands.map((b, j) => (j === i ? { ...b, ...p } : b)));
   return (
     <>
-      <Item
-        icon={<Clock />}
-        tone="indigo"
-        label={t("energy.bands")}
-        hint={t("energy.bands.hint")}
-      >
+      <Item icon={<Clock />} tone="indigo" label={t("energy.bands")} hint={t("energy.bands.hint")}>
         <Button
           size="sm"
           onClick={() =>
@@ -256,9 +242,7 @@ function Bands({ c, save, cur }: Props & { cur: string }) {
       {bands.map((b, i) => (
         <Sub key={`${i}-${b.startMinute}-${b.endMinute}-${b.price}`}>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-sm font-medium">
-              {t("energy.band", { n: i + 1 })}
-            </span>
+            <span className="text-sm font-medium">{t("energy.band", { n: i + 1 })}</span>
             <Button
               size="sm"
               variant="ghost"

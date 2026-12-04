@@ -19,28 +19,11 @@ import { useState, type ReactNode } from "react";
 import { CoinAdvice } from "../components/Advice";
 import { useCoinChange, useCoinOptions } from "../components/CoinChange";
 import { CoinIcon } from "../components/CoinIcon";
-import {
-  CoinSheet,
-  PAYOUT_BLOCKERS,
-  poolName,
-  useCoinPools,
-} from "../components/CoinWallets";
+import { CoinSheet, PAYOUT_BLOCKERS, poolName, useCoinPools } from "../components/CoinWallets";
 import { PageTitle } from "../components/Layout";
-import {
-  PayoutChoice,
-  payoutMode,
-  type PayoutMode,
-} from "../components/PayoutChoice";
+import { PayoutChoice, payoutMode, type PayoutMode } from "../components/PayoutChoice";
 import { KRYPTEX_LOGIN } from "../components/shared";
-import {
-  Badge,
-  Button,
-  cx,
-  Explain,
-  Modal,
-  Notice,
-  Segmented,
-} from "../components/ui";
+import { Badge, Button, cx, Explain, Modal, Notice, Segmented } from "../components/ui";
 import { errorText, openExternal, type CoinOption } from "../lib/api";
 import { hashrate, money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
@@ -86,9 +69,7 @@ export default function Coins() {
   const now = useApp((s) => s.status?.coin.id);
   const sorted = (device: "gpu" | "cpu" | "asic") =>
     options
-      .filter((o) =>
-        device === "asic" ? o.coin.asic : o.coin.device === device && !o.coin.asic,
-      )
+      .filter((o) => (device === "asic" ? o.coin.asic : o.coin.device === device && !o.coin.asic))
       .sort(byValue);
 
   // One table per device: coin, where it is paid, what it earns a day on this PC.
@@ -170,7 +151,9 @@ export default function Coins() {
 
       <div className="space-y-8">
         {showManual ? (
-          <Notice tone="warn" icon={<TriangleAlert />}>{t("coins.manual.warn")}</Notice>
+          <Notice tone="warn" icon={<TriangleAlert />}>
+            {t("coins.manual.warn")}
+          </Notice>
         ) : (
           <p className="-mt-2 px-1 text-sm text-muted">{t("coins.auto.line")}</p>
         )}
@@ -180,7 +163,10 @@ export default function Coins() {
         {asic.length > 0 && (
           <details className="group/asic">
             <summary className="flex cursor-default list-none items-center gap-2 px-1 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-              <ChevronRight className="size-4 text-faint transition-transform duration-200 group-open/asic:rotate-90" aria-hidden />
+              <ChevronRight
+                className="size-4 text-faint transition-transform duration-200 group-open/asic:rotate-90"
+                aria-hidden
+              />
               <Server className="size-4 text-faint" aria-hidden />
               <span>{t("coins.asic")}</span>
               <span className="text-xs font-normal text-faint">{t("coins.asic.short")}</span>
@@ -280,7 +266,10 @@ function PayoutCard() {
     >
       <span
         aria-hidden
-        className={cx("flex w-5 shrink-0 justify-center [&>svg]:size-5", c.wallet ? "text-btc" : "text-warn")}
+        className={cx(
+          "flex w-5 shrink-0 justify-center [&>svg]:size-5",
+          c.wallet ? "text-btc" : "text-warn",
+        )}
       >
         {PAYOUT_ICON[mode]}
       </span>
@@ -366,8 +355,7 @@ function PayoutCard() {
 /** What stops this coin here. Missing hardware comes first: a wallet wouldn't help. */
 function rowBlocker(o: CoinOption) {
   return (
-    o.requirements.find((r) => r.status === "missing" && r.kind !== "payout")
-      ?.code ?? o.blocker
+    o.requirements.find((r) => r.status === "missing" && r.kind !== "payout")?.code ?? o.blocker
   );
 }
 
@@ -412,9 +400,7 @@ function Row({
     <div
       className={cx(
         "relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors duration-200 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_8rem_2.25rem]",
-        manual && selected
-          ? "bg-accent-soft"
-          : manual && !blocker && "hover:bg-surface-2/70",
+        manual && selected ? "bg-accent-soft" : manual && !blocker && "hover:bg-surface-2/70",
       )}
     >
       {/* Coin */}
@@ -490,7 +476,11 @@ function Row({
           title={t("coins.settings", { c: coin.name })}
           className="relative z-10 row-start-1 flex size-9 shrink-0 items-center justify-center justify-self-end rounded-full text-faint transition-colors hover:bg-surface-3 hover:text-fg sm:row-start-auto"
         >
-          {manual && selected ? <Check className="size-4 text-accent" /> : <Settings2 className="size-4" />}
+          {manual && selected ? (
+            <Check className="size-4 text-accent" />
+          ) : (
+            <Settings2 className="size-4" />
+          )}
         </button>
       )}
     </div>

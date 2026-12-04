@@ -20,8 +20,10 @@ function useMinerPhase(): { state: Phase; text: string; busy: boolean } {
   const s = status?.stats;
   const h = s?.hashrate10s ?? s?.hashrate60s ?? null;
   if (coinBusy) return { state, busy: true, text: t("phase.switching", { c: coinBusy }) };
-  if (status?.restartInSecs != null) return { state, busy: true, text: t("dash.restartIn", { s: status.restartInSecs }) };
-  if (state === "running" && Date.now() < restartUntil && (!s?.connected || h == null)) return { state, busy: true, text: t("phase.restarting") };
+  if (status?.restartInSecs != null)
+    return { state, busy: true, text: t("dash.restartIn", { s: status.restartInSecs }) };
+  if (state === "running" && Date.now() < restartUntil && (!s?.connected || h == null))
+    return { state, busy: true, text: t("phase.restarting") };
   if (state === "running") {
     if (!s) return { state, busy: true, text: t("phase.starting") };
     if (!s.connected) return { state, busy: true, text: t("phase.connecting") };
@@ -31,10 +33,14 @@ function useMinerPhase(): { state: Phase; text: string; busy: boolean } {
   if (state === "paused") return { state, busy: false, text: t("state.paused") };
   if (state === "error") return { state, busy: false, text: status?.error ?? t("state.error") };
   if (status?.held) return { state: "paused", busy: false, text: t(`held.${status.held}`) };
-  if (status?.startBlocker) return { state, busy: false, text: translateError(config?.language ?? "en", status.startBlocker) };
+  if (status?.startBlocker)
+    return {
+      state,
+      busy: false,
+      text: translateError(config?.language ?? "en", status.startBlocker),
+    };
   return { state, busy: false, text: t("phase.ready") };
 }
-
 
 /**
  * The power key's face: a round button with a power glyph. Idle: a still ring that turns green
@@ -73,7 +79,15 @@ export function PowerKnob({
             viewBox="0 0 100 100"
             className="absolute inset-0 size-full text-go transition-colors duration-300 group-hover:text-stop motion-safe:animate-[spin_2.4s_linear_infinite]"
           >
-            <circle cx="50" cy="50" r="47" fill="none" stroke="currentColor" strokeOpacity={0.22} strokeWidth={lg ? 4.5 : 7} />
+            <circle
+              cx="50"
+              cy="50"
+              r="47"
+              fill="none"
+              stroke="currentColor"
+              strokeOpacity={0.22}
+              strokeWidth={lg ? 4.5 : 7}
+            />
             <circle
               cx="50"
               cy="50"
@@ -156,7 +170,12 @@ export function StatusBar({ control = true }: { control?: boolean }) {
         {status && <CoinIcon id={status.coin.id} size={20} />}
         <span className="min-w-0 flex-1 truncate">
           {status && <span className="font-semibold">{status.coin.name}</span>}
-          <span className={cx("num ml-2", phase.busy ? "text-accent" : phase.state === "error" ? "text-danger" : "text-muted")}>
+          <span
+            className={cx(
+              "num ml-2",
+              phase.busy ? "text-accent" : phase.state === "error" ? "text-danger" : "text-muted",
+            )}
+          >
             {phase.text}
           </span>
         </span>

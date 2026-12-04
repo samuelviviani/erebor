@@ -34,8 +34,7 @@ export function GpuHealth() {
   const rows = status.gpus.filter((g) => g.hashrate != null && g.expected);
   if (!rows.length) return null;
   const share =
-    rows.reduce((a, g) => a + g.hashrate!, 0) /
-    rows.reduce((a, g) => a + g.expected!, 0);
+    rows.reduce((a, g) => a + g.hashrate!, 0) / rows.reduce((a, g) => a + g.expected!, 0);
   const p = Math.round(share * 100);
   const names = status.hardware.gpus.map((g) => g.name);
   const gpu = names.length === 1 ? names[0] : t("gpuCheck.cards", { n: names.length });
@@ -43,11 +42,18 @@ export function GpuHealth() {
   const Icon = low ? CircleAlert : CircleCheck;
   return (
     <p role="status" className="flex items-start gap-2 text-sm leading-relaxed text-muted">
-      <Icon className={low ? "mt-0.5 size-4 shrink-0 text-warn" : "mt-0.5 size-4 shrink-0 text-accent"} aria-hidden />
+      <Icon
+        className={low ? "mt-0.5 size-4 shrink-0 text-warn" : "mt-0.5 size-4 shrink-0 text-accent"}
+        aria-hidden
+      />
       <span>
         {t(low ? "gpuCheck.low" : "gpuCheck.ok", { gpu, p, c: status.coin.name })}{" "}
         {low && (
-          <button type="button" onClick={() => setPage("computer")} className="text-accent hover:underline">
+          <button
+            type="button"
+            onClick={() => setPage("computer")}
+            className="text-accent hover:underline"
+          >
             {t("gpuCheck.open")}
           </button>
         )}
@@ -101,7 +107,12 @@ export function TuneOffer() {
           {t("tune.run")}
         </Button>
       </div>
-      <button type="button" onClick={hide} aria-label={t("gpuCheck.tune.hide")} className="rounded-full p-1 text-faint hover:bg-surface-2 hover:text-fg">
+      <button
+        type="button"
+        onClick={hide}
+        aria-label={t("gpuCheck.tune.hide")}
+        className="rounded-full p-1 text-faint hover:bg-surface-2 hover:text-fg"
+      >
         <X className="size-4" aria-hidden />
       </button>
     </div>

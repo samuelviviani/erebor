@@ -85,7 +85,9 @@ function MinerRow({ kind }: { kind: MinerKind }) {
               disabled={busy}
               title={t("mining.install.tip", { v: pinnedVersion })}
             >
-              {outdated ? t("mining.update.short", { v: pinnedVersion }) : t("mining.install.short")}
+              {outdated
+                ? t("mining.update.short", { v: pinnedVersion })
+                : t("mining.install.short")}
             </Button>
           )}
         </span>
@@ -176,11 +178,7 @@ function BenchmarkGroup() {
             : t("mining.benchmark.desc", { s: 90, p: share })
         }
       >
-        <Button
-          size="sm"
-          onClick={run}
-          disabled={active || jobBusy || !c.miner.path || c.demoMode}
-        >
+        <Button size="sm" onClick={run} disabled={active || jobBusy || !c.miner.path || c.demoMode}>
           {t("mining.benchmark.run")}
         </Button>
       </Item>
@@ -201,15 +199,18 @@ function MinerLog() {
   const ref = useRef<HTMLPreElement>(null);
   useEffect(() => {
     if (!open) return;
-    const load = () => api.getLogs().then(setLogs).catch(() => {});
+    const load = () =>
+      api
+        .getLogs()
+        .then(setLogs)
+        .catch(() => {});
     load();
     const id = setInterval(load, 3000);
     return () => clearInterval(id);
   }, [open]);
   useEffect(() => {
     const el = ref.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80)
-      el.scrollTop = el.scrollHeight;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80) el.scrollTop = el.scrollHeight;
   }, [logs]);
   return (
     <details
@@ -218,7 +219,9 @@ function MinerLog() {
     >
       <summary className="flex min-h-12 cursor-default list-none items-center justify-between gap-3 px-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
         {t("mining.logs")}
-        <span className="text-xs font-normal text-faint group-open/log:hidden">{t("mining.logs.show")}</span>
+        <span className="text-xs font-normal text-faint group-open/log:hidden">
+          {t("mining.logs.show")}
+        </span>
       </summary>
       <div className="border-t border-line p-3">
         {logs.length === 0 ? (

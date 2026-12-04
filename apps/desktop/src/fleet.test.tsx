@@ -6,7 +6,23 @@ import { installMockBackend } from "./dev/mockBackend";
 import { useApp } from "./lib/store";
 
 beforeEach(() => {
-  useApp.setState({ config: null, draft: null, nudge: 0, side: {}, status: null, info: null, page: "dashboard", toasts: [], loadError: null, guide: false, history: [], coinBusy: null, fleet: null, deviceId: null, setupLocal: false });
+  useApp.setState({
+    config: null,
+    draft: null,
+    nudge: 0,
+    side: {},
+    status: null,
+    info: null,
+    page: "dashboard",
+    toasts: [],
+    loadError: null,
+    guide: false,
+    history: [],
+    coinBusy: null,
+    fleet: null,
+    deviceId: null,
+    setupLocal: false,
+  });
 });
 afterEach(() => clearMocks());
 
@@ -15,7 +31,9 @@ test("first start: managing devices skips the mining setup and opens the device 
   render(<App />);
   fireEvent.click(await screen.findByRole("radio", { name: /Manage devices/ }));
   fireEvent.click(screen.getByRole("button", { name: /Open devices/ }));
-  await waitFor(() => expect(screen.getByRole("heading", { name: "All devices", level: 1 })).toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.getByRole("heading", { name: "All devices", level: 1 })).toBeInTheDocument(),
+  );
   expect(backend.config.defaultView).toBe("devices");
   expect(backend.config.onboardingCompleted).toBe(false);
   expect(backend.config.mineHere).toBe(false);
@@ -30,13 +48,19 @@ test("first start: managing devices skips the mining setup and opens the device 
 });
 
 test("device list: simulated devices flagged, hashrate per algorithm, confirmed bulk stop with per-device results", async () => {
-  installMockBackend({ onboardingCompleted: true, demoMode: true, defaultView: "devices" }, { devices: true });
+  installMockBackend(
+    { onboardingCompleted: true, demoMode: true, defaultView: "devices" },
+    { devices: true },
+  );
   render(<App />);
   expect(await screen.findByText("4 simulated")).toBeInTheDocument();
   // What needs looking at is said under the title and on its row, in words, listed first.
   expect(await screen.findByText("3 to check")).toBeInTheDocument();
   expect(screen.getByText(/Losing money/)).toBeInTheDocument();
-  const names = screen.getAllByRole("row").slice(1).map((r) => r.textContent ?? "");
+  const names = screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((r) => r.textContent ?? "");
   expect(names[0]).toMatch(/sim-offline/);
   // Different algorithms are never added together.
   expect(screen.getAllByText(/^(rx\/0|sha256d)$/).length).toBeGreaterThanOrEqual(2);
@@ -54,7 +78,10 @@ test("device list: simulated devices flagged, hashrate per algorithm, confirmed 
 });
 
 test("adding a computer needs only the 12-symbol code; ASIC actions it can't do are disabled with the reason", async () => {
-  installMockBackend({ onboardingCompleted: true, demoMode: true, defaultView: "devices" }, { devices: true });
+  installMockBackend(
+    { onboardingCompleted: true, demoMode: true, defaultView: "devices" },
+    { devices: true },
+  );
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Add device/ }));
   const dialog = await screen.findByRole("dialog");
@@ -80,20 +107,28 @@ test("adding a computer needs only the 12-symbol code; ASIC actions it can't do 
 });
 
 test("ASICs are found by the computer on their network and added with one click, no address typed", async () => {
-  installMockBackend({ onboardingCompleted: true, demoMode: true, defaultView: "devices" }, { devices: true });
+  installMockBackend(
+    { onboardingCompleted: true, demoMode: true, defaultView: "devices" },
+    { devices: true },
+  );
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Add device/ }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("radio", { name: "ASIC" }));
   const row = (await within(dialog).findByText("Antminer S19j Pro")).closest("li")!;
   // The one already in the list can't be added twice.
-  expect(within(within(dialog).getByText("Antminer S19").closest("li")!).getByText("added")).toBeInTheDocument();
+  expect(
+    within(within(dialog).getByText("Antminer S19").closest("li")!).getByText("added"),
+  ).toBeInTheDocument();
   fireEvent.click(within(row).getByRole("button", { name: "Add" }));
   expect(await screen.findByText("ASIC added")).toBeInTheDocument();
 });
 
 test("desktop can show a pairing code without the terminal", async () => {
-  const backend = installMockBackend({ onboardingCompleted: true, demoMode: true, defaultView: "devices" }, { devices: true });
+  const backend = installMockBackend(
+    { onboardingCompleted: true, demoMode: true, defaultView: "devices" },
+    { devices: true },
+  );
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: /Add device/ }));
   const dialog = await screen.findByRole("dialog");
@@ -110,26 +145,38 @@ test("chart axis steps are round: 1, 2 or 5 times a power of ten", () => {
 });
 
 test("groups and settings start from the devices; notifications are a list, their settings are in Settings", async () => {
-  installMockBackend({ onboardingCompleted: true, demoMode: true, defaultView: "devices" }, { devices: true });
+  installMockBackend(
+    { onboardingCompleted: true, demoMode: true, defaultView: "devices" },
+    { devices: true },
+  );
   render(<App />);
   // No tabs: groups and profiles are actions on the devices.
   await screen.findByText("4 simulated");
-  for (const name of ["Groups", "Mining profiles"]) expect(screen.queryByRole("radio", { name })).not.toBeInTheDocument();
+  for (const name of ["Groups", "Mining profiles"])
+    expect(screen.queryByRole("radio", { name })).not.toBeInTheDocument();
   // Not about the picked computer: no mining state or power key in the top bar here.
   expect(screen.queryByRole("status", { name: "Mining status" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: "Select sim-rig-1" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Select sim-pc-2" }));
   // A new group, named right in the selection bar, takes the selected devices.
-  fireEvent.change(screen.getByRole("combobox", { name: "Move to group…" }), { target: { value: "new" } });
-  fireEvent.change(screen.getByRole("textbox", { name: "Group name" }), { target: { value: "Rigs" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Move to group…" }), {
+    target: { value: "new" },
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "Group name" }), {
+    target: { value: "Rigs" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Create" }));
   expect((await screen.findAllByRole("option", { name: "Rigs" })).length).toBeGreaterThan(0);
   // Changing settings opens on the selection, with saved profiles optional.
   fireEvent.click(screen.getByRole("button", { name: /Change settings/ }));
-  expect(await screen.findByRole("dialog", { name: "Change settings of 2 devices" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("dialog", { name: "Change settings of 2 devices" }),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
-  expect(await screen.findByRole("heading", { name: "Notifications", level: 1 })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { name: "Notifications", level: 1 }),
+  ).toBeInTheDocument();
   // The page is the list; where notifications go is in Settings.
   expect(screen.queryByRole("switch", { name: "Desktop notifications" })).not.toBeInTheDocument();
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
@@ -161,7 +208,11 @@ test("a mode applied to devices sets the graphics card's too, and the maximum dr
   render(<Fields p={null} onChange={onChange} />);
   fireEvent.change(screen.getByLabelText("Mode"), { target: { value: "performance" } });
   await waitFor(() =>
-    expect(onChange.mock.lastCall?.[0].config.performance).toEqual({ preset: "performance", gpuPreset: "performance", gpuPowerLimitW: null }),
+    expect(onChange.mock.lastCall?.[0].config.performance).toEqual({
+      preset: "performance",
+      gpuPreset: "performance",
+      gpuPowerLimitW: null,
+    }),
   );
 });
 
@@ -178,5 +229,7 @@ test("device settings wait for Save changes too, sending only what changed", asy
   expect((await fleet.settings()).discovery).toBe(before);
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(async () => expect((await fleet.settings()).discovery).toBe(!before));
-  await waitFor(() => expect(screen.queryByText("Careful — you have unsaved changes!")).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.queryByText("Careful — you have unsaved changes!")).not.toBeInTheDocument(),
+  );
 });

@@ -21,21 +21,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Logo, moveWindow } from "../components/Layout";
 import { PayoutChoice, payoutMode } from "../components/PayoutChoice";
 import { DefenderConsent, JobProgress, MinerSetup } from "../components/shared";
-import {
-  Button,
-  cx,
-  Field,
-  IconTile,
-  inputClass,
-  Segmented,
-} from "../components/ui";
-import {
-  api,
-  errorText,
-  type AppConfig,
-  type HardwareInfo,
-  type PoolInfo,
-} from "../lib/api";
+import { Button, cx, Field, IconTile, inputClass, Segmented } from "../components/ui";
+import { api, errorText, type AppConfig, type HardwareInfo, type PoolInfo } from "../lib/api";
 import { shortAddress } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
@@ -46,10 +33,21 @@ type Step = (typeof STEPS)[number];
 
 export default function Onboarding() {
   const t = useT();
-  const { config, saveConfig, toast, info, status, refreshStatus, setPage, setupLocal, setSetupLocal } =
-    useApp();
+  const {
+    config,
+    saveConfig,
+    toast,
+    info,
+    status,
+    refreshStatus,
+    setPage,
+    setupLocal,
+    setSetupLocal,
+  } = useApp();
   // First choice: mine here, or manage devices (no mining setup needed for that).
-  const [use, setUse] = useState<"mining" | "devices">(config!.defaultView === "devices" ? "devices" : "mining");
+  const [use, setUse] = useState<"mining" | "devices">(
+    config!.defaultView === "devices" ? "devices" : "mining",
+  );
   const [draft, setDraft] = useState<AppConfig>(config!);
   const [step, setStep] = useState<Step>("welcome");
   const [hw, setHw] = useState<HardwareInfo | null>(null);
@@ -78,16 +76,12 @@ export default function Onboarding() {
   const [attempt, setAttempt] = useState(0); // "Retry" after a failed install
   // Windows: installing before the Defender choice would get the miner quarantined.
   const waitDefender =
-    !!info?.platform.startsWith("windows") &&
-    !live.defenderAllowed &&
-    !skipDefender;
+    !!info?.platform.startsWith("windows") && !live.defenderAllowed && !skipDefender;
   const gpu = hw?.gpus.find((g) =>
     /nvidia|geforce|amd|radeon/i.test(`${g.vendor ?? ""} ${g.name}`),
   );
   const wantsGpu =
-    !!gpu &&
-    /^(krx|bc1|[13])/i.test(draft.wallet.trim()) &&
-    !!info?.srbminerPinnedAvailable;
+    !!gpu && /^(krx|bc1|[13])/i.test(draft.wallet.trim()) && !!info?.srbminerPinnedAvailable;
   useEffect(() => {
     if (step !== "pc") return;
     if (!hw) {
@@ -123,12 +117,9 @@ export default function Onboarding() {
     attempt,
   ]);
   // GPU miners are a bonus: a failed download does not block the setup.
-  const gpuDone = (k: "srbminer" | "lolminer") =>
-    !!live[k].path || tried.current.has(k);
+  const gpuDone = (k: "srbminer" | "lolminer") => !!live[k].path || tried.current.has(k);
   const pcReady =
-    !!live.miner.path &&
-    !installing &&
-    (!wantsGpu || (gpuDone("srbminer") && gpuDone("lolminer")));
+    !!live.miner.path && !installing && (!wantsGpu || (gpuDone("srbminer") && gpuDone("lolminer")));
 
   // A Kryptex ID only works on Kryptex: pick that pool automatically.
   const onWallet = (wallet: string) => {
@@ -149,8 +140,7 @@ export default function Onboarding() {
 
   const visible: Step[] = demo ? ["welcome", "ready"] : [...STEPS];
   const idx = visible.indexOf(step);
-  const go = (d: 1 | -1) =>
-    setStep(visible[Math.max(0, Math.min(visible.length - 1, idx + d))]);
+  const go = (d: 1 | -1) => setStep(visible[Math.max(0, Math.min(visible.length - 1, idx + d))]);
 
   const canNext: Record<Step, boolean> = {
     welcome: true,
@@ -175,7 +165,12 @@ export default function Onboarding() {
   const finish = async (start: boolean) => {
     setSaving(true);
     try {
-      await saveConfig({ ...draft, onboardingCompleted: true, mineHere: true, defaultView: draft.defaultView || "mining" });
+      await saveConfig({
+        ...draft,
+        onboardingCompleted: true,
+        mineHere: true,
+        defaultView: draft.defaultView || "mining",
+      });
       setSetupLocal(false);
       if (start) {
         await api.startMining();
@@ -194,7 +189,10 @@ export default function Onboarding() {
   return (
     <div className="flex min-h-full">
       {/* Brand side: where you are and what Erebor does for you. */}
-      <aside onMouseDown={moveWindow} className="relative hidden w-[340px] shrink-0 flex-col overflow-hidden border-r border-line bg-sidebar p-8 lg:flex">
+      <aside
+        onMouseDown={moveWindow}
+        className="relative hidden w-[340px] shrink-0 flex-col overflow-hidden border-r border-line bg-sidebar p-8 lg:flex"
+      >
         <div className="relative flex items-center gap-2.5">
           <Logo className="h-9 w-auto" />
           <span className="text-lg font-semibold tracking-wide">Erebor</span>
@@ -242,7 +240,10 @@ export default function Onboarding() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div onMouseDown={moveWindow} className="flex items-center justify-between gap-3 px-6 pt-6 md:px-10">
+        <div
+          onMouseDown={moveWindow}
+          className="flex items-center justify-between gap-3 px-6 pt-6 md:px-10"
+        >
           <div className="flex items-center gap-2.5 lg:invisible">
             <Logo className="h-7 w-auto" />
             <span className="font-semibold tracking-wide">Erebor</span>
@@ -257,14 +258,15 @@ export default function Onboarding() {
         <div className="flex flex-1 items-center justify-center px-6 py-10 md:px-10">
           <div key={step} className="page-in w-full max-w-lg">
             {step === "welcome" && (
-              <Section
-                title={t("onb.welcome.title")}
-                sub={t("onb.welcome.body")}
-              >
+              <Section title={t("onb.welcome.title")} sub={t("onb.welcome.body")}>
                 {/* How Erebor is used: only decides this setup and the main screen;
                     both stay available, switchable in Settings. */}
                 {!setupLocal && (
-                  <div role="radiogroup" aria-label={t("onb.use.label")} className="grid gap-3 sm:grid-cols-2">
+                  <div
+                    role="radiogroup"
+                    aria-label={t("onb.use.label")}
+                    className="grid gap-3 sm:grid-cols-2"
+                  >
                     {(
                       [
                         ["mining", Cpu, "onb.use.mining"],
@@ -279,12 +281,21 @@ export default function Onboarding() {
                         onClick={() => setUse(value)}
                         className={cx(
                           "press rounded-2xl border p-4 text-left transition-colors",
-                          use === value ? "border-accent bg-accent-soft" : "border-line hover:bg-surface-2",
+                          use === value
+                            ? "border-accent bg-accent-soft"
+                            : "border-line hover:bg-surface-2",
                         )}
                       >
-                        <Icon className={cx("size-5", use === value ? "text-accent" : "text-faint")} aria-hidden />
-                        <span className="mt-2 block text-base font-medium">{t(`${key}.title`)}</span>
-                        <span className="mt-1 block text-sm leading-relaxed text-muted">{t(`${key}.body`)}</span>
+                        <Icon
+                          className={cx("size-5", use === value ? "text-accent" : "text-faint")}
+                          aria-hidden
+                        />
+                        <span className="mt-2 block text-base font-medium">
+                          {t(`${key}.title`)}
+                        </span>
+                        <span className="mt-1 block text-sm leading-relaxed text-muted">
+                          {t(`${key}.body`)}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -292,53 +303,41 @@ export default function Onboarding() {
                 {use === "devices" && !setupLocal ? (
                   <p className="text-sm leading-relaxed text-muted">{t("onb.use.devices.next")}</p>
                 ) : (
-                <>
-                {/* What Erebor takes off your hands: plain rows, a coloured glyph each,
+                  <>
+                    {/* What Erebor takes off your hands: plain rows, a coloured glyph each,
                     the same visual language as Settings. */}
-                <ul className="divide-y divide-line border-y border-line">
-                  {(
-                    [
-                      [Compass, "text-[#0a84ff]", "onb.welcome.f1"],
-                      [ShieldCheck, "text-[#30d158]", "onb.welcome.f2"],
-                      [Receipt, "text-[#ff9f0a]", "onb.welcome.f3"],
-                      [Power, "text-[#ff453a]", "onb.welcome.f4"],
-                    ] as const
-                  ).map(([Icon, tone, key]) => (
-                    <li key={key} className="flex items-start gap-4 py-4">
-                      <Icon
-                        className={cx("mt-0.5 size-5 shrink-0", tone)}
-                        strokeWidth={2}
-                      />
-                      <span className="min-w-0">
-                        <span className="block text-base font-medium">
-                          {t(`${key}.title`)}
-                        </span>
-                        <span className="mt-1 block text-sm leading-relaxed text-muted">
-                          {t(`${key}.body`)}
-                        </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="flex gap-2 text-xs leading-relaxed text-faint lg:hidden">
-                  <Zap className="mt-0.5 size-3.5 shrink-0 text-warn" />
-                  {t("onb.welcome.energy")}
-                </p>
-                </>
+                    <ul className="divide-y divide-line border-y border-line">
+                      {(
+                        [
+                          [Compass, "text-[#0a84ff]", "onb.welcome.f1"],
+                          [ShieldCheck, "text-[#30d158]", "onb.welcome.f2"],
+                          [Receipt, "text-[#ff9f0a]", "onb.welcome.f3"],
+                          [Power, "text-[#ff453a]", "onb.welcome.f4"],
+                        ] as const
+                      ).map(([Icon, tone, key]) => (
+                        <li key={key} className="flex items-start gap-4 py-4">
+                          <Icon className={cx("mt-0.5 size-5 shrink-0", tone)} strokeWidth={2} />
+                          <span className="min-w-0">
+                            <span className="block text-base font-medium">{t(`${key}.title`)}</span>
+                            <span className="mt-1 block text-sm leading-relaxed text-muted">
+                              {t(`${key}.body`)}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="flex gap-2 text-xs leading-relaxed text-faint lg:hidden">
+                      <Zap className="mt-0.5 size-3.5 shrink-0 text-warn" />
+                      {t("onb.welcome.energy")}
+                    </p>
+                  </>
                 )}
               </Section>
             )}
 
             {step === "account" && (
-              <Section
-                title={t("onb.account.title")}
-                sub={t("onb.account.desc")}
-              >
-                <PayoutChoice
-                  value={draft.wallet}
-                  onChange={onWallet}
-                  onValid={setWalletOk}
-                />
+              <Section title={t("onb.account.title")} sub={t("onb.account.desc")}>
+                <PayoutChoice value={draft.wallet} onChange={onWallet} onValid={setWalletOk} />
                 {!walletOk && (
                   <button
                     type="button"
@@ -353,19 +352,14 @@ export default function Onboarding() {
                   </button>
                 )}
                 {/* Set from the start: how this PC shows up on Kryptex. */}
-                <Field
-                  label={t("settings.worker")}
-                  hint={t("settings.worker.desc")}
-                >
+                <Field label={t("settings.worker")} hint={t("settings.worker.desc")}>
                   <input
                     className={inputClass}
                     value={draft.pool.worker}
                     maxLength={32}
                     spellCheck={false}
                     placeholder={
-                      (info?.hostname ?? "")
-                        .replace(/[^A-Za-z0-9]/g, "")
-                        .slice(0, 32) || "PC"
+                      (info?.hostname ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 32) || "PC"
                     }
                     onChange={(e) =>
                       setDraft({
@@ -392,9 +386,7 @@ export default function Onboarding() {
                     done={!!hw}
                     label={t("onb.pc.detect")}
                     detail={
-                      hw
-                        ? `${hw.cpuBrand || t("hw.cpu")}${gpu ? ` · ${gpu.name}` : ""}`
-                        : undefined
+                      hw ? `${hw.cpuBrand || t("hw.cpu")}${gpu ? ` · ${gpu.name}` : ""}` : undefined
                     }
                   />
                   <Task
@@ -456,27 +448,55 @@ export default function Onboarding() {
                   <div className="divide-y divide-line rounded-2xl border border-line bg-surface shadow-[var(--highlight)]">
                     <Summary icon={<Wallet />} tone="go" label={t("onb.ready.payout")}>
                       <span className="font-mono text-xs">{shortAddress(draft.wallet)}</span>
-                      <button type="button" className="ml-3 text-xs text-accent hover:underline" onClick={() => setStep("account")}>
+                      <button
+                        type="button"
+                        className="ml-3 text-xs text-accent hover:underline"
+                        onClick={() => setStep("account")}
+                      >
                         {t("onb.ready.change")}
                       </button>
                     </Summary>
-                    <Summary icon={<Coins />} tone="accent" label={t("onb.ready.mining")} hint={t("onb.ready.mining.hint")}>
+                    <Summary
+                      icon={<Coins />}
+                      tone="accent"
+                      label={t("onb.ready.mining")}
+                      hint={t("onb.ready.mining.hint")}
+                    >
                       {t("coin.auto")}
                     </Summary>
-                    <Summary icon={<Gauge />} tone="perf" label={t("home.mode")} hint={t(`hw.mode.${draft.performance.preset}.desc`)}>
+                    <Summary
+                      icon={<Gauge />}
+                      tone="perf"
+                      label={t("home.mode")}
+                      hint={t(`hw.mode.${draft.performance.preset}.desc`)}
+                    >
                       <Segmented
                         size="sm"
                         label={t("home.mode")}
-                        value={draft.performance.preset === "custom" ? "balanced" : draft.performance.preset}
-                        onChange={(preset) => setDraft({ ...draft, performance: { ...draft.performance, preset, gpuPreset: preset } })}
-                        options={(["eco", "balanced", "performance"] as const).map((m) => ({ value: m, label: t(`hw.mode.${m}`) }))}
+                        value={
+                          draft.performance.preset === "custom"
+                            ? "balanced"
+                            : draft.performance.preset
+                        }
+                        onChange={(preset) =>
+                          setDraft({
+                            ...draft,
+                            performance: { ...draft.performance, preset, gpuPreset: preset },
+                          })
+                        }
+                        options={(["eco", "balanced", "performance"] as const).map((m) => ({
+                          value: m,
+                          label: t(`hw.mode.${m}`),
+                        }))}
                       />
                     </Summary>
                   </div>
                 )}
                 <ul className="space-y-2 text-sm text-muted">
                   {draft.safety.stopOnOverheat && (
-                    <Assurance icon={<Thermometer />}>{t("onb.ready.safe.heat", { c: Math.round(draft.safety.maxTempC) })}</Assurance>
+                    <Assurance icon={<Thermometer />}>
+                      {t("onb.ready.safe.heat", { c: Math.round(draft.safety.maxTempC) })}
+                    </Assurance>
                   )}
                   <Assurance icon={<Hand />}>{t("onb.ready.safe.stop")}</Assurance>
                 </ul>
@@ -491,19 +511,18 @@ export default function Onboarding() {
                   {t("onb.use.backToDevices")}
                 </Button>
               ) : (
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  demo && step === "ready"
-                    ? (setDraft({ ...draft, demoMode: false }),
-                      setStep("welcome"))
-                    : go(-1)
-                }
-                className={cx(idx === 0 && "invisible")}
-              >
-                <ArrowLeft className="size-4" />
-                {t("onb.back")}
-              </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    demo && step === "ready"
+                      ? (setDraft({ ...draft, demoMode: false }), setStep("welcome"))
+                      : go(-1)
+                  }
+                  className={cx(idx === 0 && "invisible")}
+                >
+                  <ArrowLeft className="size-4" />
+                  {t("onb.back")}
+                </Button>
               )}
               <div className="flex gap-2">
                 {step === "welcome" && use === "devices" && !setupLocal ? (
@@ -512,46 +531,43 @@ export default function Onboarding() {
                     <ArrowRight className="size-4" />
                   </Button>
                 ) : (
-                <>
-                {step === "welcome" && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => (
-                      setDraft({ ...draft, demoMode: true }),
-                      setStep("ready")
-                    )}
-                  >
-                    {t("onb.welcome.demo")}
-                  </Button>
-                )}
-                {step === "ready" ? (
                   <>
-                    <Button variant="ghost" onClick={() => finish(false)} disabled={saving}>
-                      {t("onb.ready.later")}
-                    </Button>
-                    <Button
-                      variant="primary"
-                      className="px-5"
-                      onClick={() => finish(true)}
-                      loading={saving}
-                      disabled={!demo && (!live.miner.path || !walletOk)}
-                    >
-                      <Power className="size-4" />
-                      {t("onb.ready.start")}
-                    </Button>
+                    {step === "welcome" && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => (setDraft({ ...draft, demoMode: true }), setStep("ready"))}
+                      >
+                        {t("onb.welcome.demo")}
+                      </Button>
+                    )}
+                    {step === "ready" ? (
+                      <>
+                        <Button variant="ghost" onClick={() => finish(false)} disabled={saving}>
+                          {t("onb.ready.later")}
+                        </Button>
+                        <Button
+                          variant="primary"
+                          className="px-5"
+                          onClick={() => finish(true)}
+                          loading={saving}
+                          disabled={!demo && (!live.miner.path || !walletOk)}
+                        >
+                          <Power className="size-4" />
+                          {t("onb.ready.start")}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="primary"
+                        className="px-5"
+                        onClick={() => go(1)}
+                        disabled={!canNext[step]}
+                      >
+                        {t("onb.next")}
+                        <ArrowRight className="size-4" />
+                      </Button>
+                    )}
                   </>
-                ) : (
-                  <Button
-                    variant="primary"
-                    className="px-5"
-                    onClick={() => go(1)}
-                    disabled={!canNext[step]}
-                  >
-                    {t("onb.next")}
-                    <ArrowRight className="size-4" />
-                  </Button>
-                )}
-                </>
                 )}
               </div>
             </div>
@@ -563,7 +579,19 @@ export default function Onboarding() {
 }
 
 /** A line of the final summary: what was chosen, and where it can be changed. */
-function Summary({ icon, tone, label, hint, children }: { icon: ReactNode; tone: "go" | "accent" | "perf"; label: string; hint?: string; children: ReactNode }) {
+function Summary({
+  icon,
+  tone,
+  label,
+  hint,
+  children,
+}: {
+  icon: ReactNode;
+  tone: "go" | "accent" | "perf";
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
       <IconTile tone={tone}>{icon}</IconTile>
@@ -587,22 +615,12 @@ function Assurance({ icon, children }: { icon: ReactNode; children: ReactNode })
   );
 }
 
-function Section({
-  title,
-  sub,
-  children,
-}: {
-  title: string;
-  sub?: string;
-  children: ReactNode;
-}) {
+function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
   return (
     <div className="space-y-5">
       <div>
         <h1 className="font-display text-3xl tracking-tight">{title}</h1>
-        {sub && (
-          <p className="mt-2 text-base leading-relaxed text-muted">{sub}</p>
-        )}
+        {sub && <p className="mt-2 text-base leading-relaxed text-muted">{sub}</p>}
       </div>
       {children}
     </div>
@@ -639,9 +657,7 @@ function Task({
       </span>
       <span className="min-w-0">
         <span className="block text-sm font-medium">{label}</span>
-        {detail && (
-          <span className="block truncate text-xs text-faint">{detail}</span>
-        )}
+        {detail && <span className="block truncate text-xs text-faint">{detail}</span>}
       </span>
     </li>
   );

@@ -15,7 +15,10 @@ import { writeFileSync } from "node:fs";
 const MINERS = {
   lolminer: {
     repo: "Lolliedieb/lolMiner-releases",
-    assets: (v) => ({ "linux-x86_64": `lolMiner_v${v}_Lin64.tar.gz`, "windows-x86_64": `lolMiner_v${v}_Win64.zip` }),
+    assets: (v) => ({
+      "linux-x86_64": `lolMiner_v${v}_Lin64.tar.gz`,
+      "windows-x86_64": `lolMiner_v${v}_Win64.zip`,
+    }),
   },
   // Windows builds only upstream (Linux users build from source).
   cpuminer: {
@@ -29,7 +32,9 @@ if (!MINERS[miner] || !/^v?\d+\.\d+[a-z]?$/.test(version ?? "")) {
   process.exit(1);
 }
 const { repo } = MINERS[miner];
-const release = await (await fetch(`https://api.github.com/repos/${repo}/releases/tags/${version}`)).json();
+const release = await (
+  await fetch(`https://api.github.com/repos/${repo}/releases/tags/${version}`)
+).json();
 const ASSETS = MINERS[miner].assets(version);
 
 const assets = {};
@@ -39,8 +44,11 @@ for (const [key, file] of Object.entries(ASSETS)) {
   const url = `https://github.com/${repo}/releases/download/${version}/${file}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
-  const sha256 = createHash("sha256").update(Buffer.from(await res.arrayBuffer())).digest("hex");
-  if (`sha256:${sha256}` !== a.digest) throw new Error(`${file}: SHA-256 mismatch ${sha256} != ${a.digest}`);
+  const sha256 = createHash("sha256")
+    .update(Buffer.from(await res.arrayBuffer()))
+    .digest("hex");
+  if (`sha256:${sha256}` !== a.digest)
+    throw new Error(`${file}: SHA-256 mismatch ${sha256} != ${a.digest}`);
   assets[key] = { url, sha256 };
   console.log(`ok ${key} sha256=${sha256}`);
 }
@@ -48,6 +56,10 @@ for (const [key, file] of Object.entries(ASSETS)) {
 const out = new URL(`../crates/erebor-core/${miner}-manifest.json`, import.meta.url);
 writeFileSync(
   out,
-  JSON.stringify({ version, source: `https://github.com/${repo}/releases/tag/${version}`, assets }, null, 2) + "\n",
+  JSON.stringify(
+    { version, source: `https://github.com/${repo}/releases/tag/${version}`, assets },
+    null,
+    2,
+  ) + "\n",
 );
 console.log(`wrote ${out.pathname}`);

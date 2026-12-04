@@ -49,7 +49,7 @@ export default function ComputerSettings() {
         {t("settings.computer.title", { d: shown?.name ?? t("switcher.thisComputer") })}
       </PageTitle>
       <div className="space-y-9">
-            <Group title={t("nav.computer")}>
+        <Group title={t("nav.computer")}>
           <Item icon={<Banknote />} tone="green" label={t("settings.currency")}>
             <Segmented
               label={t("settings.currency")}
@@ -66,12 +66,12 @@ export default function ComputerSettings() {
               ]}
             />
           </Item>
-              <WorkerName c={c} save={save} />
-              <StartupRows c={c} save={save} />
-            </Group>
+          <WorkerName c={c} save={save} />
+          <StartupRows c={c} save={save} />
+        </Group>
 
-            {/* Another computer's own notifications (Telegram, quiet hours). */}
-            {remote && <NotifyGroup c={c} save={save} own={false} />}
+        {/* Another computer's own notifications (Telegram, quiet hours). */}
+        {remote && <NotifyGroup c={c} save={save} own={false} />}
 
         {/* When the computer managing it warns about it, and its place among the devices. */}
         {many && (
@@ -95,25 +95,25 @@ export default function ComputerSettings() {
                 label={t("settings.donation")}
                 value={String(c.donationPercent ?? 0)}
                 onChange={(v) => save({ ...c, donationPercent: Number(v) })}
-                options={Array.from(
-                  { length: info.maxDonationPercent + 1 },
-                  (_, i) => ({
-                    value: String(i),
-                    label: i === 0 ? t("settings.donation.off") : `+${i}%`,
-                  }),
-                )}
+                options={Array.from({ length: info.maxDonationPercent + 1 }, (_, i) => ({
+                  value: String(i),
+                  label: i === 0 ? t("settings.donation.off") : `+${i}%`,
+                }))}
               />
             </Item>
           </Group>
         )}
 
-            <DataGroup c={c} />
+        <DataGroup c={c} />
 
         {/* Closed by default: someone new never has to look at miners and pools.
             One tinted panel: while scrolling, everything inside it is advanced. */}
         <details className="group/adv rounded-3xl border border-line bg-surface-2/60 open:pb-5">
           <summary className="flex cursor-default list-none items-center gap-2 rounded-3xl px-5 py-4 transition-colors hover:bg-surface-2 group-open/adv:mb-2 group-open/adv:rounded-b-none group-open/adv:border-b group-open/adv:border-line [&::-webkit-details-marker]:hidden">
-            <ChevronRight className="size-4 text-faint transition-transform duration-200 group-open/adv:rotate-90" aria-hidden />
+            <ChevronRight
+              className="size-4 text-faint transition-transform duration-200 group-open/adv:rotate-90"
+              aria-hidden
+            />
             <span className="text-sm font-semibold">{t("settings.advanced")}</span>
             <span className="text-xs text-faint">{t("settings.advanced.hint")}</span>
           </summary>
@@ -131,7 +131,12 @@ export default function ComputerSettings() {
                   onChange={(autoUpdateMiners) => save({ ...c, autoUpdateMiners })}
                 />
               </Item>
-              <Item icon={<FlaskConical />} tone="violet" label={t("settings.demo")} hint={t("settings.demo.desc")}>
+              <Item
+                icon={<FlaskConical />}
+                tone="violet"
+                label={t("settings.demo")}
+                hint={t("settings.demo.desc")}
+              >
                 <Sw
                   label={t("settings.demo")}
                   checked={c.demoMode}
@@ -153,8 +158,7 @@ export default function ComputerSettings() {
 function WorkerName({ c, save }: Props) {
   const t = useT();
   const { info } = useApp();
-  const fallback =
-    (info?.hostname ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 32) || "PC";
+  const fallback = (info?.hostname ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 32) || "PC";
   return (
     <Item
       icon={<Monitor />}
@@ -170,9 +174,7 @@ function WorkerName({ c, save }: Props) {
         spellCheck={false}
         defaultValue={c.pool.worker}
         placeholder={fallback}
-        onChange={(e) =>
-          (e.target.value = e.target.value.replace(/[^A-Za-z0-9]/g, ""))
-        }
+        onChange={(e) => (e.target.value = e.target.value.replace(/[^A-Za-z0-9]/g, ""))}
         onBlur={(e) => {
           if (e.target.value !== c.pool.worker)
             save({ ...c, pool: { ...c.pool, worker: e.target.value } });
@@ -186,12 +188,7 @@ function StartupRows({ c, save }: Props) {
   const t = useT();
   return (
     <>
-      <Item
-        icon={<Play />}
-        tone="green"
-        label={t("startup.mine")}
-        hint={t("startup.mine.desc")}
-      >
+      <Item icon={<Play />} tone="green" label={t("startup.mine")} hint={t("startup.mine.desc")}>
         <Sw
           label={t("startup.mine")}
           checked={c.startOnLaunch}
@@ -296,7 +293,12 @@ function ManageDevice() {
   const many = useApp((s) => s.target != null || (s.fleet?.devices.length ?? 0) > 1);
   if (!shown || !many) return null;
   return (
-    <Button size="sm" variant="ghost" title={t("remote.manage.hint")} onClick={() => openDevice(shown.id)}>
+    <Button
+      size="sm"
+      variant="ghost"
+      title={t("remote.manage.hint")}
+      onClick={() => openDevice(shown.id)}
+    >
       <Network /> {t("remote.manage.open")}
     </Button>
   );

@@ -6,17 +6,11 @@ import { inApp, own, systemNotify } from "../lib/api";
 import { useT } from "../lib/i18n";
 
 /** Hourly; a few seconds in the browser preview with ?update (dev/mockBackend.ts). */
-const HOUR =
-  import.meta.env.DEV && location.search.includes("update")
-    ? 3000
-    : 60 * 60 * 1000;
+const HOUR = import.meta.env.DEV && location.search.includes("update") ? 3000 : 60 * 60 * 1000;
 
 /** `check()` that gives up after `ms`: a slow network never holds the app at launch. */
 export const checkWithin = (ms: number) =>
-  Promise.race([
-    check(),
-    new Promise<null>((r) => setTimeout(() => r(null), ms)),
-  ]);
+  Promise.race([check(), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 
 /** Downloads `u`, reporting 0–1 once its size is known. */
 export async function download(u: Update, onProgress: (p: number) => void) {
@@ -50,10 +44,7 @@ export function Updater() {
         if (!u) return;
         clearInterval(id);
         setVersion(u.version);
-        await systemNotify(
-          t("update.notify.title", { v: u.version }),
-          t("update.notify.body"),
-        );
+        await systemNotify(t("update.notify.title", { v: u.version }), t("update.notify.body"));
       } catch {
         // offline, or notifications unavailable: the next check / the icon is enough
       }

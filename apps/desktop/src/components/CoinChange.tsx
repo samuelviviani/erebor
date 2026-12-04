@@ -36,9 +36,7 @@ export function useCoinOptions() {
 export function useCoinChange() {
   const t = useT();
   const { config, saveConfig, toast, setCoinBusy } = useApp();
-  const [pending, setPending] = useState<{ id: string; name: string } | null>(
-    null,
-  );
+  const [pending, setPending] = useState<{ id: string; name: string } | null>(null);
   const lang = config?.language ?? "en";
 
   const ask = (id: string, name: string) => {
@@ -71,16 +69,8 @@ export function useCoinChange() {
           <CoinIcon id={pending.id} size={40} />
         ) : undefined
       }
-      title={
-        auto
-          ? t("confirm.auto.title")
-          : t("confirm.coin.title", { c: pending?.name ?? "" })
-      }
-      text={
-        auto
-          ? t("confirm.auto.body")
-          : t("confirm.coin.body", { c: pending?.name ?? "" })
-      }
+      title={auto ? t("confirm.auto.title") : t("confirm.coin.title", { c: pending?.name ?? "" })}
+      text={auto ? t("confirm.auto.body") : t("confirm.coin.body", { c: pending?.name ?? "" })}
       confirmLabel={auto ? t("confirm.auto.ok") : t("confirm.coin.ok")}
       cancelLabel={t("confirm.cancel")}
       onConfirm={confirm}

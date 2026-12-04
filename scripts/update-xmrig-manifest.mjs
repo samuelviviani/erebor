@@ -43,7 +43,9 @@ for (const [key, file] of Object.entries(ASSETS)) {
   }
   const res = await fetch(base + file);
   if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
-  const got = createHash("sha256").update(Buffer.from(await res.arrayBuffer())).digest("hex");
+  const got = createHash("sha256")
+    .update(Buffer.from(await res.arrayBuffer()))
+    .digest("hex");
   if (got !== expected) throw new Error(`${file}: hash mismatch ${got} != ${expected}`);
   assets[key] = { url: base + file, sha256: expected };
   console.log(`ok ${key} ${expected}`);
@@ -52,6 +54,10 @@ for (const [key, file] of Object.entries(ASSETS)) {
 const out = new URL("../crates/erebor-core/xmrig-manifest.json", import.meta.url);
 writeFileSync(
   out,
-  JSON.stringify({ version, source: `https://github.com/xmrig/xmrig/releases/tag/v${version}`, assets }, null, 2) + "\n",
+  JSON.stringify(
+    { version, source: `https://github.com/xmrig/xmrig/releases/tag/v${version}`, assets },
+    null,
+    2,
+  ) + "\n",
 );
 console.log(`wrote ${out.pathname}`);

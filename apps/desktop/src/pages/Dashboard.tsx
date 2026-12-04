@@ -1,4 +1,12 @@
-import { Activity, ChevronDown, ChevronRight, CircleAlert, Clock, Thermometer, Zap } from "lucide-react";
+import {
+  Activity,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  Clock,
+  Thermometer,
+  Zap,
+} from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePresetChange } from "../components/CoinChange";
 import { CoinAdvice } from "../components/Advice";
@@ -9,7 +17,15 @@ import { Meter, useSeries } from "../components/Spark";
 import { ModeSelector } from "../components/ModeSelector";
 import { PowerKnob } from "../components/MinerStatus";
 import { payoutMode } from "../components/PayoutChoice";
-import { Button, ConfirmDialog, cx, Explain, Notice, Ticker, type HelpTerm } from "../components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  cx,
+  Explain,
+  Notice,
+  Ticker,
+  type HelpTerm,
+} from "../components/ui";
 import { api, errorText, own, type SeriesPoint } from "../lib/api";
 import { coinAmount, duration, hashrate, money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
@@ -20,7 +36,6 @@ import { More, TrendChart } from "../components/fleet";
 const MONTH_DAYS = 30;
 /** Breaks offered by "Stop for…", in minutes. */
 const STOP_FOR = [5, 15, 30, 60, 24 * 60];
-
 
 /**
  * Start/stop as a power key: a round button with a power glyph and the action beside it.
@@ -49,11 +64,7 @@ function PowerDial({
   const held = state === "held";
   const paused = state === "paused" || held;
   const action =
-    running || held
-      ? t("dash.stop.long")
-      : paused
-        ? t("dash.resume")
-        : t("dash.start.long");
+    running || held ? t("dash.stop.long") : paused ? t("dash.resume") : t("dash.start.long");
   const sub = running
     ? [t("dash.running"), secs > 0 && duration(secs), h && hashrate(h)].filter(Boolean).join(" · ")
     : held
@@ -83,8 +94,7 @@ export default function Dashboard() {
   const shownName = useShown()?.name;
   const hostname = useApp((s) => s.info?.hostname);
   const device = shownName ?? hostname;
-  const { status, config, toast, refreshStatus, saveConfig, setPage } =
-    useApp();
+  const { status, config, toast, refreshStatus, saveConfig, setPage } = useApp();
   const [busy, setBusy] = useState(false);
   const setPreset = usePresetChange();
   const lang = config?.language ?? "en";
@@ -110,10 +120,8 @@ export default function Dashboard() {
   };
 
   // Kryptex and unMineable pay out in Bitcoin: show the balance in BTC, plainly.
-  const paysBtc =
-    !!config?.wallet && (payout === "kryptex" || payout === "bitcoin");
-  const btcPrice =
-    status?.market.btc?.[currency === "USD" ? "usd" : "eur"] ?? null;
+  const paysBtc = !!config?.wallet && (payout === "kryptex" || payout === "bitcoin");
+  const btcPrice = status?.market.btc?.[currency === "USD" ? "usd" : "eur"] ?? null;
   const preset = config?.performance.preset ?? "balanced";
   const mined = status?.mined ?? [];
 
@@ -127,8 +135,7 @@ export default function Dashboard() {
     active && changes ? setAsk({ mode, apply }) : apply();
   const cpuShare = shareOf(preset, config?.performance.customThreadsPercent ?? 50);
   const custom = (v: number) => `${t("hw.mode.custom")} · ${v}%`;
-  const setCustom = (v: number) =>
-    setPerformance({ preset: "custom", customThreadsPercent: v });
+  const setCustom = (v: number) => setPerformance({ preset: "custom", customThreadsPercent: v });
   // The graphics card has its own mode: lowering it keeps the PC smooth while you work.
   const gpuPreset = config?.performance.gpuPreset ?? "performance";
   const gpuShare = shareOf(gpuPreset, config?.performance.customGpuPercent ?? 100);
@@ -144,10 +151,14 @@ export default function Dashboard() {
   const cost = p?.energyCostPerDay ?? null;
   const day = cost != null && revenue != null ? (p?.netPerDay ?? revenue - cost) : revenue;
   const priced =
-    config?.energy.pricePerKwh != null || !!config?.energy.bands.length || !!config?.energy.dynamic?.enabled;
+    config?.energy.pricePerKwh != null ||
+    !!config?.energy.bands.length ||
+    !!config?.energy.dynamic?.enabled;
   const loss = day != null && day < 0;
   // The heating credit this month (Energy settings): why the electricity may cost little or 0.
-  const heat = config?.energy.heatingMonths[new Date().getMonth()] ? (config?.energy.heatingCreditPercent ?? 0) : 0;
+  const heat = config?.energy.heatingMonths[new Date().getMonth()]
+    ? (config?.energy.heatingCreditPercent ?? 0)
+    : 0;
   const eur = (v: number) => money(v, currency, locale);
   const sub = held
     ? t(`home.sub.held.${held}`)
@@ -187,13 +198,7 @@ export default function Dashboard() {
             hashrate={status?.stats?.hashrate10s ?? null}
             secs={status?.sessionSecs ?? 0}
             onClick={() =>
-              act(
-                state === "paused"
-                  ? api.resumeMining
-                  : active
-                    ? api.stopMining
-                    : api.startMining,
-              )
+              act(state === "paused" ? api.resumeMining : active ? api.stopMining : api.startMining)
             }
           />
           {state === "paused" && (
@@ -218,7 +223,12 @@ export default function Dashboard() {
                 </>
               }
               items={STOP_FOR.map((m) => ({
-                label: m < 60 ? t("dash.stopFor.min", { n: m }) : m === 60 ? t("dash.stopFor.hour") : t("dash.stopFor.hours", { n: m / 60 }),
+                label:
+                  m < 60
+                    ? t("dash.stopFor.min", { n: m })
+                    : m === 60
+                      ? t("dash.stopFor.hour")
+                      : t("dash.stopFor.hours", { n: m / 60 }),
                 onClick: () => !busy && act(() => api.stopFor(m)),
               }))}
             />
@@ -253,7 +263,12 @@ export default function Dashboard() {
                 <>
                   {t("home.split", { r: eur(revenue), c: eur(cost) })}
                   {heat > 0 && (
-                    <button type="button" onClick={() => setPage("energy")} className="ml-1 text-accent hover:underline" title={t("energy.heating.credit.hint")}>
+                    <button
+                      type="button"
+                      onClick={() => setPage("energy")}
+                      className="ml-1 text-accent hover:underline"
+                      title={t("energy.heating.credit.hint")}
+                    >
                       {t("home.heatCredit", { p: heat })}
                     </button>
                   )}
@@ -263,7 +278,9 @@ export default function Dashboard() {
               )
             }
             extra={
-              day != null && cost == null && !priced && (
+              day != null &&
+              cost == null &&
+              !priced && (
                 <button
                   type="button"
                   onClick={() => setPage("energy")}
@@ -302,9 +319,7 @@ export default function Dashboard() {
             <Figure
               className="@[44rem]:border-l @[44rem]:border-line @[44rem]:pl-6"
               label={t(
-                payout === "kryptex"
-                  ? "home.btc.kryptex.short"
-                  : "home.btc.unmineable.short",
+                payout === "kryptex" ? "home.btc.kryptex.short" : "home.btc.unmineable.short",
               )}
               help="btc"
               sub={
@@ -321,18 +336,15 @@ export default function Dashboard() {
               }
               extra={payout === "kryptex" && <RealBalanceLink />}
             >
-              <Ticker
-                value={status?.minedBtc ?? 0}
-                locale={locale}
-                decimals={8}
-                suffix=" BTC"
-              />
+              <Ticker value={status?.minedBtc ?? 0} locale={locale} decimals={8} suffix=" BTC" />
             </Figure>
           ) : (
-            <Figure className="@[44rem]:border-l @[44rem]:border-line @[44rem]:pl-6" label={t("home.mined")} help="mined">
-              {mined.length
-                ? mined.map((m) => coinAmount(m.amount, m.coin)).join(" · ")
-                : "—"}
+            <Figure
+              className="@[44rem]:border-l @[44rem]:border-line @[44rem]:pl-6"
+              label={t("home.mined")}
+              help="mined"
+            >
+              {mined.length ? mined.map((m) => coinAmount(m.amount, m.coin)).join(" · ") : "—"}
             </Figure>
           )}
         </dl>
@@ -367,14 +379,20 @@ export default function Dashboard() {
               onChange={(p) =>
                 p === "custom"
                   ? setPerformance({ gpuPreset: "custom", customGpuPercent: gpuShare })
-                  : confirmed(t(`hw.mode.${p}`), shareOf(p, 0) !== gpuShare, () => setPerformance({ gpuPreset: p }))
+                  : confirmed(t(`hw.mode.${p}`), shareOf(p, 0) !== gpuShare, () =>
+                      setPerformance({ gpuPreset: p }),
+                    )
               }
               onCustom={(v) =>
-                confirmed(custom(v), v !== gpuShare, () => setPerformance({ gpuPreset: "custom", customGpuPercent: v }))
+                confirmed(custom(v), v !== gpuShare, () =>
+                  setPerformance({ gpuPreset: "custom", customGpuPercent: v }),
+                )
               }
             />
             {gpuPreset === "custom" && (
-              <p className="mt-2 px-1 text-xs leading-relaxed text-faint">{t("home.mode.gpu.custom.desc")}</p>
+              <p className="mt-2 px-1 text-xs leading-relaxed text-faint">
+                {t("home.mode.gpu.custom.desc")}
+              </p>
             )}
           </div>
         ) : (
@@ -394,7 +412,9 @@ export default function Dashboard() {
               onCustom={(v) => confirmed(custom(v), v !== cpuShare, () => setCustom(v))}
             />
             {preset === "custom" && (
-              <p className="mt-2 px-1 text-xs leading-relaxed text-faint">{t("hw.mode.custom.desc")}</p>
+              <p className="mt-2 px-1 text-xs leading-relaxed text-faint">
+                {t("hw.mode.custom.desc")}
+              </p>
             )}
           </div>
         )}
@@ -498,14 +518,22 @@ function Figure({
     // number below the other one.
     // (The size query lives on the number's row: containment there, not here, where it
     // would switch the shared rows off.)
-    <div className={cx("row-span-4 grid min-w-0 gap-y-0", className)} style={{ gridTemplateRows: "subgrid" }}>
+    <div
+      className={cx("row-span-4 grid min-w-0 gap-y-0", className)}
+      style={{ gridTemplateRows: "subgrid" }}
+    >
       <dt className="flex items-end gap-1.5 text-sm text-muted">
         {label}
         <Explain term={help} align="left" />
       </dt>
       {/* One line, whole: smaller digits in a narrow column, never cut. */}
       <dd className="@container mt-1.5">
-        <div className={cx("num text-xl leading-none font-bold tracking-tight @[13rem]:text-2xl @[16rem]:text-3xl", tone)}>
+        <div
+          className={cx(
+            "num text-xl leading-none font-bold tracking-tight @[13rem]:text-2xl @[16rem]:text-3xl",
+            tone,
+          )}
+        >
           <Fit>{children}</Fit>
         </div>
       </dd>
@@ -531,12 +559,16 @@ function Outside() {
   const [l, st] = o.gpuPowerCapped ?? [0, 0];
   const [w, en] = o.gpuLimitIgnored ?? [0, 0];
   const cmd = (n: number) => (
-    <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs">nvidia-smi -pl {Math.round(n)}</code>
+    <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs">
+      nvidia-smi -pl {Math.round(n)}
+    </code>
   );
   return (
     <Notice tone="warn" icon={<CircleAlert />}>
       <div className="space-y-2">
-        {o.otherMiners.length > 0 && <p>{t("home.outside.miners", { d: o.otherMiners.join(", ") })}</p>}
+        {o.otherMiners.length > 0 && (
+          <p>{t("home.outside.miners", { d: o.otherMiners.join(", ") })}</p>
+        )}
         {o.gpuPowerCapped && (
           <p>
             {t("home.outside.capped", { l: Math.round(l), s: Math.round(st) })} {cmd(st)}
@@ -551,7 +583,9 @@ function Outside() {
             {o.gpuLimitFix && remote && o.gpuLimitFix === "allow" && (
               <p>
                 {t("home.outside.allowRemote", { d: device ?? "" })}{" "}
-                <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs">erebor gpu allow</code>
+                <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs">
+                  erebor gpu allow
+                </code>
               </p>
             )}
             {o.gpuLimitFix && !remote && (
@@ -614,7 +648,15 @@ function HashHour() {
         <span className="num text-sm font-semibold text-go">{now ? hashrate(now) : "—"}</span>
       </div>
       {enough ? (
-        <TrendChart ts={(pts ?? []).map((p) => p.ts)} values={values} fmt={hashrate} label={t("home.hash.hour")} long={false} tone="text-go" height={280} />
+        <TrendChart
+          ts={(pts ?? []).map((p) => p.ts)}
+          values={values}
+          fmt={hashrate}
+          label={t("home.hash.hour")}
+          long={false}
+          tone="text-go"
+          height={280}
+        />
       ) : (
         <p className="flex h-[280px] items-center justify-center text-center text-sm text-faint">
           {pts == null ? "" : t("home.hash.empty")}
@@ -643,10 +685,17 @@ function MachineSide({ onOpen }: { onOpen: () => void }) {
     const all = gpus.filter((v): v is number => v != null);
     return gpu && all.length ? Math.max(...all) : (cpu ?? null);
   };
-  const hot = hottest(hw?.cpuTempC, (hw?.gpus ?? []).map((g) => g.tempC));
-  const load = busiest(hw?.cpuUsage, (hw?.gpus ?? []).map((g) => g.utilPercent));
+  const hot = hottest(
+    hw?.cpuTempC,
+    (hw?.gpus ?? []).map((g) => g.tempC),
+  );
+  const load = busiest(
+    hw?.cpuUsage,
+    (hw?.gpus ?? []).map((g) => g.utilPercent),
+  );
   const watts = status?.powerW ?? hw?.powerW ?? null;
-  const tempTone = hot == null || hot < maxT - 10 ? "text-[#14b8a6]" : hot >= maxT ? "text-stop" : "text-hold";
+  const tempTone =
+    hot == null || hot < maxT - 10 ? "text-[#14b8a6]" : hot >= maxT ? "text-stop" : "text-hold";
   const st = status?.stats;
   return (
     <button
@@ -659,7 +708,12 @@ function MachineSide({ onOpen }: { onOpen: () => void }) {
         icon={<Activity />}
         label={t(gpu ? "home.kpi.loadGpu" : "home.kpi.load")}
         value={load != null ? `${load.toFixed(0)} %` : "—"}
-        values={series((s) => busiest(s.cpu, s.gpus.map((g) => g.util)))}
+        values={series((s) =>
+          busiest(
+            s.cpu,
+            s.gpus.map((g) => g.util),
+          ),
+        )}
         max={100}
         tone="text-accent"
       />
@@ -667,7 +721,12 @@ function MachineSide({ onOpen }: { onOpen: () => void }) {
         icon={<Thermometer />}
         label={t("home.kpi.temp")}
         value={hot != null ? `${hot.toFixed(0)} °C` : "—"}
-        values={series((s) => hottest(s.cpuTemp, s.gpus.map((g) => g.temp)))}
+        values={series((s) =>
+          hottest(
+            s.cpuTemp,
+            s.gpus.map((g) => g.temp),
+          ),
+        )}
         max={Math.max(maxT, 100)}
         tone={tempTone}
         valueTone={tempTone === "text-[#14b8a6]" ? undefined : tempTone}
@@ -682,7 +741,12 @@ function MachineSide({ onOpen }: { onOpen: () => void }) {
       <div className="min-w-0">
         <div className="text-xs text-faint">{t("home.shares")}</div>
         <div className={cx("num mt-1 text-sm font-medium", st && st.rejected > 0 && "text-warn")}>
-          {st ? t("home.shares.value", { a: st.accepted.toLocaleString(), r: st.rejected.toLocaleString() }) : "—"}
+          {st
+            ? t("home.shares.value", {
+                a: st.accepted.toLocaleString(),
+                r: st.rejected.toLocaleString(),
+              })
+            : "—"}
         </div>
       </div>
     </button>

@@ -35,8 +35,7 @@ const PAGES = {
 const LOCAL_PAGES = ["dashboard", "stats", "coins", "energy", "computer", "computerSettings"];
 
 export default function App() {
-  const { init, refreshStatus, config, page, status, loadError, toast, setupLocal } =
-    useApp();
+  const { init, refreshStatus, config, page, status, loadError, toast, setupLocal } = useApp();
   const lastAlert = useRef<number | null>(null);
   const theme = useResolvedTheme();
   const target = useApp((s) => s.target);
@@ -103,7 +102,8 @@ export default function App() {
   }
   // Managing devices needs no mining setup here; turning mining on here asks for it.
   // Another computer is set up from its pages (the Home shows what is missing).
-  if (!config.onboardingCompleted && target == null && (minesHere(config) || setupLocal)) return <Onboarding />;
+  if (!config.onboardingCompleted && target == null && (minesHere(config) || setupLocal))
+    return <Onboarding />;
   // Only other devices are managed: this computer's mining pages aren't there.
   const Page = !localOn && LOCAL_PAGES.includes(page) ? Devices : PAGES[page];
   return (
@@ -181,7 +181,9 @@ function useFleetAlerts(on: boolean) {
         if (ev.length) {
           const known = new Set(useApp.getState().events.map((e) => e.id));
           const fresh = ev.filter((e) => !known.has(e.id));
-          useApp.setState((s) => ({ events: [...fresh, ...s.events].sort((a, b) => b.id - a.id).slice(0, 300) }));
+          useApp.setState((s) => ({
+            events: [...fresh, ...s.events].sort((a, b) => b.id - a.id).slice(0, 300),
+          }));
         }
         if (last.current != null) {
           for (const e of ev.filter((e) => e.level !== "info" && e.id > last.current!).reverse()) {

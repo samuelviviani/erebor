@@ -20,6 +20,7 @@ The CLI, agent and TUI alone need only Rust ([docs/CLI.md](docs/CLI.md#build-fro
 | `pnpm --filter @erebor/desktop dev` | UI only, at http://localhost:1420, with a simulated backend (`src/dev/mockBackend.ts`, dev only) |
 | `pnpm --filter @erebor/desktop tauri build` | installers for the current platform |
 | `pnpm -r typecheck` / `pnpm test` / `pnpm -r build` | JS checks |
+| `pnpm format` | Prettier on the desktop app and scripts (`pnpm lint:js` checks it) |
 | `pnpm lint:rust` | `cargo fmt --check` + `clippy -D warnings` |
 | `pnpm check` | everything above + `cargo test` + dependency audits: run before every push and release |
 | `cargo test --workspace` | Rust tests (no real mining: miner processes are simulated) |

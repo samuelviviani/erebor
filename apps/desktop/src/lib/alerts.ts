@@ -40,7 +40,10 @@ export function alertText(lang: Lang, a: Pick<Alert, "code" | "detail">): string
   if (a.code === "switch_failed_restarting" && d === "hot_switch_unsupported") return null;
   if (a.code === "mining_stopped") {
     if (QUIET_STOPS.has(d)) return null;
-    return translate(lang, d === "schedule" ? "alert.mining_stopped.schedule" : "alert.mining_stopped");
+    return translate(
+      lang,
+      d === "schedule" ? "alert.mining_stopped.schedule" : "alert.mining_stopped",
+    );
   }
   const key = `alert.${a.code}`;
   const base = translate(lang, key);

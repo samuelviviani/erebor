@@ -14,7 +14,8 @@ export const it = {
   "update.failed": "Aggiornamento non riuscito: apro Erebor",
   "update.notify.title": "Erebor {v} è pronto",
   "update.notify.body": "Clicca l'icona di download in Erebor per aggiornare.",
-  "update.icon": "Erebor {v} è disponibile: clicca per riavviare e aggiornare. Il mining riparte da solo.",
+  "update.icon":
+    "Erebor {v} è disponibile: clicca per riavviare e aggiornare. Il mining riparte da solo.",
 
   "state.running": "Mining attivo",
   "state.paused": "Mining in pausa",
@@ -31,17 +32,19 @@ export const it = {
   "dash.temp": "Temperatura CPU",
   "dash.restartIn": "Si è fermato: riavvio automatico tra {s} s",
 
-  "na": "Non disponibile",
+  na: "Non disponibile",
   "na.temp": "Il sistema non espone la temperatura",
-  "estimated": "stimato",
-  "measured": "misurato",
+  estimated: "stimato",
+  measured: "misurato",
 
   "mining.logs": "Log del miner",
   "mining.logs.empty": "Nessun log: avvia il mining per vedere l'output del miner.",
   "mining.installed": "Miner",
   "mining.install": "Installa {m} verificato",
-  "mining.install.tip": "Scarica la release ufficiale fissata ({v}) da GitHub e ne verifica l'hash SHA-256 prima di usarla.",
-  "mining.install.unavailable": "Nessuna build di {m} per questo sistema: puoi scegliere un eseguibile.",
+  "mining.install.tip":
+    "Scarica la release ufficiale fissata ({v}) da GitHub e ne verifica l'hash SHA-256 prima di usarla.",
+  "mining.install.unavailable":
+    "Nessuna build di {m} per questo sistema: puoi scegliere un eseguibile.",
   "mining.select": "Seleziona {m} esistente",
   "mining.verified": "Verificato (hash del manifest)",
   "mining.unverified": "Selezionato manualmente (non verificato da Erebor)",
@@ -69,34 +72,43 @@ export const it = {
   "hw.maxTemp": "Temperatura massima",
   "hw.stopOnOverheat": "Arresta il mining oltre la soglia",
 
-  "wallet.noncustodial": "Erebor non custodisce fondi né chiavi: la pool accredita i guadagni direttamente al tuo account o indirizzo.",
+  "wallet.noncustodial":
+    "Erebor non custodisce fondi né chiavi: la pool accredita i guadagni direttamente al tuo account o indirizzo.",
   "wallet.address": "Dove ricevi i guadagni",
   "wallet.save": "Salva",
-  "wallet.hint": "Incolla il tuo ID Kryptex (krx…), un indirizzo Bitcoin (bc1…, 1…, 3…) o un indirizzo Monero.",
+  "wallet.hint":
+    "Incolla il tuo ID Kryptex (krx…), un indirizzo Bitcoin (bc1…, 1…, 3…) o un indirizzo Monero.",
 
   "wallet.err.empty": "Inserisci un indirizzo.",
   "wallet.err.invalid_characters": "Caratteri non validi per un indirizzo Monero.",
   "wallet.err.invalid_length": "Lunghezza non valida (95 o 106 caratteri).",
   "wallet.err.invalid_encoding": "Codifica non valida.",
-  "wallet.err.unknown_prefix": "Indirizzo non valido per questa moneta: controlla di averlo copiato per intero.",
-  "wallet.err.kryptex_only": "Qui serve un ID Kryptex (krx…) o un indirizzo Bitcoin. Per ricevere altre monete così come sono, aggiungi il loro wallet in Monete e wallet.",
-  "err.kryptex_required": "Per ora Erebor funziona solo con l'ID Kryptex (krx…): impostalo in Monete e wallet.",
+  "wallet.err.unknown_prefix":
+    "Indirizzo non valido per questa moneta: controlla di averlo copiato per intero.",
+  "wallet.err.kryptex_only":
+    "Qui serve un ID Kryptex (krx…) o un indirizzo Bitcoin. Per ricevere altre monete così come sono, aggiungi il loro wallet in Monete e wallet.",
+  "err.kryptex_required":
+    "Per ora Erebor funziona solo con l'ID Kryptex (krx…): impostalo in Monete e wallet.",
   "wallet.err.bad_checksum": "Checksum errato: controlla di aver copiato l'indirizzo per intero.",
-  "wallet.err.wrong_network": "Indirizzo di una rete di test: serve un indirizzo della rete principale (mainnet).",
+  "wallet.err.wrong_network":
+    "Indirizzo di una rete di test: serve un indirizzo della rete principale (mainnet).",
   "wallet.ok": "Indirizzo Monero valido",
 
-
   "settings.computer.title": "Impostazioni di {d}",
-  "settings.section.app.hint": "Erebor su questo computer: uguali qualunque computer scegli nella barra laterale.",
-  "settings.section.computer.hint": "Il mining di questo computer. Scegli un altro computer nella barra laterale per vedere le sue.",
-  "settings.section.remote.hint": "Solo per questo computer: cambiano con il computer scelto nella barra laterale.",
+  "settings.section.app.hint":
+    "Erebor su questo computer: uguali qualunque computer scegli nella barra laterale.",
+  "settings.section.computer.hint":
+    "Il mining di questo computer. Scegli un altro computer nella barra laterale per vedere le sue.",
+  "settings.section.remote.hint":
+    "Solo per questo computer: cambiano con il computer scelto nella barra laterale.",
   "settings.language": "Lingua",
   "settings.theme": "Tema",
   "settings.theme.dark": "Scuro",
   "settings.theme.light": "Chiaro",
   "settings.theme.system": "Sistema",
   "settings.powerLimit": "Limite di potenza GPU",
-  "settings.powerLimit.hint": "Watt per scheda durante il mining. Il driver lo accetta solo dall'amministratore: se non lo applica, la Home te lo dice. Vuoto: non tocca nulla.",
+  "settings.powerLimit.hint":
+    "Watt per scheda durante il mining. Il driver lo accetta solo dall'amministratore: se non lo applica, la Home te lo dice. Vuoto: non tocca nulla.",
   "settings.csv": "Esporta storico (CSV)",
   "settings.csv.hint": "Ultimo anno: ora, moneta, hashrate, importi, kWh e costo.",
   "settings.csv.short": "Esporta",
@@ -104,7 +116,8 @@ export const it = {
   "settings.idle": "Mina solo quando non usi il PC",
   "settings.idle.hint": "Parte dopo qualche minuto senza tastiera e mouse.",
   "settings.idle.after": "Parti dopo",
-  "settings.idle.unsupported": "Questo sistema non dice da quanto il PC è inattivo: su Linux serve GNOME, KDE o xprintidle.",
+  "settings.idle.unsupported":
+    "Questo sistema non dice da quanto il PC è inattivo: su Linux serve GNOME, KDE o xprintidle.",
   "energy.bands": "Fasce orarie",
   "energy.bands.hint": "Prezzi diversi per ora del giorno. Vale la prima che copre l'orario.",
   "energy.bands.add": "Aggiungi",
@@ -114,7 +127,8 @@ export const it = {
   "energy.solar.url": "Indirizzo",
   "energy.solar.field": "Campo (es. state)",
   "energy.solar.token": "Token (Home Assistant)",
-  "energy.solar.feedIn": "Quanto ti pagano un kWh immesso in rete: è quanto costa minare con il sole in eccesso.",
+  "energy.solar.feedIn":
+    "Quanto ti pagano un kWh immesso in rete: è quanto costa minare con il sole in eccesso.",
   "energy.solar.positive": "Attivo se il contatore dà un numero positivo quando immetti in rete.",
   "energy.solar.error": "Contatore non leggibile: {e}",
   "energy.solar.waiting": "In attesa della prima lettura…",
@@ -133,24 +147,29 @@ export const it = {
   "energy.thermostat.off": "e aspetta da",
   "energy.thermostat.now": "Nella stanza ora: {t} °C",
   "held.warm": "In attesa: la stanza è già calda",
-  "home.sub.held.warm": "La stanza ha raggiunto la temperatura del termostato: riparte da solo quando si raffredda.",
+  "home.sub.held.warm":
+    "La stanza ha raggiunto la temperatura del termostato: riparte da solo quando si raffredda.",
   "alert.held_warm": "La stanza è calda: il mining aspetta che si raffreddi",
   "alert.hashrate_dropped": "Il miner va al {p}% della sua velocità: lo riavvio",
-  "alert.hashrate_low": "Anche dopo il riavvio il miner va al {p}% della velocità di prima: d'ora in poi è la sua velocità normale",
+  "alert.hashrate_low":
+    "Anche dopo il riavvio il miner va al {p}% della velocità di prima: d'ora in poi è la sua velocità normale",
   "notify.group": "Notifiche",
   "notify.title": "Avvisi sul telefono",
   "notify.hint": "Crash, surriscaldamento, cali di hashrate.",
   "notify.desktop": "Notifiche sul desktop",
-  "notify.desktop.hint": "Problemi di questo computer e degli altri dispositivi, anche con Erebor nella barra. Con la finestra in primo piano compaiono dentro l'app.",
+  "notify.desktop.hint":
+    "Problemi di questo computer e degli altri dispositivi, anche con Erebor nella barra. Con la finestra in primo piano compaiono dentro l'app.",
   "notify.quiet": "Ore di silenzio",
   "notify.quiet.hint": "Nessuna notifica in questa fascia oraria (ora locale).",
   "notify.monthly": "Riepilogo mensile",
-  "notify.monthly.hint": "Il giorno 1: quanto ha minato il mese scorso, quanto è costato e cosa resta.",
+  "notify.monthly.hint":
+    "Il giorno 1: quanto ha minato il mese scorso, quanto è costato e cosa resta.",
   "notify.test.body": "Riceverai qui gli avvisi che richiedono la tua attenzione.",
   "notify.test": "Prova",
   "notify.sent": "Notifica di prova inviata",
   "err.notify_not_configured": "Inserisci prima il token del bot Telegram e l'ID della chat",
-  "err.notify_denied": "Le notifiche di Erebor sono bloccate: consentile nelle impostazioni di sistema",
+  "err.notify_denied":
+    "Le notifiche di Erebor sono bloccate: consentile nelle impostazioni di sistema",
   "notify.telegramToken": "Token del bot Telegram",
   "notify.telegramChat": "Chat ID",
   "dash.stopFor": "Ferma per…",
@@ -162,11 +181,13 @@ export const it = {
   "gpu.efficiency": "{v} per watt",
   "gpu.belowExpected": "{p}% di quanto fa di solito questo modello",
   "gpuCheck.ok": "{gpu} rende il {p}% di quanto fa di solito questo modello su {c}.",
-  "gpuCheck.low": "{gpu} rende solo il {p}% di quanto fa di solito questo modello su {c}: controlla temperatura, clock e altre app che usano la scheda.",
+  "gpuCheck.low":
+    "{gpu} rende solo il {p}% di quanto fa di solito questo modello su {c}: controlla temperatura, clock e altre app che usano la scheda.",
   "gpuCheck.open": "Apri Computer",
   "gpuCheck.cards": "Le tue {n} schede",
   "gpuCheck.tune.title": "Stesso guadagno, meno corrente",
-  "gpuCheck.tune.body": "Erebor prova 5 limiti di potenza, circa 3 minuti l'uno, senza fermare il mining, e tiene quello che rende di più tolta la corrente.",
+  "gpuCheck.tune.body":
+    "Erebor prova 5 limiti di potenza, circa 3 minuti l'uno, senza fermare il mining, e tiene quello che rende di più tolta la corrente.",
   "gpuCheck.tune.hide": "Nascondi",
   "tune.run": "Trova il limite migliore",
   "tune.hint": "Prova 5 limiti per circa 3 minuti l'uno e tiene quello che rende di più.",
@@ -174,10 +195,13 @@ export const it = {
   "job.tune": "Ricerca del limite di potenza",
   "alert.tune_done": "Trovato il limite di potenza più conveniente: {d}",
   "err.tune_needs_gpu_mining": "Avvia prima il mining con la scheda video",
-  "err.tune_needs_power_reading": "Il consumo della scheda video non è leggibile: impossibile confrontare i limiti",
+  "err.tune_needs_power_reading":
+    "Il consumo della scheda video non è leggibile: impossibile confrontare i limiti",
   "err.tune_interrupted": "Ricerca interrotta: il limite di prima è stato ripristinato",
-  "err.power_limit_not_applied": "La scheda ignora il limite: avvia Erebor come amministratore (root su Linux)",
-  "onb.ownLater": "Mini già con i tuoi wallet e pool? Continua senza: li imposti dopo in Monete e wallet, moneta per moneta.",
+  "err.power_limit_not_applied":
+    "La scheda ignora il limite: avvia Erebor come amministratore (root su Linux)",
+  "onb.ownLater":
+    "Mini già con i tuoi wallet e pool? Continua senza: li imposti dopo in Monete e wallet, moneta per moneta.",
   "adv.minShort": "minimo {v} {c}",
   "adv.pool": "Pool",
   "adv.fee": "commissione {v}%",
@@ -186,27 +210,33 @@ export const it = {
   "adv.custom.desc": "Qualsiasi pool stratum: indirizzo, porta e TLS.",
   "adv.custom.host": "Indirizzo del pool",
   "adv.custom.port": "Porta",
-  "adv.custom.login": "Accesso come indirizzo.worker, password x: la forma che usa quasi ogni pool.",
+  "adv.custom.login":
+    "Accesso come indirizzo.worker, password x: la forma che usa quasi ogni pool.",
   "adv.region": "Server",
   "adv.backup": "Pool di riserva",
   "adv.backup.none": "Nessuno",
-  "adv.p2pool.address": "P2Pool paga l'indirizzo impostato nel tuo nodo: qui serve per riconoscere la moneta. Il nodo deve girare su questo PC (porta 3333).",
+  "adv.p2pool.address":
+    "P2Pool paga l'indirizzo impostato nel tuo nodo: qui serve per riconoscere la moneta. Il nodo deve girare su questo PC (porta 3333).",
   "region.eu": "Europa",
   "region.us": "USA",
   "region.asia": "Asia",
   "region.local": "Questo PC",
   "help.ownWallets.title": "Wallet e pool per moneta",
-  "help.ownWallets.body": "Normalmente tutto finisce su un solo pagamento (account Kryptex o wallet Bitcoin), convertito in BTC. Qui invece scegli, moneta per moneta, il tuo indirizzo e il pool: ricevi quella moneta così com'è.",
+  "help.ownWallets.body":
+    "Normalmente tutto finisce su un solo pagamento (account Kryptex o wallet Bitcoin), convertito in BTC. Qui invece scegli, moneta per moneta, il tuo indirizzo e il pool: ricevi quella moneta così com'è.",
   "help.poolChoice.title": "Pool e server",
-  "help.poolChoice.body": "Il pool riunisce tanti miner e divide le ricompense. Cambia per commissione, schema di pagamento (PPLNS: paga in base ai blocchi trovati di recente; PROP: in proporzione al lavoro del giro; PPS+: un importo fisso per ogni share) e minimo di pagamento. Scegli il server più vicino a te: meno latenza, meno share scartate.",
+  "help.poolChoice.body":
+    "Il pool riunisce tanti miner e divide le ricompense. Cambia per commissione, schema di pagamento (PPLNS: paga in base ai blocchi trovati di recente; PROP: in proporzione al lavoro del giro; PPS+: un importo fisso per ogni share) e minimo di pagamento. Scegli il server più vicino a te: meno latenza, meno share scartate.",
   "help.backupPool.title": "Pool di riserva",
-  "help.backupPool.body": "Se il pool principale non risponde per 3 minuti, Erebor passa a questo e ogni 15 minuti riprova il principale. Così non perdi ore di mining per un pool fermo.",
+  "help.backupPool.body":
+    "Se il pool principale non risponde per 3 minuti, Erebor passa a questo e ogni 15 minuti riprova il principale. Così non perdi ore di mining per un pool fermo.",
   "alert.pool_failover": "Il pool non risponde: continuo sul pool di riserva ({d})",
   "alert.pool_primary_retry": "Riprovo il pool principale",
   "settings.price.short": "Prezzo della corrente",
   "settings.price.hint": "Dalla bolletta. Vale fuori dalle fasce orarie.",
   "settings.stopUnprofitable.short": "Mina solo quando conviene",
-  "settings.stopUnprofitable.hint": "Aspetta quando l'elettricità costa più di quanto guadagni e riparte da solo.",
+  "settings.stopUnprofitable.hint":
+    "Aspetta quando l'elettricità costa più di quanto guadagni e riparte da solo.",
   "settings.perDayUnit": "al giorno",
   "settings.worker": "Nome sul pool",
   "settings.worker.desc": "Come appare questo PC su Kryptex.",
@@ -231,16 +261,19 @@ export const it = {
   "settings.schedule.to": "alle",
   "settings.price": "Prezzo elettricità (per kWh)",
   "settings.currency": "Valuta",
-  "settings.stopUnprofitable": "Mette in attesa il mining quando il profitto stimato scende sotto la soglia",
+  "settings.stopUnprofitable":
+    "Mette in attesa il mining quando il profitto stimato scende sotto la soglia",
   "settings.minProfit": "Guadagno minimo",
-  "settings.privacy.desc": "Erebor conserva configurazione e statistiche solo su questo computer. Servizi esterni contattati: la pool (mining e API pubbliche con il tuo indirizzo pubblico), CoinGecko (prezzo XMR), GitHub (solo per installare XMRig).",
+  "settings.privacy.desc":
+    "Erebor conserva configurazione e statistiche solo su questo computer. Servizi esterni contattati: la pool (mining e API pubbliche con il tuo indirizzo pubblico), CoinGecko (prezzo XMR), GitHub (solo per installare XMRig).",
   "settings.export": "Esporta configurazione",
   "settings.exported": "Configurazione copiata negli appunti",
   "settings.delete": "Elimina tutti i dati locali",
-  "settings.delete.confirm": "Eliminare configurazione, statistiche e miner installati? Il mining verrà arrestato.",
-  "settings.licenses.desc": "Erebor è distribuito con licenza Erebor Source-Available License (ESAL). XMRig è un progetto separato con licenza GPLv3, scaricato dalle release ufficiali.",
+  "settings.delete.confirm":
+    "Eliminare configurazione, statistiche e miner installati? Il mining verrà arrestato.",
+  "settings.licenses.desc":
+    "Erebor è distribuito con licenza Erebor Source-Available License (ESAL). XMRig è un progetto separato con licenza GPLv3, scaricato dalle release ufficiali.",
   "settings.saved": "Impostazioni salvate",
-
 
   "onb.tagline": "Il mining, senza il labirinto.",
   "onb.nav.welcome": "Benvenuto",
@@ -251,24 +284,32 @@ export const it = {
   "onb.pc.install": "Installo il programma di mining",
   "onb.pc.install.detail": "Versione ufficiale, integrità verificata",
   "onb.pc.advice.gpu": "Hai una scheda video ({g}): Erebor userà quella, è il modo più redditizio.",
-  "onb.pc.advice.gpuOff": "Hai una scheda video ({g}), ma su questo sistema non è ancora supportata: Erebor userà il processore.",
-  "onb.pc.advice.gpuMonero": "Hai una scheda video ({g}): con un ID Kryptex potresti usarla e guadagnare di più. Puoi tornare indietro e cambiarlo.",
+  "onb.pc.advice.gpuOff":
+    "Hai una scheda video ({g}), ma su questo sistema non è ancora supportata: Erebor userà il processore.",
+  "onb.pc.advice.gpuMonero":
+    "Hai una scheda video ({g}): con un ID Kryptex potresti usarla e guadagnare di più. Puoi tornare indietro e cambiarlo.",
   "onb.pc.advice.cpu": "Nessuna scheda video adatta: Erebor userà il processore.",
   "onb.next": "Avanti",
   "onb.back": "Indietro",
   "onb.step": "Passo {n} di {t}",
   "onb.welcome.title": "Minare dal tuo computer, senza diventare un esperto",
-  "onb.welcome.body": "Scegliere moneta, pool e miner, verificare che siano sicuri e star dietro a rendimenti che cambiano ogni giorno è un lavoro. Erebor lo fa per te, alla luce del sole.",
-  "onb.welcome.energy": "Il mining fa lavorare il computer al massimo: più consumi, calore e rumore. Con la corrente cara può costare più di quanto rende: Erebor te lo mostra prima.",
+  "onb.welcome.body":
+    "Scegliere moneta, pool e miner, verificare che siano sicuri e star dietro a rendimenti che cambiano ogni giorno è un lavoro. Erebor lo fa per te, alla luce del sole.",
+  "onb.welcome.energy":
+    "Il mining fa lavorare il computer al massimo: più consumi, calore e rumore. Con la corrente cara può costare più di quanto rende: Erebor te lo mostra prima.",
   "onb.welcome.demo": "Prova in modalità demo",
   "onb.welcome.f1.title": "Sceglie la moneta per te",
-  "onb.welcome.f1.body": "Confronta di continuo le monete che il tuo PC può minare e passa da sola a quella che rende di più.",
+  "onb.welcome.f1.body":
+    "Confronta di continuo le monete che il tuo PC può minare e passa da sola a quella che rende di più.",
   "onb.welcome.f2.title": "Programmi verificati",
-  "onb.welcome.f2.body": "Scarica solo versioni fissate dei miner e ne controlla l'impronta prima di avviarle.",
+  "onb.welcome.f2.body":
+    "Scarica solo versioni fissate dei miner e ne controlla l'impronta prima di avviarle.",
   "onb.welcome.f3.title": "Conti chiari",
-  "onb.welcome.f3.body": "Vedi quanto rende al netto della corrente, prima di iniziare e mentre mini.",
+  "onb.welcome.f3.body":
+    "Vedi quanto rende al netto della corrente, prima di iniziare e mentre mini.",
   "onb.welcome.f4.title": "Lo fermi quando vuoi",
-  "onb.welcome.f4.body": "Un tasto per avviare e fermare. Se vuoi, mina solo quando non usi il computer.",
+  "onb.welcome.f4.body":
+    "Un tasto per avviare e fermare. Se vuoi, mina solo quando non usi il computer.",
   "onb.pool.custom": "Pool personalizzata",
   "onb.pool.host": "Host",
   "onb.pool.port": "Porta",
@@ -281,9 +322,12 @@ export const it = {
   "alert.miner_crashed": "Il miner si è chiuso all'improvviso",
   "alert.miner_restarted": "Il miner è ripartito",
   "alert.restart_failed": "Il miner non è riuscito a ripartire",
-  "alert.other_miner": "Un altro miner gira su questo computer ({d}): si dividono l'hardware e rendono entrambi meno",
-  "alert.gpu_power_capped": "La scheda video è limitata da un limite di potenza messo fuori da Erebor ({d}): rende meno",
-  "alert.gpu_limit_ignored": "Il limite di potenza impostato non è applicato ({d}): solo l'amministratore può cambiarlo",
+  "alert.other_miner":
+    "Un altro miner gira su questo computer ({d}): si dividono l'hardware e rendono entrambi meno",
+  "alert.gpu_power_capped":
+    "La scheda video è limitata da un limite di potenza messo fuori da Erebor ({d}): rende meno",
+  "alert.gpu_limit_ignored":
+    "Il limite di potenza impostato non è applicato ({d}): solo l'amministratore può cambiarlo",
   "alert.miner_api_unreachable": "Il miner non risponde",
   "alert.switch_failed_restarting": "Il miner non ha cambiato pool da solo: lo riavvio",
   "alert.temperature_high": "Il PC è molto caldo ({d}): controlla che le ventole siano libere",
@@ -295,31 +339,38 @@ export const it = {
   "alert.storage_error": "Non riesco a salvare i dati su questo computer",
   "alert.miner_installed": "Miner installato e verificato",
   "alert.miner_updated": "Miner aggiornato e verificato: si userà dal prossimo avvio",
-  "alert.miner_update_available": "C'è un aggiornamento del miner ({d}): lo trovi in Impostazioni › Opzioni avanzate",
+  "alert.miner_update_available":
+    "C'è un aggiornamento del miner ({d}): lo trovi in Impostazioni › Opzioni avanzate",
   "alert.miner_update_failed": "Aggiornamento del miner non riuscito: riprovo più tardi",
   "settings.autoUpdateMiners": "Aggiorna i miner automaticamente",
   "settings.autoUpdateMiners.desc": "Solo versioni verificate. Spento: ti avvisa e aggiorni tu.",
   "mining.update": "Aggiorna a {m} {v}",
 
-  "err.mining_off_here": "Questo computer gestisce solo gli altri: non mina. Puoi attivarlo in Impostazioni → Dispositivi.",
+  "err.mining_off_here":
+    "Questo computer gestisce solo gli altri: non mina. Puoi attivarlo in Impostazioni → Dispositivi.",
   "err.wallet_missing": "Configura dove ricevere i guadagni (Monete e wallet).",
   "err.miner_not_configured": "Installa o seleziona XMRig.",
-  "err.miner_binary_changed": "Il binario XMRig è cambiato dopo la verifica: reinstallalo o selezionalo di nuovo.",
+  "err.miner_binary_changed":
+    "Il binario XMRig è cambiato dopo la verifica: reinstallalo o selezionalo di nuovo.",
   "err.job_running": "Attendi la fine dell'operazione in corso.",
   "err.stop_mining_first": "Arresta prima il mining.",
   "err.not_in_demo": "Non disponibile in modalità demo.",
   "err.pool_api_unavailable": "La pool non offre un'API compatibile.",
   "err.invalid_host": "Host non valido.",
-  "err.gpu_power_allow_failed": "Non è stato possibile concedere il permesso: controlla che il driver NVIDIA (nvidia-smi) sia installato, poi riprova.",
-  "err.gpu_power_not_allowed": "Erebor non ha ancora il permesso di impostare il limite di potenza su questo computer.",
+  "err.gpu_power_allow_failed":
+    "Non è stato possibile concedere il permesso: controlla che il driver NVIDIA (nvidia-smi) sia installato, poi riprova.",
+  "err.gpu_power_not_allowed":
+    "Erebor non ha ancora il permesso di impostare il limite di potenza su questo computer.",
   "err.gpu_power_user": "Il nome utente di questo computer non si può usare per il permesso.",
   "err.linux_only": "Solo su Linux.",
   "err.no_power_limit": "Imposta prima un limite di potenza (pagina Computer).",
   "err.cancelled": "Operazione annullata.",
-  "err.blocked_by_antivirus": "L'antivirus ha bloccato il miner. Consenti Erebor in Windows Defender (o nel tuo antivirus) e riprova. Se l'hai già fatto: Sicurezza di Windows › Protezione da virus e minacce › Cronologia protezione, apri l'elemento bloccato e scegli \"Consenti nel dispositivo\".",
+  "err.blocked_by_antivirus":
+    "L'antivirus ha bloccato il miner. Consenti Erebor in Windows Defender (o nel tuo antivirus) e riprova. Se l'hai già fatto: Sicurezza di Windows › Protezione da virus e minacce › Cronologia protezione, apri l'elemento bloccato e scegli \"Consenti nel dispositivo\".",
   "err.windows_only": "Disponibile solo su Windows.",
   "defender.title": "Windows Defender bloccherà il miner",
-  "defender.body": "Defender segnala come \"CoinMiner\" qualsiasi programma di mining, anche XMRig e SRBMiner ufficiali, e li mette in quarantena. Se acconsenti, Erebor esclude dalla scansione solo la sua cartella dei miner; Windows ti chiederà il permesso di amministratore. Puoi revocarlo quando vuoi da Sicurezza di Windows › Esclusioni.",
+  "defender.body":
+    'Defender segnala come "CoinMiner" qualsiasi programma di mining, anche XMRig e SRBMiner ufficiali, e li mette in quarantena. Se acconsenti, Erebor esclude dalla scansione solo la sua cartella dei miner; Windows ti chiederà il permesso di amministratore. Puoi revocarlo quando vuoi da Sicurezza di Windows › Esclusioni.',
   "defender.allow": "Consenti a Erebor",
   "defender.skip": "Continua senza",
 
@@ -333,12 +384,14 @@ export const it = {
   "unsaved.apply": "Salva modifiche",
   "confirm.ok": "Conferma",
   "confirm.cancel": "Annulla",
-  "close": "Chiudi",
+  close: "Chiudi",
   "wallet.ok.kryptex": "ID Kryptex valido: i guadagni arrivano in BTC sul tuo account Kryptex.",
   "onb.account.title": "Dove vuoi ricevere i guadagni?",
-  "onb.account.desc": "Scegli come vuoi essere pagato. Puoi cambiarlo quando vuoi da Monete e wallet.",
+  "onb.account.desc":
+    "Scegli come vuoi essere pagato. Puoi cambiarlo quando vuoi da Monete e wallet.",
   "onb.pc.title": "Preparo il tuo computer",
-  "onb.pc.desc": "Scarico i programmi di mining ufficiali e ne verifico l'integrità. Ci vuole circa un minuto.",
+  "onb.pc.desc":
+    "Scarico i programmi di mining ufficiali e ne verifico l'integrità. Ci vuole circa un minuto.",
   "onb.pc.ready": "Il computer è pronto.",
   "onb.pc.manual": "Opzioni avanzate",
   "onb.ready.title": "Tutto pronto",
@@ -351,17 +404,20 @@ export const it = {
   "onb.ready.start": "Inizia a minare",
   "onb.ready.later": "Più tardi",
   "err.kryptex_pool_required": "Un ID Kryptex funziona solo con la pool Kryptex.",
-  "err.no_pool_api": "Questa pool non offre un'API pubblica: controlla saldo e pagamenti sul suo sito.",
+  "err.no_pool_api":
+    "Questa pool non offre un'API pubblica: controlla saldo e pagamenti sul suo sito.",
   "coin.auto": "Automatica (consigliata)",
   "coin.notMeasured": "non ancora misurata",
   "coin.needsMiner": "programma da installare",
   "coin.blocker.no_gpu": "Serve una scheda video NVIDIA o AMD",
   "coin.blocker.platform_unsupported": "Non disponibile su questo sistema operativo",
   "coin.blocker.not_in_demo": "Non disponibile in modalità demo",
-  "mining.pool.xmrOnly": "Solo per Monero col processore. Le monete della scheda video usano Kryptex o il pool scelto per la moneta.",
+  "mining.pool.xmrOnly":
+    "Solo per Monero col processore. Le monete della scheda video usano Kryptex o il pool scelto per la moneta.",
   "alert.coin_switched": "Ora mino {d}: in questo momento rende di più",
   "err.no_gpu": "Serve una scheda video NVIDIA o AMD.",
-  "err.platform_unsupported": "Il mining con scheda video non è disponibile su questo sistema operativo.",
+  "err.platform_unsupported":
+    "Il mining con scheda video non è disponibile su questo sistema operativo.",
   "err.pause_unsupported": "Questo programma di mining non si può mettere in pausa: usa Arresta.",
   "err.hot_switch_unsupported": "Cambio di pool senza riavvio non supportato.",
   "onb.ready.mining": "Cosa minerà",
@@ -370,59 +426,80 @@ export const it = {
   "nav.guide": "Guida rapida",
   "help.what": "Cos'è:",
   "help.earnings.title": "Guadagno stimato",
-  "help.earnings.body": "Una stima di quanto stai guadagnando, calcolata dalla velocità del tuo computer e dai prezzi di mercato. Non sono soldi già arrivati: il pagamento lo fa la pool quando superi la sua soglia minima.",
+  "help.earnings.body":
+    "Una stima di quanto stai guadagnando, calcolata dalla velocità del tuo computer e dai prezzi di mercato. Non sono soldi già arrivati: il pagamento lo fa la pool quando superi la sua soglia minima.",
   "help.coin.title": "Moneta",
-  "help.coin.body": "La criptovaluta che il tuo computer sta minando. Con Kryptex, qualunque moneta tu mini, i guadagni ti arrivano in Bitcoin.",
+  "help.coin.body":
+    "La criptovaluta che il tuo computer sta minando. Con Kryptex, qualunque moneta tu mini, i guadagni ti arrivano in Bitcoin.",
   "help.pool.title": "Pool",
-  "help.pool.body": "Un gruppo di miner che lavorano insieme e si dividono le ricompense. Da soli si vincerebbe molto di rado; in gruppo si riceve poco ma con regolarità.",
+  "help.pool.body":
+    "Un gruppo di miner che lavorano insieme e si dividono le ricompense. Da soli si vincerebbe molto di rado; in gruppo si riceve poco ma con regolarità.",
   "help.wallet.title": "Dove arrivano i guadagni",
-  "help.wallet.body": "Il tuo account o indirizzo che riceve i pagamenti. Con Kryptex basta il tuo ID (krx…). Erebor non può mai prelevare né spostare i tuoi soldi.",
+  "help.wallet.body":
+    "Il tuo account o indirizzo che riceve i pagamenti. Con Kryptex basta il tuo ID (krx…). Erebor non può mai prelevare né spostare i tuoi soldi.",
   "help.kryptex.title": "Kryptex",
-  "help.kryptex.body": "Un servizio di mining: ti dà un ID personale, raccoglie i guadagni di tutte le monete e te li accredita in Bitcoin. Su kryptex.com vedi il saldo e prelevi.",
+  "help.kryptex.body":
+    "Un servizio di mining: ti dà un ID personale, raccoglie i guadagni di tutte le monete e te li accredita in Bitcoin. Su kryptex.com vedi il saldo e prelevi.",
   "help.gpu.title": "Scheda video e processore",
-  "help.gpu.body": "Sia il processore (CPU) sia la scheda video (GPU) possono minare. Le schede video NVIDIA o AMD sono di solito molto più veloci, per questo Erebor le preferisce.",
+  "help.gpu.body":
+    "Sia il processore (CPU) sia la scheda video (GPU) possono minare. Le schede video NVIDIA o AMD sono di solito molto più veloci, per questo Erebor le preferisce.",
   "help.auto.title": "Scelta automatica",
-  "help.auto.body": "Erebor riconosce la tua scheda video, ne ricava la velocità attesa per ogni moneta dalle statistiche pubbliche di WhatToMine e mina quella che rende di più con i prezzi di oggi, ricontrollando ogni mezz'ora.",
+  "help.auto.body":
+    "Erebor riconosce la tua scheda video, ne ricava la velocità attesa per ogni moneta dalle statistiche pubbliche di WhatToMine e mina quella che rende di più con i prezzi di oggi, ricontrollando ogni mezz'ora.",
   "help.temp.title": "Temperatura",
-  "help.temp.body": "Il mining scalda il computer. Erebor controlla la temperatura del processore e della scheda video e può fermarsi da solo se una delle due supera il limite impostato.",
+  "help.temp.body":
+    "Il mining scalda il computer. Erebor controlla la temperatura del processore e della scheda video e può fermarsi da solo se una delle due supera il limite impostato.",
   "help.power.title": "Consumo elettrico",
-  "help.power.body": "L'energia che il computer usa mentre mina. Se inserisci il prezzo della corrente in Impostazioni, Erebor stima quanto spendi e quanto guadagni davvero.",
+  "help.power.body":
+    "L'energia che il computer usa mentre mina. Se inserisci il prezzo della corrente in Impostazioni, Erebor stima quanto spendi e quanto guadagni davvero.",
   "help.miner.title": "Programma di mining",
-  "help.miner.body": "Il programma che fa il lavoro vero e proprio: XMRig per il processore, SRBMiner per la scheda video. Erebor li scarica dai siti ufficiali e ne verifica l'integrità.",
+  "help.miner.body":
+    "Il programma che fa il lavoro vero e proprio: XMRig per il processore, SRBMiner per la scheda video. Erebor li scarica dai siti ufficiali e ne verifica l'integrità.",
   "help.estimate.title": "Perché è una stima",
-  "help.estimate.body": "Prezzi e difficoltà cambiano di continuo. Erebor usa i dati più recenti, ma il guadagno reale può essere un po' diverso.",
+  "help.estimate.body":
+    "Prezzi e difficoltà cambiano di continuo. Erebor usa i dati più recenti, ma il guadagno reale può essere un po' diverso.",
   "tour.1.title": "Benvenuto in Erebor",
-  "tour.1.body": "Il tuo computer guadagna Bitcoin mentre non lo usi. Non serve sapere niente di crypto: Erebor pensa a tutto.",
+  "tour.1.body":
+    "Il tuo computer guadagna Bitcoin mentre non lo usi. Non serve sapere niente di crypto: Erebor pensa a tutto.",
   "tour.2.title": "Sceglie Erebor per te",
-  "tour.2.body": "Misura quanto rende ogni moneta sul tuo PC e mina sempre la più redditizia. I guadagni ti arrivano in Bitcoin.",
+  "tour.2.body":
+    "Misura quanto rende ogni moneta sul tuo PC e mina sempre la più redditizia. I guadagni ti arrivano in Bitcoin.",
   "tour.3.title": "Sempre sotto controllo",
-  "tour.3.body": "In alto vedi sempre cosa sta facendo il miner. Lo avvii e lo fermi con un clic, e ogni ? ti spiega un termine in parole semplici.",
+  "tour.3.body":
+    "In alto vedi sempre cosa sta facendo il miner. Lo avvii e lo fermi con un clic, e ogni ? ti spiega un termine in parole semplici.",
   "tour.4.title": "Tutto qui",
-  "tour.4.body": "Premi il pulsante grande nella Home per iniziare. Quando vedi un punto interrogativo, cliccalo: ti spiega in parole semplici cosa significa.",
+  "tour.4.body":
+    "Premi il pulsante grande nella Home per iniziare. Quando vedi un punto interrogativo, cliccalo: ti spiega in parole semplici cosa significa.",
   "tour.next": "Avanti",
   "tour.back": "Indietro",
   "tour.done": "Ho capito",
   "tour.skip": "Salta",
   "tour.step": "{n} di {t}",
   "confirm.coin.title": "Passare a {c}?",
-  "confirm.coin.body": "Erebor minerà {c}. Se sta già minando, il programma di mining si riavvia: ci vogliono pochi secondi e non perdi nulla di quanto già guadagnato.",
+  "confirm.coin.body":
+    "Erebor minerà {c}. Se sta già minando, il programma di mining si riavvia: ci vogliono pochi secondi e non perdi nulla di quanto già guadagnato.",
   "confirm.coin.ok": "Sì, cambia moneta",
   "confirm.auto.title": "Lasciar scegliere a Erebor?",
-  "confirm.auto.body": "Erebor proverà le monete compatibili con il tuo computer e userà quella che rende di più. Se sta minando, si riavvia per qualche secondo.",
+  "confirm.auto.body":
+    "Erebor proverà le monete compatibili con il tuo computer e userà quella che rende di più. Se sta minando, si riavvia per qualche secondo.",
   "confirm.auto.ok": "Sì, scelta automatica",
   "confirm.pool.title": "Cambiare pool?",
-  "confirm.pool.body": "I prossimi guadagni in Monero andranno su {p}. Quelli già maturati restano sulla pool precedente. Se stai minando, Erebor si riavvia.",
+  "confirm.pool.body":
+    "I prossimi guadagni in Monero andranno su {p}. Quelli già maturati restano sulla pool precedente. Se stai minando, Erebor si riavvia.",
   "confirm.pool.ok": "Cambia pool",
   "confirm.mode.title": "Passare a {m}?",
-  "confirm.mode.body": "Per applicarla il miner si riavvia: si ferma per qualche secondo e non perdi nulla di quanto già guadagnato.",
+  "confirm.mode.body":
+    "Per applicarla il miner si riavvia: si ferma per qualche secondo e non perdi nulla di quanto già guadagnato.",
   "confirm.mode.ok": "Sì, cambia",
   "hw.mode.custom.share": "Quota {u}",
   "home.title.stopped": "Pronto a minare",
   "home.title.running": "Stai minando {c}",
   "home.title.paused": "Mining in pausa",
   "home.title.held": "In attesa",
-  "home.sub.held.in_use": "Riparte da solo quando lasci il PC inattivo. Premi Arresta per spegnerlo del tutto.",
-  "home.sub.held.unprofitable": "Con il prezzo della corrente di adesso ci perderesti: riparte da solo quando torna a convenire.",
+  "home.sub.held.in_use":
+    "Riparte da solo quando lasci il PC inattivo. Premi Arresta per spegnerlo del tutto.",
+  "home.sub.held.unprofitable":
+    "Con il prezzo della corrente di adesso ci perderesti: riparte da solo quando torna a convenire.",
   "dash.waiting": "In attesa",
   "home.title.error": "C'è un problema",
   "home.sub.paused": "Il mining è fermo temporaneamente. Premi Riprendi per continuare.",
@@ -443,11 +520,13 @@ export const it = {
   "coin.blocker.wallet_missing": "Imposta prima il pagamento principale",
   "sheet.saved": "Fatto: {c} aggiornata.",
   "sheet.balance": "Saldo sul pool",
-  "sheet.main.blocked": "Il pagamento principale ({p}) non può ricevere questa moneta: usa un tuo wallet {c}.",
+  "sheet.main.blocked":
+    "Il pagamento principale ({p}) non può ricevere questa moneta: usa un tuo wallet {c}.",
   "sheet.own": "Il mio wallet {c}",
   "sheet.main": "Pagamento principale",
   "sheet.payTo": "Dove arrivano i guadagni",
-  "sheet.auto.desc": "Spegnilo per una moneta che non vuoi accumulare o un pool di cui non ti fidi.",
+  "sheet.auto.desc":
+    "Spegnilo per una moneta che non vuoi accumulare o un pool di cui non ti fidi.",
   "sheet.auto": "Può sceglierla la modalità automatica",
   "coins.payout.missing": "Impostalo per iniziare: vale per ogni moneta senza un wallet proprio.",
   "coins.settings": "Dettagli di {c}",
@@ -463,7 +542,8 @@ export const it = {
   "coins.gpu": "Con la scheda video",
   "coins.cpu": "Con il processore",
   "coins.asic": "Monete per ASIC",
-  "coins.asic.note": "Bitcoin, Litecoin e simili si minano con macchine dedicate (ASIC). Dal processore del PC funziona, ma rende quasi zero: Erebor non le sceglie mai da solo. Solo su Windows.",
+  "coins.asic.note":
+    "Bitcoin, Litecoin e simili si minano con macchine dedicate (ASIC). Dal processore del PC funziona, ma rende quasi zero: Erebor non le sceglie mai da solo. Solo su Windows.",
   "coins.selected": "Selezionata",
   "home.month.short": "Al mese (stima)",
   "home.noEstimate.short": "Compare dopo qualche minuto di mining",
@@ -475,9 +555,12 @@ export const it = {
   "home.outside.admin": "Applica come amministratore",
   "home.outside.allowRemote": "Su {d}, una volta sola, da terminale:",
   "home.outside.allowed": "Fatto: da ora il limite di potenza lo imposta Erebor.",
-  "home.outside.ignored": "Hai impostato {w} W, ma la scheda lavora a {l} W: il driver non ha applicato il limite di Erebor (lo accetta solo dall'amministratore) o un altro programma l'ha cambiato. Applicalo tu, da amministratore (vale fino al riavvio):",
-  "home.outside.miners": "{d} sta minando su questo computer fuori da Erebor: si dividono l'hardware e rendono entrambi meno. Fermalo se non ti serve.",
-  "home.outside.capped": "La scheda video lavora a {l} W invece dei {s} W di fabbrica, per un limite messo fuori da Erebor: rende meno. Per ripristinarla, da amministratore:",
+  "home.outside.ignored":
+    "Hai impostato {w} W, ma la scheda lavora a {l} W: il driver non ha applicato il limite di Erebor (lo accetta solo dall'amministratore) o un altro programma l'ha cambiato. Applicalo tu, da amministratore (vale fino al riavvio):",
+  "home.outside.miners":
+    "{d} sta minando su questo computer fuori da Erebor: si dividono l'hardware e rendono entrambi meno. Fermalo se non ti serve.",
+  "home.outside.capped":
+    "La scheda video lavora a {l} W invece dei {s} W di fabbrica, per un limite messo fuori da Erebor: rende meno. Per ripristinarla, da amministratore:",
   "home.day.net": "Netto al giorno",
   "home.day.revenue": "Ricavi al giorno",
   "home.split": "ricavi {r} − corrente {c}",
@@ -494,18 +577,24 @@ export const it = {
   "home.mode": "Modalità",
   "home.mode.eco.desc": "Silenziosa: usa poco il processore, ideale mentre lavori.",
   "home.mode.balanced.desc": "Il giusto compromesso tra guadagno, calore e rumore.",
-  "home.mode.performance.desc": "Massimo guadagno: il processore lavora al 100%, più calore e rumore.",
-  "home.mode.gpu.eco.desc": "Scheda video leggera: il computer resta fluido mentre lavori, guadagni meno.",
-  "home.mode.gpu.balanced.desc": "Scheda video a metà: un compromesso tra fluidità del computer e guadagno.",
-  "home.mode.gpu.performance.desc": "Scheda video al massimo: il guadagno più alto, ma il computer può diventare lento nelle app grafiche.",
-  "home.mode.gpu.custom.desc": "Quanto lavora la scheda video. Con lolMiner c'è un solo livello ridotto: sotto il 100% vale come Eco.",
+  "home.mode.performance.desc":
+    "Massimo guadagno: il processore lavora al 100%, più calore e rumore.",
+  "home.mode.gpu.eco.desc":
+    "Scheda video leggera: il computer resta fluido mentre lavori, guadagni meno.",
+  "home.mode.gpu.balanced.desc":
+    "Scheda video a metà: un compromesso tra fluidità del computer e guadagno.",
+  "home.mode.gpu.performance.desc":
+    "Scheda video al massimo: il guadagno più alto, ma il computer può diventare lento nelle app grafiche.",
+  "home.mode.gpu.custom.desc":
+    "Quanto lavora la scheda video. Con lolMiner c'è un solo livello ridotto: sotto il 100% vale come Eco.",
   "coin.auto.chip": "Automatica",
   "coin.manual.chip": "Scelta da te",
   "home.computer": "Il tuo computer",
   "coins.manual": "Scelgo io",
   "coins.auto.best": "la più redditizia",
   "coins.auto.now": "in corso",
-  "coins.manual.warn": "Scegliendo tu la moneta, Erebor non la cambierà più da solo anche quando un'altra rende di più. Ti avviseremo se stai guadagnando meno del possibile.",
+  "coins.manual.warn":
+    "Scegliendo tu la moneta, Erebor non la cambierà più da solo anche quando un'altra rende di più. Ti avviseremo se stai guadagnando meno del possibile.",
   "coins.auto.title": "Erebor sceglie per te",
   "advice.title": "Consiglio:",
   "advice.change": "Cambia",
@@ -516,20 +605,28 @@ export const it = {
   "advice.via.monero": "in Monero",
   "advice.hide": "Nascondi questo consiglio (torna solo se cambia)",
   "advice.via.convert": "sul tuo wallet (unMineable)",
-  "advice.best": "stai già usando la combinazione più redditizia per questo PC: {c} con {d}, pagata in BTC {p}.",
-  "advice.measuring": "Erebor sta provando le monete che puoi minare con {d} per misurare quanto rende ognuna, poi resterà sulla migliore. Ricevi BTC {p}.",
-  "advice.monero.gpu": "con un indirizzo Monero puoi usare solo il processore. Con un ID Kryptex (gratis) mineresti con la scheda video, che di solito rende molto di più, e riceveresti BTC.",
-  "advice.monero.cpu": "con un indirizzo Monero ricevi XMR. Se vuoi Bitcoin, usa un ID Kryptex (gratis): stesse monete, pagamento in BTC.",
-  "advice.manual": "hai scelto {c} a mano: Erebor non passerà a una moneta più redditizia. La scelta automatica lo fa per te.",
+  "advice.best":
+    "stai già usando la combinazione più redditizia per questo PC: {c} con {d}, pagata in BTC {p}.",
+  "advice.measuring":
+    "Erebor sta provando le monete che puoi minare con {d} per misurare quanto rende ognuna, poi resterà sulla migliore. Ricevi BTC {p}.",
+  "advice.monero.gpu":
+    "con un indirizzo Monero puoi usare solo il processore. Con un ID Kryptex (gratis) mineresti con la scheda video, che di solito rende molto di più, e riceveresti BTC.",
+  "advice.monero.cpu":
+    "con un indirizzo Monero ricevi XMR. Se vuoi Bitcoin, usa un ID Kryptex (gratis): stesse monete, pagamento in BTC.",
+  "advice.manual":
+    "hai scelto {c} a mano: Erebor non passerà a una moneta più redditizia. La scelta automatica lo fa per te.",
   "advice.manual.better": "hai scelto {c}, ma su questo PC ora {b} rende circa il {g}% in più.",
-  "advice.payout.better": "con {p} guadagneresti circa il {g}% in più (commissioni più basse per la moneta migliore).",
+  "advice.payout.better":
+    "con {p} guadagneresti circa il {g}% in più (commissioni più basse per la moneta migliore).",
   "advice.backToAuto": "Usa la scelta automatica",
   "advice.changePayout": "Cambia pagamento",
   "coin.algoLabel": "Algoritmo",
   "confirm.wallet.body": "Vale per i prossimi guadagni: quelli già maturati restano dove sono.",
   "help.mode.title": "Modalità",
-  "help.mode.body": "Decide quanto lavora il processore. Eco: silenzioso, ideale mentre usi il computer. Bilanciata: il giusto compromesso. Prestazioni: guadagno massimo, ma più calore, consumo e rumore. Puoi cambiarla quando vuoi.",
-  "wallet.ok.bitcoin": "Indirizzo Bitcoin valido: i guadagni arrivano direttamente sul tuo wallet tramite unMineable.",
+  "help.mode.body":
+    "Decide quanto lavora il processore. Eco: silenzioso, ideale mentre usi il computer. Bilanciata: il giusto compromesso. Prestazioni: guadagno massimo, ma più calore, consumo e rumore. Puoi cambiarla quando vuoi.",
+  "wallet.ok.bitcoin":
+    "Indirizzo Bitcoin valido: i guadagni arrivano direttamente sul tuo wallet tramite unMineable.",
   "wallet.ok.converted": "Indirizzo {c} valido: unMineable converte e paga in {c} sul tuo wallet.",
   "payout.pays.title": "Come vuoi essere pagato?",
   "payout.pays.btc": "In Bitcoin",
@@ -537,18 +634,22 @@ export const it = {
   "payout.pays.coin": "Nella moneta minata",
   "payout.pays.coin.desc": "Ricevi le monete così come sono, sui tuoi wallet.",
   "payout.via": "Con quale servizio",
-  "payout.coin.more": "Per ora così si riceve Monero, con il processore. Per altre monete aggiungi i loro wallet in Monete e wallet.",
+  "payout.coin.more":
+    "Per ora così si riceve Monero, con il processore. Per altre monete aggiungi i loro wallet in Monete e wallet.",
   "payout.kryptex.field": "Il tuo ID Kryptex",
   "payout.bitcoin.field": "Il tuo indirizzo Bitcoin",
   "payout.monero.field": "Il tuo indirizzo Monero",
   "payout.kryptex.signup": "Non hai un ID? Crealo gratis su kryptex.com",
   "payout.kryptex": "Account Kryptex",
-  "payout.kryptex.desc": "Serve un account Kryptex. Funziona con tutte le monete; prelevi i BTC dal sito quando vuoi.",
+  "payout.kryptex.desc":
+    "Serve un account Kryptex. Funziona con tutte le monete; prelevi i BTC dal sito quando vuoi.",
   "payout.kryptex.badge": "Consigliato",
   "payout.kryptex.placeholder": "krx…",
-  "payout.kryptex.hint": "Trovi il tuo ID su kryptex.com › Impostazioni del profilo (inizia con krx).",
+  "payout.kryptex.hint":
+    "Trovi il tuo ID su kryptex.com › Impostazioni del profilo (inizia con krx).",
   "payout.bitcoin": "Il mio wallet Bitcoin",
-  "payout.bitcoin.desc": "Senza account: Erebor mina, unMineable converte e i BTC arrivano da soli sul tuo wallet sopra 0,00075 BTC. Commissione 1%.",
+  "payout.bitcoin.desc":
+    "Senza account: Erebor mina, unMineable converte e i BTC arrivano da soli sul tuo wallet sopra 0,00075 BTC. Commissione 1%.",
   "payout.bitcoin.placeholder": "bc1…",
   "payout.bitcoin.hint": "Incolla l'indirizzo di ricezione Bitcoin del tuo wallet (bc1…, 1… o 3…).",
   "payout.monero": "Wallet Monero",
@@ -556,7 +657,8 @@ export const it = {
   "payout.monero.placeholder": "4…",
   "payout.monero.hint": "Incolla l'indirizzo pubblico Monero (inizia con 4 o 8).",
   "payout.convert": "Un'altra moneta (LTC, DOGE, USDT)",
-  "payout.convert.desc": "Come il wallet Bitcoin, ma unMineable ti paga in un'altra moneta con soglie molto più basse: arrivi al primo pagamento in giorni, non mesi. Commissione 1%.",
+  "payout.convert.desc":
+    "Come il wallet Bitcoin, ma unMineable ti paga in un'altra moneta con soglie molto più basse: arrivi al primo pagamento in giorni, non mesi. Commissione 1%.",
   "payout.convert.coin": "Moneta in cui ricevi",
   "payout.convert.LTC": "Litecoin (LTC)",
   "payout.convert.DOGE": "Dogecoin (DOGE)",
@@ -565,18 +667,25 @@ export const it = {
   "payout.convert.LTC.placeholder": "ltc1…, L… o M…",
   "payout.convert.DOGE.placeholder": "D…",
   "payout.convert.USDT.placeholder": "T… (TRC20)",
-  "payout.convert.hint": "Incolla l'indirizzo di ricezione di quella moneta. Per USDT serve un indirizzo sulla rete TRON (TRC20).",
-  "payout.referral": "Erebor aggiunge il suo codice referral unMineable ({code}): secondo unMineable abbassa la tua commissione e dà a Erebor una piccola quota, pagata da unMineable, non da te.",
-  "coin.blocker.kryptex_or_btc_required": "Serve un ID Kryptex o un indirizzo Bitcoin, oppure un tuo wallet",
+  "payout.convert.hint":
+    "Incolla l'indirizzo di ricezione di quella moneta. Per USDT serve un indirizzo sulla rete TRON (TRC20).",
+  "payout.referral":
+    "Erebor aggiunge il suo codice referral unMineable ({code}): secondo unMineable abbassa la tua commissione e dà a Erebor una piccola quota, pagata da unMineable, non da te.",
+  "coin.blocker.kryptex_or_btc_required":
+    "Serve un ID Kryptex o un indirizzo Bitcoin, oppure un tuo wallet",
   "coin.blocker.not_on_unmineable": "unMineable non la paga in BTC: serve Kryptex o un tuo wallet",
-  "err.kryptex_or_btc_required": "Per minare con la scheda video serve un ID Kryptex o un indirizzo Bitcoin: impostalo in Monete e wallet.",
-  "err.not_on_unmineable": "Questa moneta non si può minare con un wallet Bitcoin (unMineable): usa Kryptex o scegli un'altra moneta.",
+  "err.kryptex_or_btc_required":
+    "Per minare con la scheda video serve un ID Kryptex o un indirizzo Bitcoin: impostalo in Monete e wallet.",
+  "err.not_on_unmineable":
+    "Questa moneta non si può minare con un wallet Bitcoin (unMineable): usa Kryptex o scegli un'altra moneta.",
   "help.btc.title": "Bitcoin senza minare Bitcoin",
-  "help.btc.body": "Minare Bitcoin con un computer normale non conviene: servono macchine speciali. Il tuo computer mina invece la moneta più adatta e la pool la converte automaticamente in Bitcoin per te.",
+  "help.btc.body":
+    "Minare Bitcoin con un computer normale non conviene: servono macchine speciali. Il tuo computer mina invece la moneta più adatta e la pool la converte automaticamente in Bitcoin per te.",
   "gpu.temp": "Temperatura",
   "gpu.load": "Utilizzo",
   "gpu.power": "Consumo",
-  "gpu.noLive": "Valori in tempo reale non disponibili: per le NVIDIA servono i driver ufficiali (comando nvidia-smi); per le AMD, Linux con driver amdgpu.",
+  "gpu.noLive":
+    "Valori in tempo reale non disponibili: per le NVIDIA servono i driver ufficiali (comando nvidia-smi); per le AMD, Linux con driver amdgpu.",
   "wallet.goesTo": "I tuoi guadagni vanno su",
   "wallet.none": "Non ancora impostato",
   "wallet.copy": "Copia",
@@ -593,13 +702,17 @@ export const it = {
   "coinWallet.ok": "Indirizzo {c} valido",
   "wallet.balance": "Verifica saldo reale",
   "wallet.realBalance": "Verifica il saldo reale su Kryptex",
-  "wallet.oneLine.kryptex": "Tutte le monete vengono convertite in Bitcoin sul tuo account Kryptex; prelevi quando vuoi.",
-  "wallet.oneLine.bitcoin": "Ricevi Bitcoin direttamente sul wallet, una volta al giorno sopra 0,00075 BTC.",
+  "wallet.oneLine.kryptex":
+    "Tutte le monete vengono convertite in Bitcoin sul tuo account Kryptex; prelevi quando vuoi.",
+  "wallet.oneLine.bitcoin":
+    "Ricevi Bitcoin direttamente sul wallet, una volta al giorno sopra 0,00075 BTC.",
   "wallet.oneLine.monero": "Ricevi Monero sul wallet quando superi la soglia minima della pool.",
-  "wallet.oneLine.convert": "unMineable converte tutto e paga sul tuo wallet nella moneta scelta, sopra soglie basse.",
+  "wallet.oneLine.convert":
+    "unMineable converte tutto e paga sul tuo wallet nella moneta scelta, sopra soglie basse.",
   "home.mined": "Minato finora",
   "help.mined.title": "Monete minate",
-  "help.mined.body": "Quante monete ha prodotto il lavoro del tuo computer finora, moneta per moneta, prima delle commissioni della pool. Il saldo confermato e i pagamenti li trovi sul sito della pool (il link è in Monete e wallet).",
+  "help.mined.body":
+    "Quante monete ha prodotto il lavoro del tuo computer finora, moneta per moneta, prima delle commissioni della pool. Il saldo confermato e i pagamenti li trovi sul sito della pool (il link è in Monete e wallet).",
   "mode.share": "{p}% CPU",
   "phase.switching": "Cambio moneta: avvio di {c}…",
   "phase.starting": "Avvio del miner…",
@@ -609,8 +722,10 @@ export const it = {
   "hw.live.sub": "Sensori in tempo reale e limiti di sicurezza.",
   "settings.autoRestart.desc": "Se il miner si chiude per errore (al massimo 3 volte).",
   "status.label": "Stato del mining",
-  "app.pageFailed": "Questa sezione si è bloccata. Il mining non è stato toccato: puoi cambiare sezione o ricaricare.",
-  "earn.sub": "Quanto ha minato davvero questo computer, quanto è costata la corrente e cosa resta.",
+  "app.pageFailed":
+    "Questa sezione si è bloccata. Il mining non è stato toccato: puoi cambiare sezione o ricaricare.",
+  "earn.sub":
+    "Quanto ha minato davvero questo computer, quanto è costata la corrente e cosa resta.",
   "earn.period": "Periodo",
   "earn.range.24h": "24 ore",
   "earn.range.7d": "7 giorni",
@@ -628,9 +743,11 @@ export const it = {
   "earn.source.measured": "misurata",
   "earn.source.estimated": "stimata",
   "earn.source.unavailable": "consumo non misurato",
-  "earn.incomplete": "Per parte del periodo mancavano i dati di mercato: gli importi possono essere più bassi del reale.",
+  "earn.incomplete":
+    "Per parte del periodo mancavano i dati di mercato: gli importi possono essere più bassi del reale.",
   "earn.chart.mined": "Minato finora",
-  "earn.chart.note": "Totali progressivi nel periodo, al prezzo e alla tariffa medi: stime, il dato reale è il saldo sul pool.",
+  "earn.chart.note":
+    "Totali progressivi nel periodo, al prezzo e alla tariffa medi: stime, il dato reale è il saldo sul pool.",
   "earn.noPrice": "prezzo di mercato non ancora noto",
   "earn.setPrice": "Imposta il prezzo della corrente",
   "earn.session.start": "Inizio",
@@ -639,7 +756,8 @@ export const it = {
   "earn.session.end": "Fine",
   "earn.months": "Mese per mese",
   "earn.month": "Mese",
-  "earn.months.hint": "Stime dal lavoro fatto al prezzo di ogni momento. Il dato reale è il saldo sul pool.",
+  "earn.months.hint":
+    "Stime dal lavoro fatto al prezzo di ogni momento. Il dato reale è il saldo sul pool.",
   "earn.sessions": "Sessioni di mining",
   "earn.running": "in corso",
   "earn.end.user": "fermato da te",
@@ -654,7 +772,7 @@ export const it = {
   "earn.end.hashrate_drop": "riavviato (GPU lenta)",
   "earn.end.devfee_switch": "cambio di pool",
   "earn.end.data_deleted": "dati cancellati",
-  "notifications": "Notifiche",
+  notifications: "Notifiche",
   "phase.restarting": "Riavvio per applicare le modifiche…",
   "startup.login": "Apri Erebor all'accesso",
   "startup.login.desc": "All'accesso al computer.",
@@ -668,7 +786,8 @@ export const it = {
   "energy.group.sources": "Sole e calore",
   "energy.today": "Oggi",
   "energy.today.noPrice": "Nessun prezzo impostato",
-  "energy.today.noDraw": "La convenienza si vede dopo qualche minuto di mining (serve il consumo misurato).",
+  "energy.today.noDraw":
+    "La convenienza si vede dopo qualche minuto di mining (serve il consumo misurato).",
   "energy.slot.mine": "Mina",
   "energy.slot.costly": "Non conviene (stima)",
   "energy.slot.off": "Fuori orario",
@@ -682,7 +801,8 @@ export const it = {
   "settings.group.general": "Generale",
   "settings.group.support": "Sostieni Erebor",
   "settings.donation": "Tempo di mining in più per Erebor",
-  "settings.donation.hint": "Facoltativo: tempo di mining in più per sostenere lo sviluppo. Spento finché non lo scegli tu; lo togli quando vuoi.",
+  "settings.donation.hint":
+    "Facoltativo: tempo di mining in più per sostenere lo sviluppo. Spento finché non lo scegli tu; lo togli quando vuoi.",
   "settings.donation.off": "No",
   "hw.sensors": "Sensori",
   "hw.limit": "Limite {t} °C",
@@ -700,31 +820,41 @@ export const it = {
   "coins.col.coin": "Moneta",
   "coins.col.paid": "Dove va",
   "coins.col.day": "Al giorno",
-  "coins.auto.line": "Erebor sceglie da solo la moneta che rende di più su questo PC e ricontrolla ogni 30 minuti.",
+  "coins.auto.line":
+    "Erebor sceglie da solo la moneta che rende di più su questo PC e ricontrolla ogni 30 minuti.",
   "coins.asic.short": "rendono quasi nulla da un PC",
   "energy.hours": "Orario",
   "energy.days": "Giorni",
   "energy.months": "Mesi",
   "energy.overnight": "Finisce il giorno dopo, alle {t}.",
-  "settings.minProfit.hint": "Sotto questa cifra al giorno, al netto dell'elettricità, il mining aspetta.",
-  "settings.idle.after.hint": "Minuti senza toccare tastiera e mouse. Appena torni, il mining aspetta.",
+  "settings.minProfit.hint":
+    "Sotto questa cifra al giorno, al netto dell'elettricità, il mining aspetta.",
+  "settings.idle.after.hint":
+    "Minuti senza toccare tastiera e mouse. Appena torni, il mining aspetta.",
   "unit.minutes": "minuti",
   "energy.band": "Fascia {n}",
   "energy.bands.remove.short": "Rimuovi",
-  "energy.heating.credit.hint": "100%: il calore del PC sostituisce del tutto il riscaldamento, quindi l'elettricità del mining non conta come costo. Con una pompa di calore metti meno, per esempio 30%.",
+  "energy.heating.credit.hint":
+    "100%: il calore del PC sostituisce del tutto il riscaldamento, quindi l'elettricità del mining non conta come costo. Con una pompa di calore metti meno, per esempio 30%.",
   "energy.solar.meter": "Il tuo contatore",
-  "energy.solar.meter.hint": "Scegline uno per compilare i campi qui sotto, poi completa l'indirizzo.",
-  "energy.solar.url.hint": "L'indirizzo del contatore sulla rete di casa. Con Home Assistant finisce con il nome del sensore di potenza, per esempio sensor.potenza_rete.",
-  "energy.thermostat.url.hint": "L'indirizzo del termometro della stanza. Con Home Assistant finisce con il nome del sensore, per esempio sensor.temperatura_studio.",
+  "energy.solar.meter.hint":
+    "Scegline uno per compilare i campi qui sotto, poi completa l'indirizzo.",
+  "energy.solar.url.hint":
+    "L'indirizzo del contatore sulla rete di casa. Con Home Assistant finisce con il nome del sensore di potenza, per esempio sensor.potenza_rete.",
+  "energy.thermostat.url.hint":
+    "L'indirizzo del termometro della stanza. Con Home Assistant finisce con il nome del sensore, per esempio sensor.temperatura_studio.",
   "energy.field.label": "Valore da leggere",
-  "energy.field.hint": "Il nome del numero nella risposta del sensore. Con Home Assistant lascia «state».",
+  "energy.field.hint":
+    "Il nome del numero nella risposta del sensore. Con Home Assistant lascia «state».",
   "energy.token.label": "Token di accesso",
-  "energy.token.hint": "Solo per Home Assistant: Profilo › Sicurezza › Token di accesso a lunga durata. Resta su questo computer.",
+  "energy.token.hint":
+    "Solo per Home Assistant: Profilo › Sicurezza › Token di accesso a lunga durata. Resta su questo computer.",
   "energy.token.placeholder": "Facoltativo",
   "energy.solar.feedIn.short": "Prezzo di cessione",
   "energy.solar.sign": "Segno del valore",
   "energy.thermostat.rule": "Regola",
-  "energy.thermostat.rule.hint": "Sotto i {on} °C il PC mina e scalda la stanza; arrivato a {off} °C si ferma finché non si raffredda.",
+  "energy.thermostat.rule.hint":
+    "Sotto i {on} °C il PC mina e scalda la stanza; arrivato a {off} °C si ferma finché non si raffredda.",
   "home.title.stopped.pre": "Pronto a minare",
   "home.title.running.pre": "Stai minando",
   "coin.change": "Cambia moneta",
@@ -732,21 +862,23 @@ export const it = {
   "coin.all": "Tutte le monete e i wallet",
   "alert.mining_stopped.schedule": "Fine dell'orario programmato: il mining si è fermato",
   "alert.tune_done.stock": "nessun limite, consumo di serie",
-  "cancel": "Annulla",
-  "save": "Salva",
+  cancel: "Annulla",
+  save: "Salva",
   "fleet.title": "Tutti i dispositivi",
   "nav.devices": "Dispositivi",
   "nav.notifications": "Notifiche",
   "notifications.sub": "Cosa Erebor aveva da dirti, qui e sui tuoi dispositivi.",
   "notifications.unread": "{n} nuove",
   "fleet.simulated.short": "{n} simulati",
-    "settings.group.devices": "Dispositivi",
+  "settings.group.devices": "Dispositivi",
   "onb.use.label": "Come userai Erebor?",
   "onb.use.mining.title": "Inizia a minare",
   "onb.use.mining.body": "Mina criptovalute con questo dispositivo.",
   "onb.use.devices.title": "Gestisci dispositivi",
-  "onb.use.devices.body": "Controlla e gestisci la tua infrastruttura di mining da un'unica dashboard.",
-  "onb.use.devices.next": "Puoi aggiungere subito computer, server, rig e ASIC. Il mining su questo computer si imposta dopo, da Home.",
+  "onb.use.devices.body":
+    "Controlla e gestisci la tua infrastruttura di mining da un'unica dashboard.",
+  "onb.use.devices.next":
+    "Puoi aggiungere subito computer, server, rig e ASIC. Il mining su questo computer si imposta dopo, da Home.",
   "onb.use.openDevices": "Apri i dispositivi",
   "onb.use.backToDevices": "Torna ai dispositivi",
   "fleet.power": "Consumo",
@@ -776,10 +908,13 @@ export const it = {
   "fleet.revenueDay": "Ricavi / giorno",
   "fleet.costDay": "Elettricità / giorno",
   "fleet.netDay": "Netto / giorno",
-  "fleet.estimates": "I ricavi sono stime basate sui dati di rete attuali, non guadagni garantiti: quello che ricevi davvero è il saldo sulla pool.",
-  "fleet.manyCurrencies": "I dispositivi usano più valute ({list}): i totali qui sopra usano la prima. Scegline una in Impostazioni → Dispositivi.",
+  "fleet.estimates":
+    "I ricavi sono stime basate sui dati di rete attuali, non guadagni garantiti: quello che ricevi davvero è il saldo sulla pool.",
+  "fleet.manyCurrencies":
+    "I dispositivi usano più valute ({list}): i totali qui sopra usano la prima. Scegline una in Impostazioni → Dispositivi.",
   "fleet.analytics": "Andamento",
-  "fleet.analytics.empty": "Ancora nessun dato: si riempie mentre Erebor è aperto (una lettura al minuto).",
+  "fleet.analytics.empty":
+    "Ancora nessun dato: si riempie mentre Erebor è aperto (una lettura al minuto).",
   "fleet.range": "Periodo",
   "fleet.range.1h": "1 h",
   "fleet.range.24h": "24 h",
@@ -844,15 +979,18 @@ export const it = {
   "fleet.kind.cpu_rig": "Rig CPU",
   "fleet.kind.asic": "ASIC",
   "fleet.simulated": "Simulato",
-  "fleet.simulated.hint": "Dispositivo simulato (miner demo o simulatore ASIC): i valori non sono reali e non si mina nulla.",
-  "fleet.simulated.notice": "{n} dispositivi simulati nell'elenco: i loro valori sono inventati per i test.",
+  "fleet.simulated.hint":
+    "Dispositivo simulato (miner demo o simulatore ASIC): i valori non sono reali e non si mina nulla.",
+  "fleet.simulated.notice":
+    "{n} dispositivi simulati nell'elenco: i loro valori sono inventati per i test.",
   "fleet.results.title": "{ok} su {n} completati",
   "fleet.result.completed": "Fatto",
   "fleet.result.failed": "Non riuscito",
   "fleet.result.skipped": "Saltato",
   "fleet.result.rolled_back": "Ripristinata la configurazione precedente",
   "fleet.add.title": "Aggiungi dispositivo",
-  "fleet.add.computer.lead": "Sull'altro computer apri Erebor, vai su Dispositivi → Aggiungi dispositivo → Mostra codice e scrivi qui quel codice. Funziona anche da reti diverse.",
+  "fleet.add.computer.lead":
+    "Sull'altro computer apri Erebor, vai su Dispositivi → Aggiungi dispositivo → Mostra codice e scrivi qui quel codice. Funziona anche da reti diverse.",
   "fleet.add.searching": "Cerco il computer… può volerci qualche secondo.",
   "fleet.add.headless": "Su un server senza schermo, il codice lo dà",
   "fleet.add.back": "Indietro",
@@ -869,17 +1007,21 @@ export const it = {
   "fleet.add.own.copied": "Copiato",
   "fleet.add.own.step1": "Sull'altro computer apri Erebor → Dispositivi → Aggiungi dispositivo.",
   "fleet.add.own.step2": "Scrivi lì questo codice. Funziona anche se siete su reti diverse.",
-  "fleet.add.own.note": "Il controllo remoto resta attivo finché Erebor è aperto su questo computer.",
+  "fleet.add.own.note":
+    "Il controllo remoto resta attivo finché Erebor è aperto su questo computer.",
   "fleet.add.computer": "Computer o server",
   "fleet.add.asic": "ASIC",
-  "fleet.add.asic.lead": "Gli ASIC hanno il firmware del produttore e non possono mostrare un codice: li trova e li legge un computer con Erebor nella loro rete. Fuori casa li vedi attraverso quel computer.",
+  "fleet.add.asic.lead":
+    "Gli ASIC hanno il firmware del produttore e non possono mostrare un codice: li trova e li legge un computer con Erebor nella loro rete. Fuori casa li vedi attraverso quel computer.",
   "fleet.add.reader": "Computer nella rete degli ASIC",
   "fleet.add.reader.this": "Questo computer",
-  "fleet.add.reader.thisHint": "Li vedrai solo mentre questo computer è nella loro rete. Per vederli da ovunque scegli un computer che resta lì.",
+  "fleet.add.reader.thisHint":
+    "Li vedrai solo mentre questo computer è nella loro rete. Per vederli da ovunque scegli un computer che resta lì.",
   "fleet.add.found": "Trovati",
   "fleet.add.searchAgain": "Cerca di nuovo",
   "fleet.add.searchingAsics": "Cerco gli ASIC nella rete di {c}…",
-  "fleet.add.noAsics": "Nessun ASIC trovato nella rete di {c}. Devono essere accesi, nella stessa rete, con l'API attiva (porta 4028).",
+  "fleet.add.noAsics":
+    "Nessun ASIC trovato nella rete di {c}. Devono essere accesi, nella stessa rete, con l'API attiva (porta 4028).",
   "fleet.add.already": "aggiunto",
   "fleet.add.addOne": "Aggiungi",
   "fleet.add.notListed": "Non è nell'elenco? Aggiungilo per indirizzo",
@@ -898,9 +1040,11 @@ export const it = {
   "fleet.remove": "Rimuovi",
   "fleet.removed": "Dispositivo rimosso",
   "fleet.remove.title": "Rimuovere {name}?",
-  "fleet.remove.agent": "Sparisce da questo elenco e il suo agent smette di fidarsi di questo computer. Il mining su di esso non viene fermato.",
+  "fleet.remove.agent":
+    "Sparisce da questo elenco e il suo agent smette di fidarsi di questo computer. Il mining su di esso non viene fermato.",
   "fleet.remove.asic": "Sparisce da questo elenco. L'ASIC continua a minare come ora.",
-  "fleet.unauthorized.help": "Questo agent non si fida più di questo computer (accesso revocato o chiave cambiata). Abbinalo di nuovo con un nuovo codice.",
+  "fleet.unauthorized.help":
+    "Questo agent non si fida più di questo computer (accesso revocato o chiave cambiata). Abbinalo di nuovo con un nuovo codice.",
   "fleet.unsupported": "Non fornito da questo dispositivo",
   "fleet.hardware": "Hardware",
   "fleet.os": "Sistema",
@@ -918,10 +1062,12 @@ export const it = {
   "fleet.price.set": "Imposta",
   "fleet.price.edit": "Modifica",
   "fleet.organize.computer": "Tra i dispositivi",
-  "err.price_in_computer_energy": "Il prezzo dell'elettricità di un computer si imposta nella sua sezione Energia",
+  "err.price_in_computer_energy":
+    "Il prezzo dell'elettricità di un computer si imposta nella sua sezione Energia",
   "fleet.group": "Gruppo",
   "fleet.devicePrice": "Prezzo dell'elettricità di questo ASIC",
-  "fleet.devicePrice.hint": "Al kWh. Vuoto: quello del suo gruppo, altrimenti quello per tutti gli ASIC.",
+  "fleet.devicePrice.hint":
+    "Al kWh. Vuoto: quello del suo gruppo, altrimenti quello per tutti gli ASIC.",
   "fleet.devicePrice.ph": "es. 0,25",
   "fleet.config": "Impostazioni di mining",
   "fleet.wallet": "Indirizzo di pagamento",
@@ -938,7 +1084,8 @@ export const it = {
   "fleet.asic.hwErrors": "Errori hardware",
   "fleet.asic.api": "API",
   "fleet.asic.pools": "Pool",
-  "fleet.asic.pools.sub": "I pagamenti vanno al wallet nel campo utente della pool (wallet.worker). La nuova pool viene aggiunta e usata; le precedenti restano di riserva.",
+  "fleet.asic.pools.sub":
+    "I pagamenti vanno al wallet nel campo utente della pool (wallet.worker). La nuova pool viene aggiunta e usata; le precedenti restano di riserva.",
   "fleet.asic.active": "in uso",
   "fleet.asic.url": "URL stratum",
   "fleet.asic.user": "Utente (wallet.worker)",
@@ -968,7 +1115,8 @@ export const it = {
   "fleet.groups.delete.title": "Eliminare {name}?",
   "fleet.groups.delete.text": "I suoi dispositivi restano, senza gruppo.",
   "fleet.profiles.applyTo": "Applica a {n}",
-  "fleet.profiles.applyNote": "Se il mining non parte con la nuova impostazione, il dispositivo torna a quella precedente.",
+  "fleet.profiles.applyNote":
+    "Se il mining non parte con la nuova impostazione, il dispositivo torna a quella precedente.",
   "fleet.profiles.delete": "Elimina profilo",
   "fleet.profiles.name": "Nome",
   "fleet.profiles.name.ph": "es. Pool BTC, Notte eco",
@@ -979,7 +1127,8 @@ export const it = {
   "fleet.profiles.worker.hint": "{device}: il nome di ciascun dispositivo.",
   "fleet.profiles.autoRestart": "Riavvia il miner dopo un crash",
   "fleet.profiles.start": "Avvia il mining dopo averlo applicato",
-  "fleet.profiles.start.hint": "Controlla anche che parta davvero; altrimenti torna l'impostazione precedente.",
+  "fleet.profiles.start.hint":
+    "Controlla anche che parta davvero; altrimenti torna l'impostazione precedente.",
   "fleet.profiles.asics": "ASIC",
   "fleet.profiles.algo": "Solo per algoritmo",
   "fleet.alerts.all": "Tutti",
@@ -991,7 +1140,8 @@ export const it = {
   "fleet.alerts.thresholds.aside": "Rispetto alla sua media recente",
   "fleet.tags.hint": "Etichette libere, per filtrare l'elenco",
   "err.invalid_alerts": "Limiti degli avvisi fuori intervallo",
-  "err.alerts_in_computer_settings": "I limiti degli avvisi di un computer si impostano nelle sue Impostazioni",
+  "err.alerts_in_computer_settings":
+    "I limiti degli avvisi di un computer si impostano nelle sue Impostazioni",
   "fleet.alerts.hashDrop": "Calo di hashrate",
   "fleet.alerts.hashDrop.hint": "Sotto la sua media recente di questa percentuale.",
   "fleet.alerts.powerRise": "Aumento dei consumi",
@@ -1001,14 +1151,18 @@ export const it = {
   "fleet.settings.currency": "Valuta delle statistiche dei dispositivi",
   "fleet.settings.currency.hint": "Per i costi elettrici impostati qui e le stime degli ASIC.",
   "fleet.settings.price": "Prezzo dell'elettricità per gli ASIC",
-  "fleet.settings.price.hint": "Al kWh, per gli ASIC senza un prezzo proprio o del gruppo. I computer usano quello della loro sezione Energia.",
+  "fleet.settings.price.hint":
+    "Al kWh, per gli ASIC senza un prezzo proprio o del gruppo. I computer usano quello della loro sezione Energia.",
   "fleet.settings.retention": "Conserva le statistiche dei dispositivi",
-  "fleet.settings.retention.hint": "Le letture più vecchie vengono cancellate; dopo due giorni restano come medie di 15 minuti.",
+  "fleet.settings.retention.hint":
+    "Le letture più vecchie vengono cancellate; dopo due giorni restano come medie di 15 minuti.",
   "fleet.settings.days": "giorni",
   "fleet.settings.discovery": "Trova gli agent in questa rete",
-  "fleet.settings.discovery.hint": "Un broadcast nella rete locale quando cerchi. Disattivato: aggiungi i dispositivi solo per indirizzo.",
+  "fleet.settings.discovery.hint":
+    "Un broadcast nella rete locale quando cerchi. Disattivato: aggiungi i dispositivi solo per indirizzo.",
   "fleet.settings.backup": "Copia dell'elenco dispositivi",
-  "fleet.settings.backup.hint": "Gruppi, profili e dispositivi in JSON, senza chiavi né password. Impronta di questo computer: {fp}.",
+  "fleet.settings.backup.hint":
+    "Gruppi, profili e dispositivi in JSON, senza chiavi né password. Impronta di questo computer: {fp}.",
   "fleet.settings.export": "Esporta",
   "fleet.settings.import": "Importa",
   "fleet.import.done": "{n} elementi importati",
@@ -1040,21 +1194,27 @@ export const it = {
   "err.device_offline": "Il dispositivo è offline",
   "err.unauthorized": "Questo agent non si fida di questo computer: abbinalo di nuovo",
   "err.not_paired": "Non ancora abbinato",
-  "err.unreachable": "Il dispositivo non risponde: è acceso e online, con Erebor aperto o l'agent avviato?",
+  "err.unreachable":
+    "Il dispositivo non risponde: è acceso e online, con Erebor aperto o l'agent avviato?",
   "err.address_not_found": "Indirizzo non trovato",
   "err.timeout": "Il dispositivo ci ha messo troppo a rispondere",
   "err.connection_lost": "Connessione persa",
   "err.tls_failed": "Connessione sicura non riuscita: è un agent Erebor?",
-  "err.fingerprint_mismatch": "L'identità dell'agent è cambiata: abbinalo di nuovo se te l'aspettavi (nuova chiave o reinstallazione)",
+  "err.fingerprint_mismatch":
+    "L'identità dell'agent è cambiata: abbinalo di nuovo se te l'aspettavi (nuova chiave o reinstallazione)",
   "err.protocol_incompatible": "La versione di questo agent è troppo diversa: aggiornalo",
   "err.clock_skew": "Gli orologi dei due computer differiscono di più di 10 minuti",
   "err.pairing_not_active": "Nessun codice attivo su quell'agent: lancia erebor-agent pair lì",
   "err.pairing_failed": "Codice errato (dopo 5 tentativi smette di valere)",
-  "err.pairing_not_found": "Nessun computer mostra questo codice. Controlla che sia giusto e che l'altro computer sia acceso e online.",
+  "err.pairing_not_found":
+    "Nessun computer mostra questo codice. Controlla che sia giusto e che l'altro computer sia acceso e online.",
   "err.pairing_code_invalid": "Il codice ha 12 lettere e cifre",
-  "err.pairing_agent_proof_invalid": "L'agent non ha dimostrato di conoscere il codice: potrebbe esserci qualcuno in mezzo. Non abbinato.",
-  "err.remote_setup_update_required": "L'agent in esecuzione non supporta ancora questo comando. Aggiornalo e riavvialo: il riavvio ferma il mining.",
-  "err.remote_agent_disabled": "Il servizio agent è in esecuzione con controllo remoto disattivato. Attivalo e riavvia il servizio.",
+  "err.pairing_agent_proof_invalid":
+    "L'agent non ha dimostrato di conoscere il codice: potrebbe esserci qualcuno in mezzo. Non abbinato.",
+  "err.remote_setup_update_required":
+    "L'agent in esecuzione non supporta ancora questo comando. Aggiornalo e riavvialo: il riavvio ferma il mining.",
+  "err.remote_agent_disabled":
+    "Il servizio agent è in esecuzione con controllo remoto disattivato. Attivalo e riavvia il servizio.",
   "err.remote_disabled": "Il controllo remoto è spento: erebor-agent init",
   "err.cannot_remove_local": "Questo computer non si può togliere dal proprio elenco",
   "err.not_a_gateway": "Scegli un agent abbinato come gateway",
@@ -1067,9 +1227,12 @@ export const it = {
   "err.asic_address_not_private": "Solo indirizzi di reti private (la tua LAN o VPN)",
   "err.asic_exists": "Quell'ASIC è già configurato",
   "err.asic_not_found": "ASIC non trovato su quel gateway",
-  "err.asic_api_read_only": "L'API di questo ASIC è in sola lettura (comandi privilegiati solo da localhost): cambialo dalla sua interfaccia web",
-  "err.asic_no_stop_command": "Il firmware degli ASIC non ha un arresto affidabile via API: usa il riavvio o la sua interfaccia web",
-  "err.whatsminer_write_api_not_implemented": "WhatsMiner: solo monitoraggio (la sua API di scrittura richiede password admin e cifratura, non ancora supportata)",
+  "err.asic_api_read_only":
+    "L'API di questo ASIC è in sola lettura (comandi privilegiati solo da localhost): cambialo dalla sua interfaccia web",
+  "err.asic_no_stop_command":
+    "Il firmware degli ASIC non ha un arresto affidabile via API: usa il riavvio o la sua interfaccia web",
+  "err.whatsminer_write_api_not_implemented":
+    "WhatsMiner: solo monitoraggio (la sua API di scrittura richiede password admin e cifratura, non ancora supportata)",
   "err.asic_configure_via_pool": "Gli ASIC si configurano tramite la pool (wallet.worker)",
   "err.asic_pool_not_added": "L'ASIC non ha aggiunto la pool",
   "err.invalid_pool": "Pool non valida: stratum+tcp://host:porta e un utente",
@@ -1088,7 +1251,8 @@ export const it = {
   "err.profile_has_no_asic_pool": "Il profilo non ha una pool per ASIC",
   "err.profile_has_no_computer_config": "Il profilo non ha impostazioni per i computer",
   "err.algo_mismatch": "Algoritmo diverso",
-  "err.miner_unavailable_for_platform": "Nessun miner per quella moneta sul sistema di questo dispositivo",
+  "err.miner_unavailable_for_platform":
+    "Nessun miner per quella moneta sul sistema di questo dispositivo",
   "err.unknown_coin": "Moneta sconosciuta",
   "err.unsupported": "Non supportato da questo dispositivo",
   "err.unsupported_for_asic": "Non disponibile per gli ASIC",
@@ -1098,8 +1262,10 @@ export const it = {
   "err.invalid_settings": "Impostazioni non valide",
   "err.not_an_export": "Quel file non è un'esportazione dei dispositivi Erebor",
   "fleet.local.title": "Mina su questo computer",
-  "fleet.local.body": "Spento: questo computer gestisce solo gli altri. Accendilo per impostarlo in tre passi: dove vanno i guadagni, il miner, avvio.",
-  "fleet.local.on": "Spegnilo se usi questo computer solo per gestire gli altri: il mining qui non parte più, da nessuna parte.",
+  "fleet.local.body":
+    "Spento: questo computer gestisce solo gli altri. Accendilo per impostarlo in tre passi: dove vanno i guadagni, il miner, avvio.",
+  "fleet.local.on":
+    "Spegnilo se usi questo computer solo per gestire gli altri: il mining qui non parte più, da nessuna parte.",
   "fleet.local.off": "Spento: questo computer gestisce solo gli altri e non avvia mai il mining.",
   "switcher.manageOnly": "Solo gestione · non mina",
   "switcher.label": "Computer mostrato",
@@ -1111,14 +1277,16 @@ export const it = {
   "remote.manage.hint": "I suoi dati, lo storico e gli eventi tra i dispositivi",
   "remote.manage.open": "Panoramica",
   "remote.open": "Apri",
-  "err.agent_update_required": "Quel computer ha un Erebor più vecchio: aggiornalo per gestirlo da qui",
+  "err.agent_update_required":
+    "Quel computer ha un Erebor più vecchio: aggiornalo per gestirlo da qui",
   "err.not_allowed_remotely": "Solo sul computer stesso",
   "fleet.specs": "Specifiche",
   "fleet.miningCard": "Mining",
   "fleet.more": "Altre azioni",
   "remote.open.hint": "Mostra le sezioni di questo computer (Home, monete, energia…) da qui",
   "home.title.on": "su {d}",
-  "alert.miner_install_failed": "Il miner della moneta scelta non si è installato: il mining resta fermo",
+  "alert.miner_install_failed":
+    "Il miner della moneta scelta non si è installato: il mining resta fermo",
   "notify.test.title": "Notifiche attive",
   "notifications.today": "Oggi",
   "notifications.yesterday": "Ieri",

@@ -70,7 +70,10 @@ export function CoinPicker() {
         </span>
         {coin.name}
         <ChevronDown
-          className={cx("size-5 text-faint transition-transform duration-200", open && "rotate-180")}
+          className={cx(
+            "size-5 text-faint transition-transform duration-200",
+            open && "rotate-180",
+          )}
           aria-hidden
         />
       </button>
@@ -81,7 +84,13 @@ export function CoinPicker() {
           aria-label={t("coin.change")}
           className="pop-in float absolute top-full left-0 z-40 mt-2 block w-80 rounded-2xl p-1.5 font-sans text-base font-normal tracking-normal"
         >
-          <button type="button" role="menuitemradio" aria-checked={auto} onClick={() => pick("AUTO", t("coin.auto"))} className={item}>
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={auto}
+            onClick={() => pick("AUTO", t("coin.auto"))}
+            className={item}
+          >
             <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-solid text-accent-fg">
               <Sparkles className="size-3.5" aria-hidden />
             </span>
@@ -110,7 +119,10 @@ export function CoinPicker() {
                 <span className="num shrink-0 text-xs text-muted">
                   {o.valuePerDay != null ? `≈ ${money(o.valuePerDay, currency, locale)}` : "—"}
                 </span>
-                <Check className={cx("size-4 shrink-0 text-accent", !on && "invisible")} aria-hidden />
+                <Check
+                  className={cx("size-4 shrink-0 text-accent", !on && "invisible")}
+                  aria-hidden
+                />
               </button>
             );
           })}

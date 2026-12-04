@@ -19,7 +19,10 @@ const dashed = version.replaceAll(".", "-");
 const base = `https://github.com/doktor83/SRBMiner-Multi/releases/download/${version}/`;
 // Erebor platform key (Rust std::env::consts OS-ARCH) -> [archive, md5 file].
 const ASSETS = {
-  "linux-x86_64": [`SRBMiner-Multi-${dashed}-Linux.tar.gz`, `SRBMiner-Multi-${dashed}-Linux.tar.md5`],
+  "linux-x86_64": [
+    `SRBMiner-Multi-${dashed}-Linux.tar.gz`,
+    `SRBMiner-Multi-${dashed}-Linux.tar.md5`,
+  ],
   "windows-x86_64": [`SRBMiner-Multi-${dashed}-win64.zip`, `SRBMiner-Multi-${dashed}-win64.md5`],
 };
 
@@ -41,6 +44,14 @@ for (const [key, [file, md5file]] of Object.entries(ASSETS)) {
 const out = new URL("../crates/erebor-core/srbminer-manifest.json", import.meta.url);
 writeFileSync(
   out,
-  JSON.stringify({ version, source: `https://github.com/doktor83/SRBMiner-Multi/releases/tag/${version}`, assets }, null, 2) + "\n",
+  JSON.stringify(
+    {
+      version,
+      source: `https://github.com/doktor83/SRBMiner-Multi/releases/tag/${version}`,
+      assets,
+    },
+    null,
+    2,
+  ) + "\n",
 );
 console.log(`wrote ${out.pathname}`);

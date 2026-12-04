@@ -78,24 +78,19 @@ export default function Splash() {
   return (
     <div className="grid h-full place-items-center">
       <div
-        onMouseDown={(e) =>
-          e.button === 0 && inApp() && void getCurrentWindow().startDragging()
-        }
+        onMouseDown={(e) => e.button === 0 && inApp() && void getCurrentWindow().startDragging()}
         className="flex h-full max-h-80 w-full max-w-70 cursor-default flex-col items-center justify-center gap-7 rounded-2xl border border-line bg-bg px-6 text-center select-none"
         role="status"
         aria-live="polite"
       >
         <Logo className="splash-logo pointer-events-none h-20 w-auto" />
         <div className="flex flex-col items-center gap-3">
-          <p className="text-sm font-medium">
-            {t(line.key, { v: line.v ?? "" })}
-          </p>
+          <p className="text-sm font-medium">{t(line.key, { v: line.v ?? "" })}</p>
           <div className="h-1 w-40 overflow-hidden rounded-full bg-surface-2">
             <div
               className="bar-live h-full rounded-full transition-[width] duration-300"
               style={{
-                width:
-                  progress == null ? "100%" : `${Math.round(progress * 100)}%`,
+                width: progress == null ? "100%" : `${Math.round(progress * 100)}%`,
               }}
             />
           </div>

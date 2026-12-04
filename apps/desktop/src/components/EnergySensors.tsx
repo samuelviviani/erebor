@@ -122,11 +122,7 @@ export function SolarRows({ c, save, cur }: Props & { cur: string }) {
           label={t("energy.solar")}
           checked={sol.enabled}
           onChange={(enabled) =>
-            set(
-              enabled && !sol.url
-                ? { enabled, ...METERS[0].solar }
-                : { enabled },
-            )
+            set(enabled && !sol.url ? { enabled, ...METERS[0].solar } : { enabled })
           }
         />
       </Item>
@@ -209,12 +205,8 @@ export function Heating({ c, save }: Props) {
               energy: {
                 ...e,
                 // Nov–Mar by default; every month can be changed below.
-                heatingMonths: Array.from(
-                  { length: 12 },
-                  (_, m) => v && (m <= 2 || m >= 10),
-                ),
-                heatingCreditPercent:
-                  v && !e.heatingCreditPercent ? 100 : e.heatingCreditPercent,
+                heatingMonths: Array.from({ length: 12 }, (_, m) => v && (m <= 2 || m >= 10)),
+                heatingCreditPercent: v && !e.heatingCreditPercent ? 100 : e.heatingCreditPercent,
               },
             })
           }
@@ -226,9 +218,7 @@ export function Heating({ c, save }: Props) {
             <Toggles
               labels={MONTHS[c.language]}
               value={e.heatingMonths}
-              onChange={(heatingMonths) =>
-                save({ ...c, energy: { ...e, heatingMonths } })
-              }
+              onChange={(heatingMonths) => save({ ...c, energy: { ...e, heatingMonths } })}
             />
           </SubField>
           <SubField label={t("energy.heating.credit")} hint={t("energy.heating.credit.hint")}>
@@ -241,10 +231,7 @@ export function Heating({ c, save }: Props) {
                   ...c,
                   energy: {
                     ...e,
-                    heatingCreditPercent: Math.min(
-                      100,
-                      Math.max(0, Math.round(v ?? 0)),
-                    ),
+                    heatingCreditPercent: Math.min(100, Math.max(0, Math.round(v ?? 0))),
                   },
                 })
               }

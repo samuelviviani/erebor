@@ -21,14 +21,8 @@ export function inWindow(
 }
 
 /** Grid price at a time: the first band that covers it, else the base price (erebor-core `grid_price`). */
-export function gridPrice(
-  e: AppConfig["energy"],
-  weekday: number,
-  minute: number,
-): number | null {
-  const b = e.bands.find((b) =>
-    inWindow(b.days, b.startMinute, b.endMinute, weekday, minute),
-  );
+export function gridPrice(e: AppConfig["energy"], weekday: number, minute: number): number | null {
+  const b = e.bands.find((b) => inWindow(b.days, b.startMinute, b.endMinute, weekday, minute));
   return b ? b.price : e.pricePerKwh;
 }
 
@@ -57,9 +51,7 @@ export function DayPlan({ c, cur }: { c: AppConfig; cur: string }) {
     p?.energyCostPerDay != null && status?.energyPrice
       ? p.energyCostPerDay / status.energyPrice
       : null;
-  const heat = e.heatingMonths[now.getMonth()]
-    ? 1 - e.heatingCreditPercent / 100
-    : 1;
+  const heat = e.heatingMonths[now.getMonth()] ? 1 - e.heatingCreditPercent / 100 : 1;
 
   const slots = Array.from({ length: (24 * 60) / SLOT }, (_, i) => {
     const m = i * SLOT;

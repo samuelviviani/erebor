@@ -1,10 +1,59 @@
-import { ArrowLeft, ArrowUpRight, CircleAlert, Folder, Monitor, Pencil, Play, RotateCcw, Settings2, Square, Tag, Trash2, Zap } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  CircleAlert,
+  Folder,
+  Monitor,
+  Pencil,
+  Play,
+  RotateCcw,
+  Settings2,
+  Square,
+  Tag,
+  Trash2,
+  Zap,
+} from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { ActionButton, ConnBadge, DeviceIcon, GroupPicker, HistoryChart, kindLabel, MiningBadge, More, SimBadge, Strip, tempTone, useAgo, useFleetPolling, useIssue, useLang, watts } from "../components/fleet";
+import {
+  ActionButton,
+  ConnBadge,
+  DeviceIcon,
+  GroupPicker,
+  HistoryChart,
+  kindLabel,
+  MiningBadge,
+  More,
+  SimBadge,
+  Strip,
+  tempTone,
+  useAgo,
+  useFleetPolling,
+  useIssue,
+  useLang,
+  watts,
+} from "../components/fleet";
 import { AlertRows } from "../components/Alerts";
 import { compact, Group, Item, NumberField } from "../components/rows";
-import { Button, Card, CardTitle, compactInput, ConfirmDialog, cx, Field, inputClass, Notice, Row } from "../components/ui";
-import { errorText, fleet, type AsicStatus, type DeviceKind, type DeviceRow, type FleetEvent } from "../lib/api";
+import {
+  Button,
+  Card,
+  CardTitle,
+  compactInput,
+  ConfirmDialog,
+  cx,
+  Field,
+  inputClass,
+  Notice,
+  Row,
+} from "../components/ui";
+import {
+  errorText,
+  fleet,
+  type AsicStatus,
+  type DeviceKind,
+  type DeviceRow,
+  type FleetEvent,
+} from "../lib/api";
 import { hashrate, money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
 import { useApp, type Page } from "../lib/store";
@@ -39,8 +88,11 @@ export default function DeviceDetail() {
     setBusy(what);
     try {
       const r = await f();
-      const failed = Array.isArray(r) ? r.find((x: { state: string }) => x.state !== "completed") : null;
-      if (failed) toast("error", translateError(lang, String(failed.error ?? failed.state).split(":")[0]));
+      const failed = Array.isArray(r)
+        ? r.find((x: { state: string }) => x.state !== "completed")
+        : null;
+      if (failed)
+        toast("error", translateError(lang, String(failed.error ?? failed.state).split(":")[0]));
       else if (ok) toast("info", ok);
       await refreshFleet();
     } catch (e) {
@@ -63,7 +115,9 @@ export default function DeviceDetail() {
       await selectDevice(local ? null : row.id);
       if (page !== "dashboard") setPage(page);
     });
-  const gateway = row.gateway ? (data?.devices.find((d) => d.id === row.gateway)?.name ?? row.gateway) : null;
+  const gateway = row.gateway
+    ? (data?.devices.find((d) => d.id === row.gateway)?.name ?? row.gateway)
+    : null;
   const issue = issueOf(row);
   const shares = row.accepted + row.rejected;
   const rejectedPct = shares > 0 ? (row.rejected / shares) * 100 : null;
@@ -85,11 +139,20 @@ export default function DeviceDetail() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                act("rename", () => fleet.rename(row.id, rename), t("fleet.renamed")).then(() => setRename(null));
+                act("rename", () => fleet.rename(row.id, rename), t("fleet.renamed")).then(() =>
+                  setRename(null),
+                );
               }}
               className="flex items-center gap-2"
             >
-              <input autoFocus className={compactInput} value={rename} onChange={(e) => setRename(e.target.value)} aria-label={t("fleet.rename")} maxLength={64} />
+              <input
+                autoFocus
+                className={compactInput}
+                value={rename}
+                onChange={(e) => setRename(e.target.value)}
+                aria-label={t("fleet.rename")}
+                maxLength={64}
+              />
               <Button size="sm" type="submit" variant="primary">
                 {t("save")}
               </Button>
@@ -99,7 +162,11 @@ export default function DeviceDetail() {
             </form>
           )}
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-            {row.conn === "online" ? <MiningBadge mining={row.mining} /> : <ConnBadge conn={row.conn} />}
+            {row.conn === "online" ? (
+              <MiningBadge mining={row.mining} />
+            ) : (
+              <ConnBadge conn={row.conn} />
+            )}
             {row.simulated && <SimBadge />}
             <span className="truncate">
               {kindLabel(t, row.kind)}
@@ -109,7 +176,12 @@ export default function DeviceDetail() {
             </span>
             {/* Why it needs looking at, in words (an error has its own notice below). */}
             {issue && row.conn === "online" && !row.error && (
-              <span className={cx("inline-flex items-center gap-1.5", issue.level === "err" ? "text-danger" : "text-warn")}>
+              <span
+                className={cx(
+                  "inline-flex items-center gap-1.5",
+                  issue.level === "err" ? "text-danger" : "text-warn",
+                )}
+              >
                 <CircleAlert className="size-3.5" aria-hidden />
                 {issue.text}
               </span>
@@ -121,26 +193,53 @@ export default function DeviceDetail() {
             <Button
               variant={mining ? "secondary" : "go"}
               loading={busy === "power"}
-              onClick={() => act("power", () => fleet.mining([row.id], mining ? "stop" : "start"), t(mining ? "fleet.stopped" : "fleet.started"))}
+              onClick={() =>
+                act(
+                  "power",
+                  () => fleet.mining([row.id], mining ? "stop" : "start"),
+                  t(mining ? "fleet.stopped" : "fleet.started"),
+                )
+              }
             >
               {mining ? <Square /> : <Play />} {t(mining ? "fleet.stop" : "fleet.start")}
             </Button>
           )}
           {canOpen && (
             <>
-              <Button onClick={() => goTo("computerSettings")} disabled={busy === "open"} title={t("fleet.settingsOf.hint")}>
+              <Button
+                onClick={() => goTo("computerSettings")}
+                disabled={busy === "open"}
+                title={t("fleet.settingsOf.hint")}
+              >
                 <Settings2 /> {t("fleet.settingsOf")}
               </Button>
-              <Button variant="primary" loading={busy === "open"} onClick={() => goTo("dashboard")} title={t("remote.open.hint")}>
+              <Button
+                variant="primary"
+                loading={busy === "open"}
+                onClick={() => goTo("dashboard")}
+                title={t("remote.open.hint")}
+              >
                 <ArrowUpRight /> {t("remote.open")}
               </Button>
             </>
           )}
           <More
             items={[
-              { label: t("fleet.restart"), icon: <RotateCcw />, cap: row.actions.restart, onClick: () => act("power", () => fleet.mining([row.id], "restart"), t("fleet.restarted")) },
+              {
+                label: t("fleet.restart"),
+                icon: <RotateCcw />,
+                cap: row.actions.restart,
+                onClick: () =>
+                  act("power", () => fleet.mining([row.id], "restart"), t("fleet.restarted")),
+              },
               { label: t("fleet.rename"), icon: <Pencil />, onClick: () => setRename(row.name) },
-              { label: t("fleet.remove"), icon: <Trash2 />, cap: row.actions.remove, danger: true, onClick: () => setConfirmRemove(true) },
+              {
+                label: t("fleet.remove"),
+                icon: <Trash2 />,
+                cap: row.actions.remove,
+                danger: true,
+                onClick: () => setConfirmRemove(true),
+              },
             ]}
           />
         </div>
@@ -151,7 +250,9 @@ export default function DeviceDetail() {
         {row.error && (
           <Notice tone={row.conn === "online" ? "warn" : "err"}>
             {translateError(lang, row.error)}
-            {row.conn === "unauthorized" && <span className="mt-1 block text-xs text-muted">{t("fleet.unauthorized.help")}</span>}
+            {row.conn === "unauthorized" && (
+              <span className="mt-1 block text-xs text-muted">{t("fleet.unauthorized.help")}</span>
+            )}
           </Notice>
         )}
 
@@ -162,7 +263,17 @@ export default function DeviceDetail() {
               key: "hash",
               label: t("fleet.hashrate"),
               value: row.hashrate != null ? hashrate(row.hashrate) : "—",
-              sub: [row.algo, rejectedPct != null ? t("fleet.strip.rejected", { p: rejectedPct < 10 ? rejectedPct.toFixed(1) : Math.round(rejectedPct) }) : null].filter(Boolean).join(" · ") || undefined,
+              sub:
+                [
+                  row.algo,
+                  rejectedPct != null
+                    ? t("fleet.strip.rejected", {
+                        p: rejectedPct < 10 ? rejectedPct.toFixed(1) : Math.round(rejectedPct),
+                      })
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || undefined,
             },
             {
               key: "temp",
@@ -175,15 +286,24 @@ export default function DeviceDetail() {
               key: "power",
               label: t("fleet.power"),
               value: row.powerW != null ? watts(row.powerW) : "—",
-              sub: row.powerW != null ? t(row.powerMeasured ? "fleet.strip.measured" : "fleet.strip.estimated") : undefined,
-              title: row.powerW != null ? t(row.powerMeasured ? "fleet.power.measured" : "fleet.power.estimated") : undefined,
+              sub:
+                row.powerW != null
+                  ? t(row.powerMeasured ? "fleet.strip.measured" : "fleet.strip.estimated")
+                  : undefined,
+              title:
+                row.powerW != null
+                  ? t(row.powerMeasured ? "fleet.power.measured" : "fleet.power.estimated")
+                  : undefined,
             },
             {
               key: "net",
               label: t("fleet.netDay"),
               value: fmt(row.netDay),
               tone: row.netDay != null && row.netDay < 0 ? "text-danger" : undefined,
-              sub: row.revenueDay != null && row.costDay != null ? t("fleet.strip.breakdown", { r: fmt(row.revenueDay), c: fmt(row.costDay) }) : undefined,
+              sub:
+                row.revenueDay != null && row.costDay != null
+                  ? t("fleet.strip.breakdown", { r: fmt(row.revenueDay), c: fmt(row.costDay) })
+                  : undefined,
             },
           ]}
         />
@@ -195,13 +315,24 @@ export default function DeviceDetail() {
             <Fact label={t("fleet.coin")}>{row.coin ?? "—"}</Fact>
             <Fact label={t("fleet.pool")}>{row.pool ?? "—"}</Fact>
             <Fact label={t("fleet.shares")}>
-              {row.accepted} / <span className={cx(row.rejected > 0 && "text-warn")}>{row.rejected}</span>
+              {row.accepted} /{" "}
+              <span className={cx(row.rejected > 0 && "text-warn")}>{row.rejected}</span>
             </Fact>
             <Fact label={t("fleet.col.seen")}>{ago(row.lastSeen)}</Fact>
             <Fact label={t("fleet.price")}>
-              {row.energyPrice != null ? `${money(row.energyPrice, row.currency, lang)}/kWh` : isAsic ? <span className="text-warn">{t("fleet.price.none")}</span> : "—"}
+              {row.energyPrice != null ? (
+                `${money(row.energyPrice, row.currency, lang)}/kWh`
+              ) : isAsic ? (
+                <span className="text-warn">{t("fleet.price.none")}</span>
+              ) : (
+                "—"
+              )}
               {canOpen && (
-                <button type="button" onClick={() => goTo("energy")} className="ml-2 text-accent hover:underline">
+                <button
+                  type="button"
+                  onClick={() => goTo("energy")}
+                  className="ml-2 text-accent hover:underline"
+                >
                   {t(row.energyPrice != null ? "fleet.price.edit" : "fleet.price.set")}
                 </button>
               )}
@@ -211,7 +342,9 @@ export default function DeviceDetail() {
             <Fact label={t("fleet.add.kind")}>{kindLabel(t, row.kind)}</Fact>
             <Fact label={t("fleet.hardware")}>{row.hardware || "—"}</Fact>
             {row.os && <Fact label={t("fleet.os")}>{row.os}</Fact>}
-            <Fact label={isAsic ? t("fleet.firmware") : t("fleet.agentVersion")}>{row.version ?? "—"}</Fact>
+            <Fact label={isAsic ? t("fleet.firmware") : t("fleet.agentVersion")}>
+              {row.version ?? "—"}
+            </Fact>
             {!local && row.address && <Fact label={t("fleet.add.address")}>{row.address}</Fact>}
             {gateway && <Fact label={t("fleet.add.via")}>{gateway}</Fact>}
           </Group>
@@ -233,7 +366,9 @@ export default function DeviceDetail() {
         onCancel={() => setConfirmRemove(false)}
         onConfirm={() => {
           setConfirmRemove(false);
-          act("remove", () => fleet.remove(row.id), t("fleet.removed")).then(() => setPage("devices"));
+          act("remove", () => fleet.remove(row.id), t("fleet.removed")).then(() =>
+            setPage("devices"),
+          );
         }}
       />
     </div>
@@ -254,7 +389,11 @@ function BackLink() {
   const t = useT();
   const setPage = useApp((s) => s.setPage);
   return (
-    <button type="button" onClick={() => setPage("devices")} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg">
+    <button
+      type="button"
+      onClick={() => setPage("devices")}
+      className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg"
+    >
       <ArrowLeft className="size-4" /> {t("fleet.back")}
     </button>
   );
@@ -264,7 +403,12 @@ function KindSelect({ row }: { row: DeviceRow }) {
   const t = useT();
   const { refreshFleet } = useApp();
   return (
-    <select className={cx(compact, "w-40")} value={row.kind} onChange={(e) => fleet.setKind(row.id, e.target.value as DeviceKind).then(refreshFleet)} aria-label={t("fleet.add.kind")}>
+    <select
+      className={cx(compact, "w-40")}
+      value={row.kind}
+      onChange={(e) => fleet.setKind(row.id, e.target.value as DeviceKind).then(refreshFleet)}
+      aria-label={t("fleet.add.kind")}
+    >
       {(["remote_pc", "server", "gpu_rig", "cpu_rig"] as const).map((k) => (
         <option key={k} value={k}>
           {kindLabel(t, k)}
@@ -284,10 +428,14 @@ export function Organize({ row, title }: { row: DeviceRow; title?: string }) {
   const lang = useLang();
   const { refreshFleet, toast } = useApp();
   const [tag, setTag] = useState("");
-  const wrap = (p: Promise<unknown>) => p.then(refreshFleet).catch((e) => toast("error", translateError(lang, errorText(e))));
+  const wrap = (p: Promise<unknown>) =>
+    p.then(refreshFleet).catch((e) => toast("error", translateError(lang, errorText(e))));
   const isAsic = row.kind === "asic";
   // Empty: the group's or everyone's price, shown in grey so it isn't mistaken for none.
-  const inherited = row.priceFrom && row.priceFrom !== "device" && row.energyPrice != null ? String(row.energyPrice) : undefined;
+  const inherited =
+    row.priceFrom && row.priceFrom !== "device" && row.energyPrice != null
+      ? String(row.energyPrice)
+      : undefined;
   return (
     <Group title={title ?? t("fleet.organize")}>
       {!isAsic && row.kind !== "local_pc" && (
@@ -296,9 +444,18 @@ export function Organize({ row, title }: { row: DeviceRow; title?: string }) {
         </Item>
       )}
       <Item icon={<Folder />} tone="indigo" label={t("fleet.group")}>
-        <GroupPicker className={cx(compact, "w-40")} value={row.group} onPick={(g) => wrap(fleet.assignGroup([row.id], g))} />
+        <GroupPicker
+          className={cx(compact, "w-40")}
+          value={row.group}
+          onPick={(g) => wrap(fleet.assignGroup([row.id], g))}
+        />
       </Item>
-      <Item icon={<Tag />} tone="violet" label={t("fleet.tags")} hint={row.tags.length ? undefined : t("fleet.tags.hint")}>
+      <Item
+        icon={<Tag />}
+        tone="violet"
+        label={t("fleet.tags")}
+        hint={row.tags.length ? undefined : t("fleet.tags.hint")}
+      >
         <div className="flex max-w-80 flex-wrap items-center justify-end gap-1.5">
           {row.tags.map((x) => (
             <button
@@ -318,12 +475,23 @@ export function Organize({ row, title }: { row: DeviceRow; title?: string }) {
               if (tag.trim()) wrap(fleet.tag([row.id], [tag.trim()])).then(() => setTag(""));
             }}
           >
-            <input className={cx(compact, "w-40")} value={tag} onChange={(e) => setTag(e.target.value)} placeholder={t("fleet.tags.ph")} aria-label={t("fleet.tags.add")} />
+            <input
+              className={cx(compact, "w-40")}
+              value={tag}
+              onChange={(e) => setTag(e.target.value)}
+              placeholder={t("fleet.tags.ph")}
+              aria-label={t("fleet.tags.add")}
+            />
           </form>
         </div>
       </Item>
       {isAsic && (
-        <Item icon={<Zap />} tone="yellow" label={t("fleet.devicePrice")} hint={t("fleet.devicePrice.hint")}>
+        <Item
+          icon={<Zap />}
+          tone="yellow"
+          label={t("fleet.devicePrice")}
+          hint={t("fleet.devicePrice.hint")}
+        >
           <NumberField
             label={t("fleet.devicePrice")}
             value={row.priceFrom === "device" ? row.energyPrice : null}
@@ -342,10 +510,25 @@ function AsicAlerts({ row }: { row: DeviceRow }) {
   const t = useT();
   const lang = useLang();
   const { refreshFleet, toast } = useApp();
-  const a = { hashrateDropPercent: 30, powerRisePercent: 50, rejectedPercent: 5, cooldownMinutes: 30, ...row.alerts, maxTempC: row.maxTempC ?? 90 };
+  const a = {
+    hashrateDropPercent: 30,
+    powerRisePercent: 50,
+    rejectedPercent: 5,
+    cooldownMinutes: 30,
+    ...row.alerts,
+    maxTempC: row.maxTempC ?? 90,
+  };
   return (
     <Group title={t("fleet.alerts.thresholds")} aside={t("fleet.alerts.thresholds.aside")}>
-      <AlertRows value={a} onChange={(next) => fleet.setAlerts(row.id, next).then(refreshFleet).catch((e) => toast("error", translateError(lang, errorText(e))))} />
+      <AlertRows
+        value={a}
+        onChange={(next) =>
+          fleet
+            .setAlerts(row.id, next)
+            .then(refreshFleet)
+            .catch((e) => toast("error", translateError(lang, errorText(e))))
+        }
+      />
     </Group>
   );
 }
@@ -359,7 +542,11 @@ function AsicPanel({ row }: { row: DeviceRow }) {
   const [pool, setPool] = useState({ url: "", user: "", password: "" });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    const load = () => fleet.query<AsicStatus | null>(row.id, "asic").then(setSt).catch(() => {});
+    const load = () =>
+      fleet
+        .query<AsicStatus | null>(row.id, "asic")
+        .then(setSt)
+        .catch(() => {});
     load();
     const i = setInterval(load, 15_000);
     return () => clearInterval(i);
@@ -367,7 +554,13 @@ function AsicPanel({ row }: { row: DeviceRow }) {
   const setNew = async () => {
     setBusy(true);
     try {
-      const [r] = await fleet.applyPatch([row.id], { name: t("fleet.asic.changePool"), config: {}, asic: pool, algo: null, start: false });
+      const [r] = await fleet.applyPatch([row.id], {
+        name: t("fleet.asic.changePool"),
+        config: {},
+        asic: pool,
+        algo: null,
+        start: false,
+      });
       if (r.state === "completed") toast("info", t("fleet.asic.poolSet"));
       else toast("error", translateError(lang, (r.error ?? r.state).split(":")[0]));
       await refreshFleet();
@@ -400,8 +593,12 @@ function AsicPanel({ row }: { row: DeviceRow }) {
                 <tr key={b.index} className="border-t border-line">
                   <td className="py-1.5">{b.index}</td>
                   <td className="text-right">{hashrate(b.hashrate)}</td>
-                  <td className="text-right">{b.tempC != null ? `${Math.round(b.tempC)}°` : "—"}</td>
-                  <td className="text-right">{b.chipTempC != null ? `${Math.round(b.chipTempC)}°` : "—"}</td>
+                  <td className="text-right">
+                    {b.tempC != null ? `${Math.round(b.tempC)}°` : "—"}
+                  </td>
+                  <td className="text-right">
+                    {b.chipTempC != null ? `${Math.round(b.chipTempC)}°` : "—"}
+                  </td>
                   <td className="text-right">{b.chips ?? "—"}</td>
                 </tr>
               ))}
@@ -409,9 +606,13 @@ function AsicPanel({ row }: { row: DeviceRow }) {
           </table>
         )}
         <div className="mt-4 text-sm">
-          <Row label={t("fleet.asic.fans")}>{st?.fansRpm.length ? st.fansRpm.map((f) => `${f} rpm`).join(" · ") : "—"}</Row>
+          <Row label={t("fleet.asic.fans")}>
+            {st?.fansRpm.length ? st.fansRpm.map((f) => `${f} rpm`).join(" · ") : "—"}
+          </Row>
           <Row label={t("fleet.asic.hwErrors")}>{st?.hardwareErrors ?? "—"}</Row>
-          <Row label={t("fleet.asic.api")}>{st ? `${st.vendor}${st.apiVersion ? ` · API ${st.apiVersion}` : ""}` : "—"}</Row>
+          <Row label={t("fleet.asic.api")}>
+            {st ? `${st.vendor}${st.apiVersion ? ` · API ${st.apiVersion}` : ""}` : "—"}
+          </Row>
         </div>
       </Card>
       <Card>
@@ -421,7 +622,9 @@ function AsicPanel({ row }: { row: DeviceRow }) {
             <li key={p.index} className="py-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="num truncate">{p.url}</span>
-                {p.active && <span className="text-xs font-medium text-go">{t("fleet.asic.active")}</span>}
+                {p.active && (
+                  <span className="text-xs font-medium text-go">{t("fleet.asic.active")}</span>
+                )}
               </div>
               <div className="num truncate text-xs text-faint">
                 {p.user} · {p.status}
@@ -431,18 +634,41 @@ function AsicPanel({ row }: { row: DeviceRow }) {
         </ul>
         <div className="mt-4 space-y-3 border-t border-line pt-4">
           <Field label={t("fleet.asic.url")}>
-            <input className={inputClass} value={pool.url} onChange={(e) => setPool({ ...pool, url: e.target.value })} placeholder="stratum+tcp://pool.example:3333" spellCheck={false} />
+            <input
+              className={inputClass}
+              value={pool.url}
+              onChange={(e) => setPool({ ...pool, url: e.target.value })}
+              placeholder="stratum+tcp://pool.example:3333"
+              spellCheck={false}
+            />
           </Field>
           <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
             <Field label={t("fleet.asic.user")} hint={t("fleet.asic.user.hint")}>
-              <input className={inputClass} value={pool.user} onChange={(e) => setPool({ ...pool, user: e.target.value })} placeholder="bc1q….rig01" spellCheck={false} />
+              <input
+                className={inputClass}
+                value={pool.user}
+                onChange={(e) => setPool({ ...pool, user: e.target.value })}
+                placeholder="bc1q….rig01"
+                spellCheck={false}
+              />
             </Field>
             <Field label={t("fleet.asic.password")}>
-              <input className={inputClass} value={pool.password} onChange={(e) => setPool({ ...pool, password: e.target.value })} placeholder="x" />
+              <input
+                className={inputClass}
+                value={pool.password}
+                onChange={(e) => setPool({ ...pool, password: e.target.value })}
+                placeholder="x"
+              />
             </Field>
           </div>
           <div className="flex justify-end">
-            <ActionButton cap={row.actions.setPool} variant="primary" loading={busy} disabled={!pool.url || !pool.user} onClick={setNew}>
+            <ActionButton
+              cap={row.actions.setPool}
+              variant="primary"
+              loading={busy}
+              disabled={!pool.url || !pool.user}
+              onClick={setNew}
+            >
               {t("fleet.asic.changePool")}
             </ActionButton>
           </div>
@@ -475,10 +701,24 @@ function Operations({ id }: { id: string }) {
         <ul className="divide-y divide-line">
           {ev.map((e) => (
             <li key={e.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-              <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full", e.level === "error" ? "bg-danger" : e.level === "warning" ? "bg-warn" : "bg-faint")} />
+              <span
+                aria-hidden
+                className={cx(
+                  "size-1.5 shrink-0 rounded-full",
+                  e.level === "error"
+                    ? "bg-danger"
+                    : e.level === "warning"
+                      ? "bg-warn"
+                      : "bg-faint",
+                )}
+              />
               <span className="min-w-0 flex-1 truncate text-fg">
-                {t(`fleet.ev.${e.code}`) === `fleet.ev.${e.code}` ? e.code : t(`fleet.ev.${e.code}`)}
-                {e.detail && <span className="text-faint"> · {translateError(lang, e.detail)}</span>}
+                {t(`fleet.ev.${e.code}`) === `fleet.ev.${e.code}`
+                  ? e.code
+                  : t(`fleet.ev.${e.code}`)}
+                {e.detail && (
+                  <span className="text-faint"> · {translateError(lang, e.detail)}</span>
+                )}
               </span>
               <span className="num shrink-0 text-xs text-faint">{ago(e.ts)}</span>
             </li>

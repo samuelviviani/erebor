@@ -9,7 +9,11 @@ import { Button, Field, inputClass, Modal, Notice, Segmented } from "./ui";
 
 /** What people type, shown as XXXX-XXXX-XXXX (the agent ignores case and dashes). */
 const formatCode = (v: string) =>
-  v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12).replace(/(.{4})(?=.)/g, "$1-");
+  v
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 12)
+    .replace(/(.{4})(?=.)/g, "$1-");
 
 /**
  * Add a device: a computer by the one-time code it shows (found by the code alone, from any
@@ -195,7 +199,8 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
                 t("fleet.add.searching")
               ) : (
                 <>
-                  {t("fleet.add.headless")} <code className="num text-muted">erebor agent setup</code>
+                  {t("fleet.add.headless")}{" "}
+                  <code className="num text-muted">erebor agent setup</code>
                 </>
               )}
             </p>
@@ -233,7 +238,8 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
                     <>
                       <span className="num">{t("fleet.add.own.expires", { t: clock })}</span>
                       <Button size="sm" variant="ghost" onClick={copy}>
-                        {copied ? <Check /> : <Copy />} {copied ? t("fleet.add.own.copied") : t("fleet.add.own.copy")}
+                        {copied ? <Check /> : <Copy />}{" "}
+                        {copied ? t("fleet.add.own.copied") : t("fleet.add.own.copy")}
                       </Button>
                     </>
                   )
@@ -250,7 +256,10 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
         {mode === "asic" && (
           <>
             <p className="text-sm leading-relaxed text-muted">{t("fleet.add.asic.lead")}</p>
-            <Field label={t("fleet.add.reader")} hint={via === "" ? t("fleet.add.reader.thisHint") : undefined}>
+            <Field
+              label={t("fleet.add.reader")}
+              hint={via === "" ? t("fleet.add.reader.thisHint") : undefined}
+            >
               <select className={inputClass} value={via} onChange={(e) => setVia(e.target.value)}>
                 {gateways.map((g) => (
                   <option key={g.id} value={g.id}>
@@ -268,17 +277,24 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
                 </Button>
               </div>
               {found === null ? (
-                <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted" aria-live="polite">
+                <p
+                  className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted"
+                  aria-live="polite"
+                >
                   {busy === "scan" ? t("fleet.add.searchingAsics", { c: readerName }) : null}
                 </p>
               ) : found.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{t("fleet.add.noAsics", { c: readerName })}</p>
+                <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
+                  {t("fleet.add.noAsics", { c: readerName })}
+                </p>
               ) : (
                 <ul className="divide-y divide-line rounded-xl border border-line">
                   {found.map((a) => (
                     <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-3">
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-fg">{a.model ?? a.name ?? t("fleet.add.asic")}</span>
+                        <span className="block truncate text-sm font-medium text-fg">
+                          {a.model ?? a.name ?? t("fleet.add.asic")}
+                        </span>
                         <span className="num block text-xs text-faint">
                           {hashrate(a.hashrate)} · {a.host}
                         </span>
@@ -288,7 +304,12 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
                           <Check className="size-3.5" aria-hidden /> {t("fleet.add.already")}
                         </span>
                       ) : (
-                        <Button size="sm" onClick={() => addAsic(a.id, a.host, a.port)} loading={busy === a.id} disabled={busy !== "" && busy !== a.id}>
+                        <Button
+                          size="sm"
+                          onClick={() => addAsic(a.id, a.host, a.port)}
+                          loading={busy === a.id}
+                          disabled={busy !== "" && busy !== a.id}
+                        >
                           {t("fleet.add.addOne")}
                         </Button>
                       )}
@@ -300,17 +321,33 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
             <details className="group rounded-xl border border-line px-4 py-3">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm text-muted">
                 {t("fleet.add.notListed")}
-                <ChevronDown className="size-4 text-faint transition-transform group-open:rotate-180" aria-hidden />
+                <ChevronDown
+                  className="size-4 text-faint transition-transform group-open:rotate-180"
+                  aria-hidden
+                />
               </summary>
               <div className="mt-3 flex items-end gap-2">
                 <div className="flex-1">
                   <Field label={t("fleet.add.ip")} hint={t("fleet.add.ip.hint")}>
-                    <input className={inputClass} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="192.168.1.50" spellCheck={false} />
+                    <input
+                      className={inputClass}
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="192.168.1.50"
+                      spellCheck={false}
+                    />
                   </Field>
                 </div>
               </div>
               <div className="mt-2 flex justify-end">
-                <Button size="sm" disabled={!typed || (busy !== "" && busy !== "typed")} loading={busy === "typed"} onClick={() => typed && addAsic("typed", typed[1], typed[2] ? Number(typed[2]) : null)}>
+                <Button
+                  size="sm"
+                  disabled={!typed || (busy !== "" && busy !== "typed")}
+                  loading={busy === "typed"}
+                  onClick={() =>
+                    typed && addAsic("typed", typed[1], typed[2] ? Number(typed[2]) : null)
+                  }
+                >
                   {t("fleet.add.addOne")}
                 </Button>
               </div>

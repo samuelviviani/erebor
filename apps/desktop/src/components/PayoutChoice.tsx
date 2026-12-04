@@ -1,11 +1,4 @@
-import {
-  Bitcoin,
-  Check,
-  Coins,
-  ExternalLink,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
+import { Bitcoin, Check, Coins, ExternalLink, Wallet, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { openExternal } from "../lib/api";
 import { useT } from "../lib/i18n";
@@ -74,9 +67,7 @@ export function PayoutChoice({
   const t = useT();
   const info = useApp((s) => s.info);
   const [initial] = useState(() => payoutMode(value));
-  const METHODS = ALL_METHODS.filter(
-    (m) => advanced || !m.advanced || m.id === initial,
-  );
+  const METHODS = ALL_METHODS.filter((m) => advanced || !m.advanced || m.id === initial);
   const [mode, setMode] = useState<PayoutMode>(() =>
     METHODS.some((m) => m.id === initial) ? initial : METHODS[0].id,
   );
@@ -130,26 +121,15 @@ export function PayoutChoice({
                 type="button"
                 role="radio"
                 aria-checked={on}
-                onClick={() =>
-                  !on && pick(METHODS.find((m) => m.pays === p)!.id)
-                }
+                onClick={() => !on && pick(METHODS.find((m) => m.pays === p)!.id)}
                 className={cx(
                   "rounded-2xl border p-3.5 text-left transition-colors",
-                  on
-                    ? "border-accent bg-accent-soft"
-                    : "border-line bg-surface hover:border-faint",
+                  on ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-faint",
                 )}
               >
                 <span className="flex items-center gap-2">
-                  <Icon
-                    className={cx(
-                      "size-[18px]",
-                      on ? "text-accent" : "text-faint",
-                    )}
-                  />
-                  <span className="text-sm font-medium">
-                    {t(`payout.pays.${p}`)}
-                  </span>
+                  <Icon className={cx("size-[18px]", on ? "text-accent" : "text-faint")} />
+                  <span className="text-sm font-medium">{t(`payout.pays.${p}`)}</span>
                   {p === "btc" && (
                     <span className="ml-auto rounded-lg bg-accent-solid px-1.5 py-0.5 text-2xs font-semibold text-accent-fg">
                       {t("payout.kryptex.badge")}
@@ -191,12 +171,7 @@ export function PayoutChoice({
                     on ? "bg-accent-soft/60" : "hover:bg-surface-2/60",
                   )}
                 >
-                  <Icon
-                    className={cx(
-                      "size-[18px] shrink-0",
-                      on ? "text-accent" : "text-faint",
-                    )}
-                  />
+                  <Icon className={cx("size-[18px] shrink-0", on ? "text-accent" : "text-faint")} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 text-sm font-medium">
                       {t(`payout.${id}`)}
@@ -213,9 +188,7 @@ export function PayoutChoice({
                   <span
                     className={cx(
                       "flex size-5 shrink-0 items-center justify-center rounded-full border",
-                      on
-                        ? "border-accent bg-accent-solid text-accent-fg"
-                        : "border-line",
+                      on ? "border-accent bg-accent-solid text-accent-fg" : "border-line",
                     )}
                   >
                     {on && <Check className="size-3" />}
@@ -225,9 +198,7 @@ export function PayoutChoice({
             })}
           </div>
           {pays === "coin" && (
-            <p className="mt-2 text-xs leading-relaxed text-faint">
-              {t("payout.coin.more")}
-            </p>
+            <p className="mt-2 text-xs leading-relaxed text-faint">{t("payout.coin.more")}</p>
           )}
         </div>
       )}
@@ -280,9 +251,7 @@ export function PayoutChoice({
         {method.signup && !value && (
           <button
             type="button"
-            onClick={() =>
-              openExternal(info?.kryptexSignupUrl ?? "https://www.kryptex.com/")
-            }
+            onClick={() => openExternal(info?.kryptexSignupUrl ?? "https://www.kryptex.com/")}
             className="mt-2 inline-flex items-center gap-1.5 text-xs text-accent hover:underline"
           >
             {t(`payout.${mode}.signup`)} <ExternalLink className="size-3.5" />

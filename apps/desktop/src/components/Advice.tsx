@@ -49,9 +49,7 @@ export function CoinAdvice({
       ? Math.round((a.btcPerDay / a.currentBtcPerDay - 1) * 100)
       : null;
   const better = gain != null && gain >= MIN_GAIN;
-  const device = t(
-    a.device === "gpu" ? "advice.device.gpu" : "advice.device.cpu",
-  );
+  const device = t(a.device === "gpu" ? "advice.device.gpu" : "advice.device.cpu");
   const toWallet = {
     label: t("advice.changePayout"),
     run: () => setPage("coins"),
@@ -138,17 +136,13 @@ export function CoinAdvice({
             <span className="flex items-center gap-2 text-base font-medium">
               <span className="truncate">{coin.name}</span>
               <span
-                className={cx(
-                  "shrink-0 text-xs font-normal",
-                  auto ? "text-accent" : "text-warn",
-                )}
+                className={cx("shrink-0 text-xs font-normal", auto ? "text-accent" : "text-warn")}
               >
                 {t(auto ? "coin.auto.chip" : "coin.manual.chip")}
               </span>
             </span>
             <span className="mt-0.5 block truncate text-xs text-faint">
-              {t(coin.device === "gpu" ? "coins.gpu" : "coins.cpu")} ·{" "}
-              {coin.algo}
+              {t(coin.device === "gpu" ? "coins.gpu" : "coins.cpu")} · {coin.algo}
             </span>
           </span>
           {onChange && (
@@ -162,17 +156,12 @@ export function CoinAdvice({
         <div
           className={cx(
             "flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3.5 text-sm leading-relaxed",
-            tip.warn
-              ? "border-warn/25 bg-warn/8"
-              : "border-accent/20 bg-accent-soft",
+            tip.warn ? "border-warn/25 bg-warn/8" : "border-accent/20 bg-accent-soft",
           )}
           role="status"
         >
           <Lightbulb
-            className={cx(
-              "mt-0.5 size-4 shrink-0",
-              tip.warn ? "text-warn" : "text-accent",
-            )}
+            className={cx("mt-0.5 size-4 shrink-0", tip.warn ? "text-warn" : "text-accent")}
             aria-hidden
           />
           <p className="min-w-0 flex-1">

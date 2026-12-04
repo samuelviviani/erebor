@@ -19,11 +19,26 @@ import {
   Zap,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type CSSProperties } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type CSSProperties,
+} from "react";
 import { errorText, inApp, type DeviceRow } from "../lib/api";
 import { money } from "../lib/format";
 import { translateError, useT } from "../lib/i18n";
-import { anyUnsaved, useApp, useLocalMining, useOwnMines, useResolvedTheme, type Page } from "../lib/store";
+import {
+  anyUnsaved,
+  useApp,
+  useLocalMining,
+  useOwnMines,
+  useResolvedTheme,
+  type Page,
+} from "../lib/store";
 import { DeviceIcon, useLang } from "./fleet";
 import { useUnread } from "./Alerts";
 import { Guide } from "./Guide";
@@ -77,7 +92,9 @@ function DeviceSwitcher() {
       if (e.key === "Escape") setOpen(false);
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       e.preventDefault();
-      const items = [...(box.current?.querySelectorAll<HTMLButtonElement>("[role=option]:not(:disabled)") ?? [])];
+      const items = [
+        ...(box.current?.querySelectorAll<HTMLButtonElement>("[role=option]:not(:disabled)") ?? []),
+      ];
       const i = items.indexOf(document.activeElement as HTMLButtonElement);
       items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
     };
@@ -127,7 +144,13 @@ function DeviceSwitcher() {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{name}</span>
-          <span className="block truncate text-2xs text-faint">{target != null ? t("switcher.remote") : ownMines ? t("switcher.thisComputer") : t("switcher.manageOnly")}</span>
+          <span className="block truncate text-2xs text-faint">
+            {target != null
+              ? t("switcher.remote")
+              : ownMines
+                ? t("switcher.thisComputer")
+                : t("switcher.manageOnly")}
+          </span>
         </span>
         <ChevronsUpDown className="size-4 shrink-0 text-faint" aria-hidden />
       </button>
@@ -142,7 +165,8 @@ function DeviceSwitcher() {
             {devices.map((d) => {
               const on = d.id === (target ?? "local");
               const manageOnly = d.id === "local" && !ownMines;
-              const down = manageOnly || (d.kind !== "asic" && d.id !== "local" && d.conn !== "online");
+              const down =
+                manageOnly || (d.kind !== "asic" && d.id !== "local" && d.conn !== "online");
               return (
                 <button
                   key={d.id}
@@ -150,7 +174,9 @@ function DeviceSwitcher() {
                   role="option"
                   aria-selected={on}
                   disabled={down}
-                  title={manageOnly ? t("fleet.local.off") : down ? t(`fleet.conn.${d.conn}`) : undefined}
+                  title={
+                    manageOnly ? t("fleet.local.off") : down ? t(`fleet.conn.${d.conn}`) : undefined
+                  }
                   onClick={() => pick(d)}
                   className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-surface-2 focus-visible:bg-surface-2 disabled:opacity-50 disabled:hover:bg-transparent"
                 >
@@ -161,17 +187,31 @@ function DeviceSwitcher() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{d.name}</span>
                     <span className="block truncate text-2xs text-faint">
-                      {manageOnly ? t("switcher.manageOnly") : d.id === "local" ? t("switcher.thisComputer") : down ? t(`fleet.conn.${d.conn}`) : (d.coin ?? t(`fleet.mining.${d.mining}`))}
+                      {manageOnly
+                        ? t("switcher.manageOnly")
+                        : d.id === "local"
+                          ? t("switcher.thisComputer")
+                          : down
+                            ? t(`fleet.conn.${d.conn}`)
+                            : (d.coin ?? t(`fleet.mining.${d.mining}`))}
                     </span>
                   </span>
-                  {d.netDay != null && <span className="num text-xs text-muted">{money(d.netDay, d.currency, lang)}</span>}
+                  {d.netDay != null && (
+                    <span className="num text-xs text-muted">
+                      {money(d.netDay, d.currency, lang)}
+                    </span>
+                  )}
                   {on && <Check className="size-4 shrink-0 text-accent" aria-hidden />}
                 </button>
               );
             })}
           </div>
           <div className="my-1 h-px bg-line" />
-          <button type="button" onClick={() => go("devices")} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:bg-surface-2">
+          <button
+            type="button"
+            onClick={() => go("devices")}
+            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:bg-surface-2"
+          >
             <Plus className="size-4 text-faint" aria-hidden />
             {t("switcher.add")}
           </button>
@@ -198,14 +238,11 @@ function Dot({ row, className }: { row: DeviceRow | undefined; className?: strin
 export function Logo({ className }: { className?: string }) {
   // Cream ink on the dark theme, navy ink on the light one (brand/erebor-mark-*.svg).
   const theme = useResolvedTheme();
-  return (
-    <img src={`/logo-${theme}.svg`} alt="" aria-hidden className={className} />
-  );
+  return <img src={`/logo-${theme}.svg`} alt="" aria-hidden className={className} />;
 }
 
 /** macOS: the window has no title bar, the traffic lights sit in the sidebar. */
-export const IS_MAC =
-  typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
+export const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
 const MOD = IS_MAC ? "⌘" : "Ctrl+";
 
 function NavButton({
@@ -250,7 +287,10 @@ function NavButton({
       />
       <span className="truncate">{label}</span>
       {badge > 0 && (
-        <span aria-hidden className="num ml-auto rounded-full bg-danger px-1.5 text-2xs leading-[18px] font-semibold text-white">
+        <span
+          aria-hidden
+          className="num ml-auto rounded-full bg-danger px-1.5 text-2xs leading-[18px] font-semibold text-white"
+        >
           {badge > 99 ? "99+" : badge}
         </span>
       )}
@@ -286,15 +326,10 @@ function Sidebar() {
     >
       {/* Drag strip: room for the traffic lights on macOS, a handle to move the window. */}
       {IS_MAC && <div data-tauri-drag-region className="h-9 shrink-0" />}
-      <div
-        data-tauri-drag-region
-        className="flex h-[60px] items-center gap-2.5 px-4"
-      >
+      <div data-tauri-drag-region className="flex h-[60px] items-center gap-2.5 px-4">
         <Logo className="pointer-events-none h-7 w-auto shrink-0" />
         <span className="pointer-events-none min-w-0">
-          <span className="block text-base leading-tight font-semibold tracking-tight">
-            Erebor
-          </span>
+          <span className="block text-base leading-tight font-semibold tracking-tight">Erebor</span>
           <span className="num block text-2xs leading-tight text-faint">
             v{info?.version ?? "—"}
           </span>
@@ -304,57 +339,70 @@ function Sidebar() {
       {all && (
         <div className="mx-3 mb-2">
           <FooterItem on={onDevices}>
-            <NavButton p="devices" icon={Network} on={onDevices} hint="" onClick={() => setPage("devices")} />
+            <NavButton
+              p="devices"
+              icon={Network}
+              on={onDevices}
+              hint=""
+              onClick={() => setPage("devices")}
+            />
           </FooterItem>
         </div>
       )}
 
       {/* One panel: the computer on top, its sections hanging from it (a tree line), so
           it reads that every section shows that computer. */}
-      <div key={target ?? "local"} className={cx("mx-3 mt-1 rounded-2xl border border-line bg-surface-2/40 p-1.5", switched && "computer-in")}>
-      {/* Above the sections while they animate in: its menu opens over them. */}
-      <div className="switch-item relative z-20">
-        <DeviceSwitcher />
-      </div>
-
-      <ul
+      <div
+        key={target ?? "local"}
         className={cx(
-          "relative space-y-1",
-          // The line runs from under the computer's icon to the middle of the last section.
-          "ml-[21px] pl-3 before:absolute before:top-0 before:bottom-5 before:left-0 before:border-l before:border-line-strong",
-          nav.length === 0 && "hidden",
+          "mx-3 mt-1 rounded-2xl border border-line bg-surface-2/40 p-1.5",
+          switched && "computer-in",
         )}
       >
-        {idx >= 0 && (
-          <li
-            aria-hidden
-            className={cx(
-              "pointer-events-none absolute top-0 h-10 rounded-xl border border-line bg-nav-active shadow-[0_1px_2px_rgb(0_0_0/0.08)] transition-transform duration-400 ease-[var(--ease)]",
-              "right-0 left-3",
-            )}
-            style={{ transform: `translateY(${idx * STEP}px)` }}
-          />
-        )}
-        {nav.map(({ page: p, icon }, i) => (
-          <li
-            key={p}
-            style={{ "--i": i + 1 } as CSSProperties}
-            className={cx(
-              "switch-item relative",
-              // Only the open section is joined to the line.
-              current === p && "after:absolute after:top-1/2 after:-left-3 after:w-2 after:border-t after:border-accent",
-            )}
-          >
-            <NavButton
-              p={p}
-              icon={icon}
-              on={current === p}
-              hint={i < 9 ? `${MOD}${i + 1}` : ""}
-              onClick={() => setPage(p)}
+        {/* Above the sections while they animate in: its menu opens over them. */}
+        <div className="switch-item relative z-20">
+          <DeviceSwitcher />
+        </div>
+
+        <ul
+          className={cx(
+            "relative space-y-1",
+            // The line runs from under the computer's icon to the middle of the last section.
+            "ml-[21px] pl-3 before:absolute before:top-0 before:bottom-5 before:left-0 before:border-l before:border-line-strong",
+            nav.length === 0 && "hidden",
+          )}
+        >
+          {idx >= 0 && (
+            <li
+              aria-hidden
+              className={cx(
+                "pointer-events-none absolute top-0 h-10 rounded-xl border border-line bg-nav-active shadow-[0_1px_2px_rgb(0_0_0/0.08)] transition-transform duration-400 ease-[var(--ease)]",
+                "right-0 left-3",
+              )}
+              style={{ transform: `translateY(${idx * STEP}px)` }}
             />
-          </li>
-        ))}
-      </ul>
+          )}
+          {nav.map(({ page: p, icon }, i) => (
+            <li
+              key={p}
+              style={{ "--i": i + 1 } as CSSProperties}
+              className={cx(
+                "switch-item relative",
+                // Only the open section is joined to the line.
+                current === p &&
+                  "after:absolute after:top-1/2 after:-left-3 after:w-2 after:border-t after:border-accent",
+              )}
+            >
+              <NavButton
+                p={p}
+                icon={icon}
+                on={current === p}
+                hint={i < 9 ? `${MOD}${i + 1}` : ""}
+                onClick={() => setPage(p)}
+              />
+            </li>
+          ))}
+        </ul>
       </div>
 
       {/* Bottom: the app's own pages, apart from the computer's sections. */}
@@ -419,7 +467,13 @@ function useShortcuts() {
       if (!(IS_MAC ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
       const n = Number(e.key);
       const target =
-        e.key === "," ? "settings" : e.key === "." ? "notifications" : n >= 1 && n <= nav.length ? nav[n - 1].page : null;
+        e.key === ","
+          ? "settings"
+          : e.key === "."
+            ? "notifications"
+            : n >= 1 && n <= nav.length
+              ? nav[n - 1].page
+              : null;
       if (!target) return;
       e.preventDefault();
       setPage(target);
@@ -458,9 +512,7 @@ function Toasts() {
       onMouseEnter={() => expand(true)}
       onMouseLeave={() => expand(false)}
       onFocus={() => expand(true)}
-      onBlur={(e) =>
-        !e.currentTarget.contains(e.relatedTarget) && expand(false)
-      }
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && expand(false)}
       className="fixed right-5 bottom-5 z-40 w-[340px] max-w-[calc(100vw-32px)]"
     >
       <div className={open ? "flex flex-col-reverse gap-2" : "relative"}>
@@ -529,7 +581,10 @@ function Toasts() {
  */
 export function moveWindow(e: MouseEvent) {
   if (e.button !== 0 || !inApp()) return;
-  if ((e.target as Element).closest("button, a, input, select, textarea, [role=menu], [role=button]")) return;
+  if (
+    (e.target as Element).closest("button, a, input, select, textarea, [role=menu], [role=button]")
+  )
+    return;
   const w = getCurrentWindow();
   void (e.detail === 2 ? w.toggleMaximize() : w.startDragging());
 }
@@ -594,7 +649,10 @@ function UnsavedBar() {
             close();
           }}
           disabled={busy}
-          className={cx("px-3 text-sm font-medium hover:underline disabled:opacity-50", shake ? "text-white" : "text-accent")}
+          className={cx(
+            "px-3 text-sm font-medium hover:underline disabled:opacity-50",
+            shake ? "text-white" : "text-accent",
+          )}
         >
           {t("unsaved.reset")}
         </button>
@@ -641,10 +699,7 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="shell flex h-full overflow-hidden">
       <Sidebar />
       <main ref={main} className="canvas min-w-0 flex-1 overflow-y-auto">
-        <div
-          onMouseDown={moveWindow}
-          className="sticky top-0 z-20 border-b border-line bg-bg"
-        >
+        <div onMouseDown={moveWindow} className="sticky top-0 z-20 border-b border-line bg-bg">
           <div className="mx-auto flex min-h-12 max-w-5xl items-center gap-3 px-6 md:px-10">
             {/* The picked computer and its mining state, only on its own sections: the
                 device list, App settings and notifications are about no one computer. */}
@@ -674,10 +729,7 @@ export function Layout({ children }: { children: ReactNode }) {
             )}
           </div>
         </div>
-        <div
-          key={page}
-          className="page-in mx-auto max-w-5xl px-6 py-8 md:px-10 md:py-10"
-        >
+        <div key={page} className="page-in mx-auto max-w-5xl px-6 py-8 md:px-10 md:py-10">
           {children}
         </div>
         <UnsavedBar />
@@ -702,9 +754,7 @@ export function PageTitle({
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         <h1 className="font-display text-2xl leading-tight">{children}</h1>
-        {sub && (
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">{sub}</p>
-        )}
+        {sub && <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">{sub}</p>}
       </div>
       {action}
     </div>

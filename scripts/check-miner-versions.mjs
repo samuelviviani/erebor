@@ -16,7 +16,9 @@ const bare = (v) => v.replace(/^v/, "");
 
 let behind = 0;
 for (const [miner, cmd] of Object.entries(UPDATE)) {
-  const m = JSON.parse(readFileSync(new URL(`../crates/erebor-core/${miner}-manifest.json`, import.meta.url), "utf8"));
+  const m = JSON.parse(
+    readFileSync(new URL(`../crates/erebor-core/${miner}-manifest.json`, import.meta.url), "utf8"),
+  );
   const repo = m.source.match(/github\.com\/([^/]+\/[^/]+)\//)?.[1];
   try {
     // `latest` is the newest release that is neither a draft nor a pre-release.
@@ -32,4 +34,7 @@ for (const [miner, cmd] of Object.entries(UPDATE)) {
     console.log(`?       ${miner} ${m.version}: GitHub not reachable (${e.message})`);
   }
 }
-if (behind) console.log(`\n${behind} miner(s) behind: read the release notes, pin them, commit, then release.`);
+if (behind)
+  console.log(
+    `\n${behind} miner(s) behind: read the release notes, pin them, commit, then release.`,
+  );

@@ -20,8 +20,12 @@ export default function Notifications() {
   useEffect(markSeen, [notes.length, markSeen]);
   const problems = notes.filter((n) => n.level !== "info").length;
   const shown = only === "problems" ? notes.filter((n) => n.level !== "info") : notes;
-  const days = useMemo(() => byDay(shown, locale, t("notifications.today"), t("notifications.yesterday")), [shown, locale, t]);
-  const time = (ts: number) => new Date(ts * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  const days = useMemo(
+    () => byDay(shown, locale, t("notifications.today"), t("notifications.yesterday")),
+    [shown, locale, t],
+  );
+  const time = (ts: number) =>
+    new Date(ts * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
   return (
     <div className="max-w-2xl">
       <PageTitle
@@ -55,13 +59,21 @@ export default function Notifications() {
         <div className="space-y-6">
           {days.map(([day, list]) => (
             <section key={day}>
-              <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-faint uppercase">{day}</h2>
+              <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-faint uppercase">
+                {day}
+              </h2>
               <ul className="divide-y divide-line rounded-2xl border border-line bg-surface shadow-[var(--highlight)]">
                 {list.map((n) => (
                   <li key={n.key} className="flex items-start gap-3 px-4 py-3 text-sm">
-                    <span className="mt-0.5 shrink-0">{LEVEL_ICON[n.level] ?? LEVEL_ICON.info}</span>
+                    <span className="mt-0.5 shrink-0">
+                      {LEVEL_ICON[n.level] ?? LEVEL_ICON.info}
+                    </span>
                     <span className="min-w-0 flex-1">
-                      <span className={cx("block leading-snug", n.level === "error" && "text-danger")}>{n.text}</span>
+                      <span
+                        className={cx("block leading-snug", n.level === "error" && "text-danger")}
+                      >
+                        {n.text}
+                      </span>
                       <span className="mt-0.5 block text-xs text-faint">{n.source}</span>
                     </span>
                     <span className="num shrink-0 text-xs text-faint">{time(n.ts)}</span>
@@ -77,7 +89,12 @@ export default function Notifications() {
 }
 
 /** Notes (newest first) under "Today", "Yesterday" or their date. */
-function byDay(notes: Note[], locale: string, today: string, yesterday: string): [string, Note[]][] {
+function byDay(
+  notes: Note[],
+  locale: string,
+  today: string,
+  yesterday: string,
+): [string, Note[]][] {
   const key = (d: Date) => d.toDateString();
   const now = new Date();
   const before = new Date(now.getTime() - 86_400_000);
@@ -85,7 +102,11 @@ function byDay(notes: Note[], locale: string, today: string, yesterday: string):
   for (const n of notes) {
     const d = new Date(n.ts * 1000);
     const label =
-      key(d) === key(now) ? today : key(d) === key(before) ? yesterday : d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
+      key(d) === key(now)
+        ? today
+        : key(d) === key(before)
+          ? yesterday
+          : d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
     out.set(label, [...(out.get(label) ?? []), n]);
   }
   return [...out.entries()];

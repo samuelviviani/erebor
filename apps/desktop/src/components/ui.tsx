@@ -15,13 +15,7 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
 }
 
-export function Card({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+export function Card({ children, className }: { children: ReactNode; className?: string }) {
   return <section className={cx("panel p-5", className)}>{children}</section>;
 }
 
@@ -42,9 +36,7 @@ export function CardTitle({
     <div className="mb-4 flex items-start justify-between gap-3">
       <div className="min-w-0">
         <h2 className="flex items-center gap-2 text-base font-semibold text-fg">
-          {icon && (
-            <IconTile className="size-7 rounded-lg [&>svg]:size-4">{icon}</IconTile>
-          )}
+          {icon && <IconTile className="size-7 rounded-lg [&>svg]:size-4">{icon}</IconTile>}
           {children}
           {help && <Explain term={help} />}
         </h2>
@@ -79,15 +71,7 @@ export function IconTile({
 }
 
 /** Semantic tones: one colour per meaning, used by tiles, badges and notices. */
-export type Tone =
-  | "accent"
-  | "go"
-  | "warn"
-  | "danger"
-  | "perf"
-  | "violet"
-  | "teal"
-  | "neutral";
+export type Tone = "accent" | "go" | "warn" | "danger" | "perf" | "violet" | "teal" | "neutral";
 const TONE_TILE: Record<Tone, string> = {
   accent: "bg-accent/14 text-accent",
   go: "bg-go/14 text-go",
@@ -246,7 +230,7 @@ export function Badge({
     ok: "bg-go/12 text-go",
     warn: "bg-warn/14 text-warn",
     err: "bg-danger/14 text-danger",
-    }[tone];
+  }[tone];
   return (
     <span
       className={cx(
@@ -311,26 +295,14 @@ export function Toggle({
   disabled?: boolean;
 }) {
   return (
-    <div
-      className={cx(
-        "flex items-center justify-between gap-4 py-2",
-        disabled && "opacity-50",
-      )}
-    >
+    <div className={cx("flex items-center justify-between gap-4 py-2", disabled && "opacity-50")}>
       <span className="min-w-0">
         <span className="block text-sm">{label}</span>
         {description && (
-          <span className="mt-0.5 block text-xs leading-relaxed text-faint">
-            {description}
-          </span>
+          <span className="mt-0.5 block text-xs leading-relaxed text-faint">{description}</span>
         )}
       </span>
-      <Switch
-        label={label}
-        checked={checked}
-        onChange={onChange}
-        disabled={disabled}
-      />
+      <Switch label={label} checked={checked} onChange={onChange} disabled={disabled} />
     </div>
   );
 }
@@ -444,8 +416,7 @@ export function Segmented<T extends string>({
 /** Language flags as inline SVG (emoji flags do not render on Windows). */
 export function Flag({ lang }: { lang: "en" | "it" }) {
   const id = useId();
-  const cls =
-    "!h-3.5 !w-5 shrink-0 rounded-[3px] shadow-[0_0_0_0.5px_rgb(0_0_0/0.25)]";
+  const cls = "!h-3.5 !w-5 shrink-0 rounded-[3px] shadow-[0_0_0_0.5px_rgb(0_0_0/0.25)]";
   if (lang === "it")
     return (
       <svg viewBox="0 0 3 2" className={cls} aria-hidden>
@@ -455,12 +426,7 @@ export function Flag({ lang }: { lang: "en" | "it" }) {
       </svg>
     );
   return (
-    <svg
-      viewBox="0 0 60 30"
-      preserveAspectRatio="xMidYMid slice"
-      className={cls}
-      aria-hidden
-    >
+    <svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" className={cls} aria-hidden>
       <clipPath id={`${id}t`}>
         <path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z" />
       </clipPath>
@@ -495,13 +461,7 @@ export function Progress({ value }: { value: number }) {
   );
 }
 
-export function Empty({
-  icon,
-  children,
-}: {
-  icon?: ReactNode;
-  children: ReactNode;
-}) {
+export function Empty({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-10 text-center text-sm text-faint">
       {icon && <IconTile tone="neutral">{icon}</IconTile>}
@@ -532,25 +492,14 @@ export function Notice({
     err: "text-danger",
   }[tone];
   return (
-    <div
-      className={cx(
-        "flex gap-3 rounded-2xl border px-4 py-3 text-sm leading-relaxed",
-        t,
-      )}
-    >
+    <div className={cx("flex gap-3 rounded-2xl border px-4 py-3 text-sm leading-relaxed", t)}>
       {icon && <span className={cx("mt-0.5 shrink-0 [&>svg]:size-4", ic)}>{icon}</span>}
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }
 
-export function Row({
-  label,
-  children,
-}: {
-  label: ReactNode;
-  children: ReactNode;
-}) {
+export function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-line py-3 text-sm last:border-0">
       <span className="text-muted">{label}</span>
@@ -604,9 +553,7 @@ export function Modal({
       aria-labelledby={titleId}
       className={cx(
         "sheet fixed inset-0 z-50 m-auto max-h-[calc(100vh-48px)] overflow-hidden rounded-3xl border border-line bg-surface p-0 text-fg shadow-[var(--shadow-lg)] outline-none",
-        wide
-          ? "w-[min(600px,calc(100vw-32px))]"
-          : "w-[min(440px,calc(100vw-32px))]",
+        wide ? "w-[min(600px,calc(100vw-32px))]" : "w-[min(440px,calc(100vw-32px))]",
       )}
     >
       <div className="flex max-h-[calc(100vh-50px)] flex-col">
@@ -632,9 +579,7 @@ export function Modal({
           </div>
         )}
         {actions && (
-          <div className="flex flex-wrap justify-end gap-2 px-7 pt-6 pb-7">
-            {actions}
-          </div>
+          <div className="flex flex-wrap justify-end gap-2 px-7 pt-6 pb-7">{actions}</div>
         )}
         {!actions && <div className="h-7" />}
       </div>
@@ -705,8 +650,7 @@ export function Ticker({
   decimals?: number;
   suffix?: string;
 }) {
-  const digits =
-    decimals ?? (currency ? (Math.abs(value) < 1 ? 4 : 2) : undefined);
+  const digits = decimals ?? (currency ? (Math.abs(value) < 1 ? 4 : 2) : undefined);
   return (
     <NumberFlow
       value={value}

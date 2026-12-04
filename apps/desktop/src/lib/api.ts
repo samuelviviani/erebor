@@ -1,7 +1,11 @@
 // Typed wrappers over Tauri commands. Types mirror the serde structs in
 // crates/erebor-core (camelCase). Keep both sides in sync.
 import { invoke } from "@tauri-apps/api/core";
-import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import {
+  isPermissionGranted,
+  requestPermission,
+  sendNotification,
+} from "@tauri-apps/plugin-notification";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 export type Preset = "eco" | "balanced" | "performance" | "custom";
@@ -471,24 +475,16 @@ export interface StatsReport {
 
 export type WalletError =
   | {
-      code:
-        "empty" | "invalid_characters" | "invalid_length";
+      code: "empty" | "invalid_characters" | "invalid_length";
     }
   | {
-      code:
-        "invalid_encoding" | "unknown_prefix" | "bad_checksum" | "kryptex_only";
+      code: "invalid_encoding" | "unknown_prefix" | "bad_checksum" | "kryptex_only";
     }
   | { code: "wrong_network"; network: string };
 
 export interface AddressInfo {
   network: "mainnet" | "testnet" | "stagenet";
-  kind:
-    | "standard"
-    | "integrated"
-    | "subaddress"
-    | "kryptex"
-    | "bitcoin"
-    | "converted";
+  kind: "standard" | "integrated" | "subaddress" | "kryptex" | "bitcoin" | "converted";
 }
 
 /** Inside the Erebor app (Tauri) rather than a plain browser (tests, dev preview). */
@@ -510,14 +506,18 @@ let target: string | null = null;
 
 /** One computer's status whatever is shown: this one (null) or another by id. */
 export const statusOf = (id: string | null) =>
-  id == null ? call<Status>("get_status") : call<Status>("fleet_engine", { id, cmd: "get_status", args: null });
+  id == null
+    ? call<Status>("get_status")
+    : call<Status>("fleet_engine", { id, cmd: "get_status", args: null });
 export const setTarget = (id: string | null) => {
   target = id;
 };
 
 /** An engine command for the selected computer. Every `api` call goes through here. */
 function engine<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  return target == null ? call<T>(cmd, args) : call<T>("fleet_engine", { id: target, cmd, args: args ?? null });
+  return target == null
+    ? call<T>(cmd, args)
+    : call<T>("fleet_engine", { id: target, cmd, args: args ?? null });
 }
 
 /** This computer's own config, whatever is selected (language and theme live there). */
@@ -534,8 +534,7 @@ export const own = {
 /** This app only: start at login. */
 export const local = {
   loginItem: () => invoke<boolean>("login_item"),
-  setLoginItem: (enabled: boolean) =>
-    invoke<void>("set_login_item", { enabled }),
+  setLoginItem: (enabled: boolean) => invoke<void>("set_login_item", { enabled }),
 };
 
 /** Launch hand-off (main.rs `launch_ready`): this window is ready to be shown. */
@@ -550,20 +549,16 @@ export const trayPanel = (
 export const api = {
   appInfo: () => engine<AppInfo>("app_info"),
   getConfig: () => engine<AppConfig>("get_config"),
-  updateConfig: (config: AppConfig) =>
-    engine<AppConfig>("update_config", { config }),
-  validateWallet: (address: string) =>
-    engine<AddressInfo>("validate_wallet", { address }),
+  updateConfig: (config: AppConfig) => engine<AppConfig>("update_config", { config }),
+  validateWallet: (address: string) => engine<AddressInfo>("validate_wallet", { address }),
   coinOptions: () => engine<CoinOption[]>("coin_options"),
   validateCoinWallet: (coin: string, address: string) =>
     engine<void>("validate_coin_wallet", { coin, address }),
   poolCatalog: () => engine<PoolInfo[]>("pool_catalog"),
-  checkPool: (host: string, port: number) =>
-    engine<number>("check_pool", { host, port }),
+  checkPool: (host: string, port: number) => engine<number>("check_pool", { host, port }),
   poolAccount: () => engine<PoolAccount>("pool_account"),
   detectHardware: () => engine<HardwareInfo>("detect_hardware"),
-  installMiner: (kind: MinerKind = "xmrig") =>
-    engine<void>("install_miner", { kind }),
+  installMiner: (kind: MinerKind = "xmrig") => engine<void>("install_miner", { kind }),
   allowInDefender: () => engine<AppConfig>("allow_in_defender"),
   selectMiner: (path: string, kind: MinerKind = "xmrig") =>
     engine<AppConfig>("select_miner", { path, kind }),
@@ -663,7 +658,12 @@ export interface FleetOverview {
   powerDevices: number;
   /** Summed per algorithm only: hashrates of different algorithms never add up. */
   hashrate: { algo: string; hashrate: number; devices: number }[];
-  money: { currency: string; revenueDay: number | null; costDay: number | null; netDay: number | null }[];
+  money: {
+    currency: string;
+    revenueDay: number | null;
+    costDay: number | null;
+    netDay: number | null;
+  }[];
 }
 
 export interface DeviceGroup {
@@ -732,7 +732,13 @@ export interface FleetSettings {
 
 export interface FleetHistory {
   bucketSecs: number;
-  points: { ts: number; powerW: number | null; tempMax: number | null; revenueDay: number | null; costDay: number | null }[];
+  points: {
+    ts: number;
+    powerW: number | null;
+    tempMax: number | null;
+    revenueDay: number | null;
+    costDay: number | null;
+  }[];
   hashrate: Record<string, { ts: number; hashrate: number }[]>;
 }
 
@@ -766,7 +772,13 @@ export interface AsicStatus {
   rejected: number;
   hardwareErrors: number;
   uptimeSecs: number | null;
-  boards: { index: number; hashrate: number | null; tempC: number | null; chipTempC: number | null; chips: number | null }[];
+  boards: {
+    index: number;
+    hashrate: number | null;
+    tempC: number | null;
+    chipTempC: number | null;
+    chips: number | null;
+  }[];
   fansRpm: number[];
   tempMaxC: number | null;
   powerW: number | null;
@@ -809,8 +821,11 @@ export const fleet = {
   deleteProfile: (id: number) => call<void>("fleet_delete_profile", { id }),
   config: (id: string) => call<AppConfig>("fleet_config", { id }),
   setConfig: (id: string, config: AppConfig) => call<unknown>("fleet_set_config", { id, config }),
-  query: <T>(id: string, cmd: "logs" | "coins" | "stats" | "miners" | "telemetry" | "asic" | "audit", args?: unknown) =>
-    call<T>("fleet_query", { id, cmd, args }),
+  query: <T>(
+    id: string,
+    cmd: "logs" | "coins" | "stats" | "miners" | "telemetry" | "asic" | "audit",
+    args?: unknown,
+  ) => call<T>("fleet_query", { id, cmd, args }),
   history: (id: string | null, rangeSecs: number) =>
     call<FleetHistory>("fleet_history", { id, rangeSecs }),
   events: (sinceId = 0, limit = 200) => call<FleetEvent[]>("fleet_events", { sinceId, limit }),
@@ -822,14 +837,14 @@ export const fleet = {
 
 /** A system notification from the window (test button, updater); asks permission once. */
 export async function systemNotify(title: string, body: string) {
-  if (!(await isPermissionGranted()) && (await requestPermission()) !== "granted") throw "notify_denied";
+  if (!(await isPermissionGranted()) && (await requestPermission()) !== "granted")
+    throw "notify_denied";
   sendNotification({ title, body });
 }
 
 /** Normalise any thrown command error into a string code/message. */
 export function errorText(e: unknown): string {
   if (typeof e === "string") return e;
-  if (e && typeof e === "object" && "code" in e)
-    return String((e as { code: string }).code);
+  if (e && typeof e === "object" && "code" in e) return String((e as { code: string }).code);
   return e instanceof Error ? e.message : String(e);
 }

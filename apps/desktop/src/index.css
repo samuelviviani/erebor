@@ -90,8 +90,9 @@
   --color-danger: var(--danger);
   --color-sidebar: var(--sidebar);
   --color-nav-active: var(--nav-active);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "Segoe UI Variable", "Segoe UI",
-    Ubuntu, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Ubuntu,
+    Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
@@ -225,7 +226,6 @@ a[href] {
   box-shadow: var(--shadow);
 }
 
-
 /* ---- Motion ----------------------------------------------------------------------------
    Quiet on purpose: short fades, no bouncing, nothing that moves while idle. */
 
@@ -351,10 +351,23 @@ dialog.sheet::backdrop {
 }
 /* The unsaved-settings bar shakes when leaving is held (like Discord). */
 @keyframes shake {
-  10%, 90% { transform: translateX(-2px); }
-  20%, 80% { transform: translateX(4px); }
-  30%, 50%, 70% { transform: translateX(-7px); }
-  40%, 60% { transform: translateX(7px); }
+  10%,
+  90% {
+    transform: translateX(-2px);
+  }
+  20%,
+  80% {
+    transform: translateX(4px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-7px);
+  }
+  40%,
+  60% {
+    transform: translateX(7px);
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .shake {

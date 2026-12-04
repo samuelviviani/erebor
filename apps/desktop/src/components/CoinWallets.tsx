@@ -1,10 +1,4 @@
-import {
-  CheckCircle2,
-  CircleAlert,
-  Download,
-  ExternalLink,
-  XCircle,
-} from "lucide-react";
+import { CheckCircle2, CircleAlert, Download, ExternalLink, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   api,
@@ -21,16 +15,7 @@ import { useApp } from "../lib/store";
 import { CoinIcon } from "./CoinIcon";
 import { payoutMode } from "./PayoutChoice";
 import { MINER_LABEL } from "./shared";
-import {
-  Button,
-  cx,
-  Explain,
-  Field,
-  inputClass,
-  Modal,
-  Segmented,
-  Toggle,
-} from "./ui";
+import { Button, cx, Explain, Field, inputClass, Modal, Segmented, Toggle } from "./ui";
 
 const NO_CHOICE: CoinPoolChoice = {
   pool: "",
@@ -118,9 +103,7 @@ export function CoinSheet({
     const id = setTimeout(() => {
       api
         .validateCoinWallet(coin.id, value.trim())
-        .then(() =>
-          setState({ ok: true, msg: t("coinWallet.ok", { c: coin.name }) }),
-        )
+        .then(() => setState({ ok: true, msg: t("coinWallet.ok", { c: coin.name }) }))
         .catch((e: WalletError | string) =>
           setState({
             ok: false,
@@ -134,10 +117,11 @@ export function CoinSheet({
   // The saved pool's public balance page, when it has one.
   const balance =
     saved && savedChoice.pool !== "custom"
-    ? (
-        pools.find((p) => p.pool === savedChoice.pool) ?? pools[0]
-      )?.balanceUrl?.replace("{a}", encodeURIComponent(saved))
-    : undefined;
+      ? (pools.find((p) => p.pool === savedChoice.pool) ?? pools[0])?.balanceUrl?.replace(
+          "{a}",
+          encodeURIComponent(saved),
+        )
+      : undefined;
   const customOk = !custom || (ch.host.trim() !== "" && ch.port > 0);
   const ready = !own || (!!state?.ok && customOk);
 
@@ -190,23 +174,14 @@ export function CoinSheet({
       actions={
         <>
           {balance && (
-            <Button
-              variant="ghost"
-              className="mr-auto"
-              onClick={() => openExternal(balance)}
-            >
+            <Button variant="ghost" className="mr-auto" onClick={() => openExternal(balance)}>
               <ExternalLink className="size-4" /> {t("sheet.balance")}
             </Button>
           )}
           <Button variant="ghost" onClick={onClose}>
             {t("confirm.cancel")}
           </Button>
-          <Button
-            variant="primary"
-            onClick={save}
-            loading={saving}
-            disabled={!ready}
-          >
+          <Button variant="primary" onClick={save} loading={saving} disabled={!ready}>
             {t("wallet.save")}
           </Button>
         </>
@@ -257,9 +232,7 @@ export function CoinSheet({
               ) : (
                 <>
                   <span className="font-medium text-fg">{payout}</span> ·{" "}
-                  {c.wallet
-                    ? t(`wallet.oneLine.${mode}`)
-                    : t("coins.payout.missing")}
+                  {c.wallet ? t(`wallet.oneLine.${mode}`) : t("coins.payout.missing")}
                 </>
               )}
             </p>
@@ -313,10 +286,7 @@ function OwnRoute({
         label={t("coinWallet.address", { c: coinName })}
         hint={
           state ? (
-            <span
-              className={state.ok ? "text-go" : "text-danger"}
-              role="status"
-            >
+            <span className={state.ok ? "text-go" : "text-danger"} role="status">
               {state.ok ? (
                 <CheckCircle2 className="mr-1 inline size-3.5" />
               ) : (
@@ -434,10 +404,7 @@ function OwnRoute({
             onChange={(e) =>
               setCh({
                 ...ch,
-                port: Math.min(
-                  65535,
-                  Number(e.target.value.replace(/\D/g, "")) || 0,
-                ),
+                port: Math.min(65535, Number(e.target.value.replace(/\D/g, "")) || 0),
               })
             }
           />
@@ -507,22 +474,12 @@ function Checklist({ option }: { option: CoinOption }) {
   };
   return (
     <div>
-      <p className="mb-2 text-sm font-medium text-fg">
-        {t("req.title")}
-      </p>
+      <p className="mb-2 text-sm font-medium text-fg">{t("req.title")}</p>
       <ul className="divide-y divide-line rounded-xl border border-line">
         {option.requirements.map((r) => (
-          <li
-            key={r.kind}
-            className="flex min-h-11 items-center gap-2.5 px-3.5 py-2 text-sm"
-          >
+          <li key={r.kind} className="flex min-h-11 items-center gap-2.5 px-3.5 py-2 text-sm">
             {REQ_ICON[r.status]}
-            <span
-              className={cx(
-                "min-w-0 flex-1",
-                r.status === "ok" ? "text-muted" : "text-fg",
-              )}
-            >
+            <span className={cx("min-w-0 flex-1", r.status === "ok" ? "text-muted" : "text-fg")}>
               {text(r)}
             </span>
             {r.code === "miner_missing" && (
