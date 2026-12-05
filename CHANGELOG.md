@@ -4,6 +4,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
+- One field for payouts: a Kryptex ID or any address. Erebor works out whether it is the main payout (BTC, or LTC/DOGE/USDT via unMineable) or the wallet of the coin to mine, and asks which coin when a format fits several.
+- Fewer coins: QTC, FIRO, ZANO, XNA, KLS and RXD are gone; saved choices of them return to automatic. The thermostat is removed.
+- Coins opens with the coin mining now and the next in line; the coin choice is one card.
+- Lighter at idle: pages stop polling while the window is hidden, charts keep the last 5 minutes with no hole, one nvidia-smi streams the cards' readings, and connections to other computers are reused.
+- An ASIC told to sleep, restart or reboot stays quiet instead of raising an outage alert; an agent that shuts down cleanly shows offline without an alert.
+- Max on the graphics card gives it back its stock power limit.
+
 - A simpler sidebar: Home, Earnings, Coins and Computer under the picked computer, Devices above, and one Settings page (the computer's own settings and energy, then the app's) instead of Energy, Settings and App settings.
 - Energy curtailment for ASICs: they sleep (or go to low power) while a kWh costs more than a limit, and resume when it falls back.
 - Clicking a computer among the devices opens its Home; its name, removal and details moved to its Settings and Home.
