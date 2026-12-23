@@ -1,10 +1,19 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { Download, ExternalLink, FolderOpen, ShieldAlert, ShieldCheck } from "lucide-react";
+import {
+  Copy,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  RotateCw,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   api,
   errorText,
   openExternal,
+  type AntivirusInfo,
   type AppConfig,
   type MinerKind,
   type PoolInfo,
@@ -176,42 +185,133 @@ export function JobProgress() {
   );
 }
 
-/** Windows only: Defender quarantines every miner as "CoinMiner". Explain why and, only
- *  with the user's consent, exclude Erebor's miners folder (Windows asks for admin approval). */
-export function DefenderConsent({ onSkip }: { onSkip?: () => void }) {
+/** Steps for the third-party antivirus Windows reports (Defender exclusions don't apply). */
+function avSteps(product: string): string {
+  const p = product.toLowerCase();
+  const known = ["avast", "avg", "norton", "kaspersky", "bitdefender", "eset", "mcafee"];
+  const k = known.find((n) => p.includes(n)) ?? "generic";
+  return `av.steps.${k === "avg" ? "avast" : k}`;
+}
+
+/**
+ * Antivirus software flags every miner, official ones included. `before` (Windows, before
+ * the first download): explain why and, with consent, exclude the miners folder from
+ * Defender. Otherwise it shows only once a miner is blocked, at any time and on any
+ * system: which one, why, and how to unblock it (Defender in one click, other antivirus
+ * with their own steps). `onRetry`: the onboarding retries its own install instead.
+ */
+export function AntivirusCard({
+  before,
+  onSkip,
+  onRetry,
+}: {
+  before?: boolean;
+  onSkip?: () => void;
+  onRetry?: () => void;
+}) {
   const t = useT();
-  const { info, config, setConfig } = useAppPick("info", "config", "setConfig");
-  const [busy, setBusy] = useState(false);
-  // Windows asks for admin approval on that computer's own screen.
+  const { info, config, status, setConfig, toast } = useAppPick(
+    "info",
+    "config",
+    "status",
+    "setConfig",
+    "toast",
+  );
   const remote = useRemote();
-  if (remote || !info?.platform.startsWith("windows") || !config || config.defenderAllowed)
-    return null;
-  const allow = async () => {
+  const [busy, setBusy] = useState(false);
+  const [av, setAv] = useState<AntivirusInfo | null>(null);
+  const failed = [status?.error, status?.job?.error].includes("blocked_by_antivirus");
+  const blocked = status?.blocked ?? [];
+  const isBlocked = blocked.length > 0 || failed;
+  const windows = !!info?.platform.startsWith("windows");
+  const show = isBlocked || (before && windows && !remote && !!config && !config.defenderAllowed);
+  useEffect(() => {
+    if (show && !remote && !av) api.antivirusInfo().then(setAv, () => {});
+  }, [show, remote, av]);
+  if (!show) return null;
+
+  const third = av?.products.filter((p) => !/defender/i.test(p)) ?? [];
+  const defender = windows && !!av && third.length === 0;
+  const act = async (allowDefender: boolean) => {
     setBusy(true);
     try {
-      setConfig(await api.allowInDefender());
+      // Nothing installed to fetch again (a first install failed): allow, then retry it.
+      if (onRetry || blocked.length === 0) {
+        if (allowDefender) setConfig(await api.allowInDefender());
+        onRetry?.();
+      } else {
+        await api.repairMiners(allowDefender);
+      }
     } catch (e) {
       toastError(e);
     } finally {
       setBusy(false);
     }
   };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(av?.minersDir ?? "");
+      toast("info", t("av.copied"));
+    } catch {
+      /* clipboard unavailable: the path stays selectable */
+    }
+  };
+  const names = blocked.map((k) => MINER_LABEL[k]).join(", ") || t("av.theMiner");
   return (
-    <Notice tone="warn">
+    <Notice tone={isBlocked ? "err" : "warn"}>
       <p className="flex items-center gap-2 font-medium">
-        <ShieldAlert className="size-4 shrink-0 text-warn" /> {t("defender.title")}
+        <ShieldAlert className={`size-4 shrink-0 ${isBlocked ? "text-danger" : "text-warn"}`} />
+        {isBlocked ? t("av.blocked.title", { m: names }) : t("av.before.title")}
       </p>
-      <p className="mt-1 text-muted">{t("defender.body")}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button variant="default" onClick={allow} loading={busy}>
-          <ShieldCheck className="size-4" /> {t("defender.allow")}
-        </Button>
-        {onSkip && (
-          <Button variant="ghost" onClick={onSkip} disabled={busy}>
-            {t("defender.skip")}
-          </Button>
-        )}
-      </div>
+      <p className="mt-1 text-muted">{isBlocked ? t("av.blocked.body") : t("av.before.body")}</p>
+      <details className="mt-2 text-muted">
+        <summary className="cursor-pointer text-fg">{t("av.why")}</summary>
+        <ul className="mt-1 list-disc space-y-1 pl-5">
+          <li>{t("av.why.1")}</li>
+          <li>{t("av.why.2")}</li>
+          {windows && <li>{t("av.why.3")}</li>}
+          <li>{t("av.why.4")}</li>
+        </ul>
+      </details>
+      {remote ? (
+        <p className="mt-2">{t("av.remote")}</p>
+      ) : (
+        av &&
+        !defender && (
+          <div className="mt-2 space-y-1">
+            <p>{third.length ? t("av.third", { p: third.join(", ") }) : t("av.other")}</p>
+            {third.length > 0 && <p className="text-muted">{t(avSteps(third[0]))}</p>}
+            <code className="block select-all break-all rounded bg-surface-2 px-2 py-1 text-xs">
+              {av.minersDir}
+            </code>
+          </div>
+        )
+      )}
+      {!remote && av && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {defender ? (
+            <Button variant="default" onClick={() => act(true)} loading={busy}>
+              <ShieldCheck className="size-4" /> {isBlocked ? t("av.repair") : t("av.allow")}
+            </Button>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={copy}>
+                <Copy className="size-4" /> {t("av.copy")}
+              </Button>
+              {isBlocked && (
+                <Button variant="default" onClick={() => act(false)} loading={busy}>
+                  <RotateCw className="size-4" /> {t("av.retry")}
+                </Button>
+              )}
+            </>
+          )}
+          {onSkip && !isBlocked && (
+            <Button variant="ghost" onClick={onSkip} disabled={busy}>
+              {t("av.skip")}
+            </Button>
+          )}
+        </div>
+      )}
     </Notice>
   );
 }
@@ -220,7 +320,6 @@ export const MINER_LABEL: Record<MinerKind, string> = {
   xmrig: "XMRig",
   srbminer: "SRBMiner-MULTI",
   lolminer: "lolMiner",
-  cpuminer: "cpuminer-opt",
 };
 
 /** Install the pinned, hash-verified miner or select an existing binary. */

@@ -2,7 +2,7 @@
 
 Between a controller (Erebor Desktop, `erebor devices`) and `erebor-agent`. Implemented in
 `crates/erebor-core/src/remote/` (`server.rs`, `client.rs`); shared types in
-`crates/erebor-core/src/fleet.rs` (`Telemetry`, `Snapshot`) and `asic.rs` (`AsicStatus`).
+`crates/erebor-core/src/fleet.rs` (`Telemetry`, `Snapshot`).
 
 ## Transport and trust
 
@@ -43,7 +43,7 @@ timeout 300 s.
 Request:
 
 ```json
-{"v": 1, "id": "9f2c1a7e5b3d0c11", "ts": 1795680000, "cmd": "mining.start", "args": {}}
+{ "v": 1, "id": "9f2c1a7e5b3d0c11", "ts": 1795680000, "cmd": "mining.start", "args": {} }
 ```
 
 Reply (`id` echoed): `{"id": "…", "ok": <value>}` or `{"id": "…", "err": "<error code>"}`.
@@ -56,8 +56,16 @@ can't be replayed later; inside a connection TLS already prevents replay.
 `hello` is answered for any `v` and any peer:
 
 ```json
-{"protocol": 1, "minProtocol": 1, "agentVersion": "0.1.7", "deviceId": "…",
- "paired": true, "pairing": false, "controller": false, "time": 1795680000}
+{
+  "protocol": 1,
+  "minProtocol": 1,
+  "agentVersion": "0.1.7",
+  "deviceId": "…",
+  "paired": true,
+  "pairing": false,
+  "controller": false,
+  "time": 1795680000
+}
 ```
 
 The client speaks `min(its protocol, agent protocol)` and refuses agents whose range doesn't
@@ -84,7 +92,7 @@ proof(role) = hex(HMAC-SHA256(key = code, "erebor-pair-v1|" + role + "|" + agent
 1. Controller connects without a pin, learns `agentFp`; its own `controllerFp` is the TLS
    client certificate.
 2. → `{"cmd":"pair","args":{"name":"Laptop","proof": proof("controller")}}`
-3. Agent recomputes with the fingerprints *it* sees; mismatch → `pairing_failed` (attempt
+3. Agent recomputes with the fingerprints _it_ sees; mismatch → `pairing_failed` (attempt
    counted). Match → controller trusted, code deleted, reply
    `{"proof": proof("agent"), "device": {"id","name"}}`.
 4. Controller checks the agent's proof (`pairing_agent_proof_invalid`), then pins `agentFp`.
@@ -98,34 +106,30 @@ Unauthenticated: `hello`, `pair`. Any other command from an untrusted certificat
 `unauthorized`, the connection is closed, the attempt is audited and counted (10 failures in
 10 minutes lock that address out).
 
-| Command | Args | Result | REST equivalent |
-|---|---|---|---|
-| `device` | | `{device, hostname, agentVersion, protocol, fingerprint, hardware, gateway}` | `GET /api/v1/device` |
-| `health` | | `{status:"ok", agentVersion, protocol, uptimeSecs}` | `GET /api/v1/health` |
-| `hardware` | `{refresh?}` | `HardwareInfo` (cached 10 min) | `GET /api/v1/hardware` |
-| `telemetry` | | `Telemetry` (below) | `GET /api/v1/telemetry` |
-| `mining.status` | | `Snapshot` | `GET /api/v1/mining/status` |
-| `mining.config` | | the configuration (`config.json` shape) | `GET /api/v1/mining/config` |
-| `mining.config.set` | `{config}` | `{state:"completed", config}`; validated by the engine, miner paths and local-only fields kept | `PUT /api/v1/mining/config` |
-| `mining.start` / `.stop` / `.restart` | | `{state:"completed", changed, snapshot}`; error if the engine didn't reach the state | `POST /api/v1/mining/{start,stop,restart}` |
-| `miners` | | per miner: `kind, installed, version, verified, pinnedVersion, availableHere` | `GET /api/v1/miners` |
-| `miners.install` | `{kind}` | `{state:"accepted"}` (pinned, SHA-256-verified build; progress in `snapshot.job`) | |
-| `coins` | | coin options with blockers and estimates | |
-| `logs` | | miner log lines | `GET /api/v1/logs` |
-| `stats` | `{rangeSecs}` | statistics report | |
-| `engine` | `{cmd, args}` | the result of that engine command (`rpc::call`), as on the computer itself; `not_allowed_remotely` outside `REMOTE_ENGINE` (`remote/server.rs`). Lets a controller show every desktop page for this computer | |
-| `controller` | `{cmd, args}` | the result of that `fleet_*` command run by the device controller next to this agent (`hello.controller`: the agent runs one), as the desktop app runs it locally; `no_controller` without one, `not_allowed_remotely` for `fleet_export`/`fleet_import`. Lets a laptop or phone use a farm's always-on controller | |
-| `device.rename` | `{name}` | device | |
-| `asics` | | `AsicStatus[]` of the ASICs this gateway watches | |
-| `asics.add` / `.remove` | `{asic:{host,port,name}}` / `{id}` | status / null; private IPs only | |
-| `asics.action` | `{id, action:{action:"restart"} \| {action:"setPool",url,user,password} \| {action:"switchPool",index}}` | `{state:"accepted"\|"completed"}` | |
-| `asics.scan` | `{cidr, port?}` | found `{host,port}`; private, ≤ /22 | |
-| `p2p` | `{id}` (the controller's iroh id) | `{id, enabled}`: the agent's iroh id; the caller may now connect p2p | |
-| `push.register` | `{token}` (an Expo push token, or `null`) | `null`; the agent pushes its warnings and errors to that phone too (`notify::expo`), at most once per code every 10 minutes, never in quiet hours. Kept with the controller, dropped when it is revoked; anything not shaped like `ExponentPushToken[…]` is `invalid_push_token` | |
-| `controllers` | | trusted controllers (short fingerprints) | |
-| `audit` | | last 200 audit entries | |
-| `unpair` | | removes the calling controller | |
-| `subscribe` | `{intervalSecs?}` (1–60, default 3) | `null`, then events | WebSocket equivalent |
+| Command                               | Args                                      | Result                                                                                                                                                                                                                                                                                                             | REST equivalent                            |
+| ------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| `device`                              |                                           | `{device, hostname, agentVersion, protocol, fingerprint, hardware}`                                                                                                                                                                                                                                                | `GET /api/v1/device`                       |
+| `health`                              |                                           | `{status:"ok", agentVersion, protocol, uptimeSecs}`                                                                                                                                                                                                                                                                | `GET /api/v1/health`                       |
+| `hardware`                            | `{refresh?}`                              | `HardwareInfo` (cached 10 min)                                                                                                                                                                                                                                                                                     | `GET /api/v1/hardware`                     |
+| `telemetry`                           |                                           | `Telemetry` (below)                                                                                                                                                                                                                                                                                                | `GET /api/v1/telemetry`                    |
+| `mining.status`                       |                                           | `Snapshot`                                                                                                                                                                                                                                                                                                         | `GET /api/v1/mining/status`                |
+| `mining.config`                       |                                           | the configuration (`config.json` shape)                                                                                                                                                                                                                                                                            | `GET /api/v1/mining/config`                |
+| `mining.config.set`                   | `{config}`                                | `{state:"completed", config}`; validated by the engine, miner paths and local-only fields kept                                                                                                                                                                                                                     | `PUT /api/v1/mining/config`                |
+| `mining.start` / `.stop` / `.restart` |                                           | `{state:"completed", changed, snapshot}`; error if the engine didn't reach the state                                                                                                                                                                                                                               | `POST /api/v1/mining/{start,stop,restart}` |
+| `miners`                              |                                           | per miner: `kind, installed, version, verified, pinnedVersion, availableHere`                                                                                                                                                                                                                                      | `GET /api/v1/miners`                       |
+| `miners.install`                      | `{kind}`                                  | `{state:"accepted"}` (pinned, SHA-256-verified build; progress in `snapshot.job`)                                                                                                                                                                                                                                  |                                            |
+| `coins`                               |                                           | coin options with blockers and estimates                                                                                                                                                                                                                                                                           |                                            |
+| `logs`                                |                                           | miner log lines                                                                                                                                                                                                                                                                                                    | `GET /api/v1/logs`                         |
+| `stats`                               | `{rangeSecs}`                             | statistics report                                                                                                                                                                                                                                                                                                  |                                            |
+| `engine`                              | `{cmd, args}`                             | the result of that engine command (`rpc::call`), as on the computer itself; `not_allowed_remotely` outside `REMOTE_ENGINE` (`remote/server.rs`). Lets a controller show every desktop page for this computer                                                                                                       |                                            |
+| `controller`                          | `{cmd, args}`                             | the result of that `fleet_*` command run by the device controller next to this agent (`hello.controller`: the agent runs one), as the desktop app runs it locally; `no_controller` without one, `not_allowed_remotely` for `fleet_export`/`fleet_import`. Lets a laptop or phone use a farm's always-on controller |                                            |
+| `device.rename`                       | `{name}`                                  | device                                                                                                                                                                                                                                                                                                             |                                            |
+| `p2p`                                 | `{id}` (the controller's iroh id)         | `{id, enabled}`: the agent's iroh id; the caller may now connect p2p                                                                                                                                                                                                                                               |                                            |
+| `push.register`                       | `{token}` (an Expo push token, or `null`) | `null`; the agent pushes its warnings and errors to that phone too (`notify::expo`), at most once per code every 10 minutes, never in quiet hours. Kept with the controller, dropped when it is revoked; anything not shaped like `ExponentPushToken[…]` is `invalid_push_token`                                   |                                            |
+| `controllers`                         |                                           | trusted controllers (short fingerprints)                                                                                                                                                                                                                                                                           |                                            |
+| `audit`                               |                                           | last 200 audit entries                                                                                                                                                                                                                                                                                             |                                            |
+| `unpair`                              |                                           | removes the calling controller                                                                                                                                                                                                                                                                                     |                                            |
+| `subscribe`                           | `{intervalSecs?}` (1–60, default 3)       | `null`, then events                                                                                                                                                                                                                                                                                                | WebSocket equivalent                       |
 
 Anything else: `unknown_command`. There is no command that runs a shell, reads or writes an
 arbitrary file, or chooses an executable.
@@ -145,7 +149,6 @@ the controller then shows it offline without an alert).
 {"event": "telemetry", "ts": 1795680000, "device": "<device id>", "data": <Telemetry>}
 {"event": "state", "ts": …, "device": "…", "data": {"from": "stopped", "to": "running"}}
 {"event": "alert", "ts": …, "device": "…", "data": {"id", "ts", "level", "code", "detail"}}
-{"event": "asics", "ts": …, "device": "…", "data": [<AsicStatus>…]}
 ```
 
 Controllers keep one stream per agent and reconnect with exponential backoff (1 s → 60 s)

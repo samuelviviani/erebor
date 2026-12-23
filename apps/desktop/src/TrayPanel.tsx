@@ -1,14 +1,11 @@
 import {
   ChevronRight,
-  Cpu,
   Gauge,
   LayoutDashboard,
   Monitor,
-  Play,
   Power,
   Server,
   Settings,
-  Square,
   type LucideIcon,
 } from "lucide-react";
 import { Kbd } from "./components/shadcn/kbd";
@@ -21,8 +18,8 @@ import {
   type ReactNode,
 } from "react";
 import { cx, Tip } from "./components/ui";
+import { LEVEL_TONE, LEVELS, ModeIcon, RunIcon } from "./components/MiningControls";
 import { feeLeft } from "./components/MinerStatus";
-import { MODES } from "./components/ModeSelector";
 import {
   api,
   errorText,
@@ -173,7 +170,7 @@ export default function TrayPanel() {
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
         <Figure label={t(net != null || m?.revenueDay == null ? "tray.net" : "tray.revenue")}>
-          <span className={cx(net != null && (net >= 0 ? "text-go" : "text-danger"))}>
+          <span className={cx(net != null && net < 0 && "text-danger")}>
             {money(net ?? m?.revenueDay, m?.currency ?? currency, locale)}
           </span>
         </Figure>
@@ -209,17 +206,17 @@ export default function TrayPanel() {
           <section>
             <div className="mb-1.5 flex items-baseline justify-between text-xs">
               <span className="text-muted">{t("nav.devices")}</span>
-              <span className="text-go">{t("tray.online", { n: o?.online ?? 0 })}</span>
+              <span className="text-muted">{t("tray.online", { n: o?.online ?? 0 })}</span>
             </div>
             <ul className="-mx-2">
               {sortDevices(devices)
                 .slice(0, MAX_DEVICES)
                 .map((d) => (
-                  <DeviceLine key={d.id} d={d} onOpen={() => open("device", d.id)} />
+                  <DeviceLine key={d.id} d={d} onOpen={() => open("dashboard", d.id)} />
                 ))}
               {devices.length > MAX_DEVICES && (
                 <li>
-                  <Row onClick={() => open("devices")}>
+                  <Row onClick={() => open("dashboard")}>
                     <span className="text-muted">{t("tray.all", { n: devices.length })}</span>
                     <ChevronRight className="ml-auto size-4 text-faint" aria-hidden />
                   </Row>
@@ -253,19 +250,19 @@ export default function TrayPanel() {
               </Row>
               {modes && (
                 <div role="radiogroup" aria-label={t("home.mode")} className="flex flex-col pl-6">
-                  {(["eco", "balanced", "performance"] as const).map((p) => {
-                    const Icon = MODES[p].icon;
+                  {LEVELS.map((p) => {
                     return (
                       <Row
                         key={p}
                         role="radio"
+                        className="mode"
                         aria-checked={preset === p}
                         disabled={busy}
                         onClick={() => setMode(p)}
                       >
-                        <Icon
-                          className={cx("size-4", preset === p ? MODES[p].text : "text-faint")}
-                          aria-hidden
+                        <ModeIcon
+                          level={p}
+                          className={cx("size-4", preset === p ? LEVEL_TONE[p] : "text-faint")}
                         />
                         <span className={cx(preset !== p && "text-muted")}>
                           {t(`hw.mode.${p}`)}
@@ -283,12 +280,8 @@ export default function TrayPanel() {
               onClick={() => act(on ? api.stopMining : api.startMining)}
               className="press flex h-10 items-center justify-center gap-2 rounded-xl bg-fg/10 text-sm font-medium transition-colors hover:bg-fg/15 disabled:opacity-60"
             >
-              {on ? (
-                <Square className="size-3.5" aria-hidden />
-              ) : (
-                <Play className="size-3.5" aria-hidden />
-              )}
-              {busy ? "…" : t(on ? "dash.stop.long" : "dash.start.long")}
+              <RunIcon active={on} busy={busy} className="size-4" />
+              {t(on ? "dash.stop.long" : "dash.start.long")}
             </button>
             {error && (
               <p role="alert" className="text-xs text-danger">
@@ -363,7 +356,6 @@ const KIND_ICON: Partial<Record<DeviceRow["kind"], LucideIcon>> = {
   server: Server,
   gpu_rig: Server,
   cpu_rig: Server,
-  asic: Cpu,
 };
 
 function DeviceLine({ d, onOpen }: { d: DeviceRow; onOpen: () => void }) {

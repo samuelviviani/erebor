@@ -1,5 +1,4 @@
-//! External miner adapter: SRBMiner-MULTI, lolMiner and cpuminer-opt (see `lolminer`,
-//! `cpuminer`). Both are closed-source
+//! External miner adapter: SRBMiner-MULTI and lolMiner (see `lolminer`). Both are closed-source
 //! freeware with their own developer fee per algorithm; Erebor downloads the official
 //! release and runs it unmodified, as a separate process, with fixed arguments and no shell.
 //!
@@ -193,7 +192,6 @@ impl MinerAdapter for ExternalMiner {
         let cwd = self.binary.parent().unwrap_or(&self.work_dir).to_path_buf();
         let args = match self.kind {
             MinerKind::Lolminer => crate::lolminer::args(spec, self.api_port),
-            MinerKind::Cpuminer => crate::cpuminer::args(spec, self.api_port),
             _ => args(spec, self.api_port),
         };
         let mut child = command(&self.binary)
@@ -226,9 +224,6 @@ impl MinerAdapter for ExternalMiner {
     }
 
     fn stats(&mut self) -> Result<MinerStats, String> {
-        if self.kind == MinerKind::Cpuminer {
-            return crate::cpuminer::query(self.api_port);
-        }
         let v = crate::get_json(&self.http, &format!("http://127.0.0.1:{}/", self.api_port))?;
         Ok(match self.kind {
             MinerKind::Lolminer => crate::lolminer::parse_stats(&v),

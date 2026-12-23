@@ -6,7 +6,7 @@ use super::*;
 #[command(
     name = "erebor",
     version,
-    about = "Erebor · mining on this computer",
+    about = "Erebor · mining on this computer and the other computers it manages",
     styles = ui::HELP,
     // Only the everyday commands (ui::MAIN); the rest is in `erebor advanced`.
     before_help = ui::main_help(),
@@ -27,14 +27,22 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub(crate) enum Cmd {
-    /// Start mining. Erebor keeps running in the background after this terminal closes.
-    Start,
-    /// Every command not in `erebor --help`: other devices, settings by name, pools…
+    /// Start mining (this computer, or --device/--all). Erebor keeps running in the
+    /// background after this terminal closes.
+    Start(#[command(flatten)] fleet::Target),
+    /// Every command not in `erebor --help`: settings by name, pools, miners…
     Advanced,
-    /// Stop mining.
-    Stop,
-    /// Mining state, hashrate, pool, shares, temperature, power.
-    Status,
+    /// Stop mining (this computer, or --device/--all).
+    Stop(#[command(flatten)] fleet::Target),
+    /// Stop and start mining again (this computer, or --device/--all).
+    Restart(#[command(flatten)] fleet::Target),
+    /// Pause mining: the miner stays loaded, resume is instant. This computer only.
+    Pause,
+    /// Resume paused mining. This computer only.
+    Resume,
+    /// State, hashrate, pool, shares, temperature, power: this computer, or a table of
+    /// --device/--all.
+    Status(#[command(flatten)] fleet::Target),
     /// Live dashboard: hashrate, earnings, temperatures, controls.
     #[command(visible_alias = "dashboard")]
     Monitor,
@@ -64,6 +72,9 @@ pub(crate) enum Cmd {
     },
     /// Coins this computer can mine, with hashrate and estimated earnings.
     Coins {
+        /// Also name the coins this computer can't mine.
+        #[arg(long)]
+        all: bool,
         #[command(subcommand)]
         cmd: Option<CoinsCmd>,
     },
@@ -74,13 +85,16 @@ pub(crate) enum Cmd {
         #[arg(long, default_value_t = 30)]
         days: u32,
     },
-    /// The engine log (the last lines kept in memory).
+    /// The engine log (the last lines kept in memory), or the miner log of another device.
     Logs {
-        /// Keep printing new lines.
-        #[arg(short, long)]
+        /// Another device (name or id).
+        device: Option<String>,
+        /// Keep printing new lines (this computer).
+        #[arg(short, long, conflicts_with = "device")]
         follow: bool,
     },
-    /// Start, stop, pause, resume or restart mining.
+    /// Old spelling of start/stop/restart/pause/resume/status, kept for scripts.
+    #[command(hide = true)]
     Mining {
         #[command(subcommand)]
         action: MiningCmd,
@@ -102,11 +116,10 @@ pub(crate) enum Cmd {
     },
     /// Demo mode: a simulated miner, no CPU/GPU mining, no network.
     Demo { state: OnOff },
-    /// The graphics cards' power limit: `gpu allow` lets Erebor set it (Linux, asks the
-    /// administrator password once).
+    /// The graphics cards and their power limit. Without a subcommand: how they are now.
     Gpu {
         #[command(subcommand)]
-        cmd: GpuCmd,
+        cmd: Option<GpuCmd>,
     },
     /// Miner programs (pinned releases, SHA-256 verified).
     Miner {
@@ -118,23 +131,13 @@ pub(crate) enum Cmd {
         #[command(subcommand)]
         cmd: DeviceCmd,
     },
-    /// Other computers, servers, rigs and ASICs managed from here (pairing, state,
+    /// Other computers, servers and rigs managed from here (pairing, state,
     /// logs, export). Without a subcommand: the list.
     Devices {
         #[command(subcommand)]
         cmd: Option<fleet::DevicesCmd>,
     },
-    /// Device groups ("GPU rigs", "ASIC farm", …).
-    Groups {
-        #[command(subcommand)]
-        cmd: Option<fleet::GroupsCmd>,
-    },
-    /// Reusable mining setups applied to many devices at once.
-    Profiles {
-        #[command(subcommand)]
-        cmd: Option<fleet::ProfilesCmd>,
-    },
-    /// Run a simulated infrastructure (demo agents, ASIC simulators) to try device
+    /// Run a simulated infrastructure (demo agents) to try device
     /// management without hardware. Nothing mines. Ctrl-C stops it.
     Sim {
         /// Pair everything into this computer's device list (removed again on exit).
@@ -143,7 +146,7 @@ pub(crate) enum Cmd {
         /// Keep the simulated devices in the list after exit.
         #[arg(long)]
         keep: bool,
-        /// First of the local ports used (agents +1…, ASICs +101…).
+        /// First of the local ports used (agents +1…).
         #[arg(long, default_value_t = 17420)]
         base_port: u16,
     },
@@ -162,15 +165,18 @@ pub(crate) enum ConfigCmd {
 
 #[derive(Subcommand, Debug)]
 pub(crate) enum CoinsCmd {
-    /// Every coin, its algorithm, hashrate here and estimated earnings (the default).
+    /// What this computer can mine, with hashrate and estimated earnings (the default).
     List,
+    /// Forget a coin's measured speed: it is measured again the next time it is mined
+    /// (after changing clocks, cooling or the card).
+    Remeasure { coin: String },
     /// Mine this coin (`auto`: the most profitable, switching by itself).
     Set { coin: String },
 }
 
 #[derive(Subcommand, Debug, Clone)]
 pub(crate) enum MiningCmd {
-    /// Start mining (this computer, or --device/--group/--all).
+    /// Start mining (this computer, or --device/--all).
     Start(#[command(flatten)] fleet::Target),
     /// Stop mining.
     Stop(#[command(flatten)] fleet::Target),
@@ -180,7 +186,7 @@ pub(crate) enum MiningCmd {
     Resume,
     /// Stop and start again.
     Restart(#[command(flatten)] fleet::Target),
-    /// Mining state of this computer, or of --device/--group/--all.
+    /// Mining state of this computer, or of --device/--all.
     Status(#[command(flatten)] fleet::Target),
 }
 
@@ -267,7 +273,6 @@ pub(crate) enum Kind {
     Xmrig,
     Srbminer,
     Lolminer,
-    Cpuminer,
 }
 
 #[derive(Subcommand, Debug)]
@@ -286,7 +291,17 @@ pub(crate) enum OnOff {
 
 #[derive(Subcommand, Debug)]
 pub(crate) enum GpuCmd {
+    /// The cards, what they draw and their power limit (the default).
+    Show,
+    /// Set the power limit of every card while mining: watts, or `off` for stock power.
+    Limit { watts: String },
+    /// Find the limit that earns most: tries 5 of them in about 15 minutes, while mining.
+    Tune {
+        /// Stop the search and go back to the previous limit.
+        #[arg(long)]
+        stop: bool,
+    },
     /// Let Erebor set the NVIDIA power limit itself: installs a root helper that can only
-    /// do that, and a sudoers rule for it (asks the administrator password once).
+    /// do that, and a sudoers rule for it (Linux, asks the administrator password once).
     Allow,
 }

@@ -10,7 +10,6 @@ const UPDATE = {
   xmrig: (v) => `node scripts/update-xmrig-manifest.mjs ${v.replace(/^v/, "")}`,
   srbminer: (v) => `node scripts/update-srbminer-manifest.mjs ${v}`,
   lolminer: (v) => `node scripts/update-github-manifest.mjs lolminer ${v}`,
-  cpuminer: (v) => `node scripts/update-github-manifest.mjs cpuminer ${v}`,
 };
 const bare = (v) => v.replace(/^v/, "");
 

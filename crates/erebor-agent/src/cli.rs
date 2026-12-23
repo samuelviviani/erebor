@@ -4,7 +4,7 @@ use crate as agent;
 use serde_json::Value;
 use std::path::PathBuf;
 
-const USAGE: &str = "usage: erebor-agent [start|setup|init|pair|status|controllers|revoke|rotate-key|disable|asic] [--data-dir DIR] [--json]\n       erebor-agent --help";
+const USAGE: &str = "usage: erebor-agent [start|setup|init|pair|status|controllers|revoke|rotate-key|disable] [--data-dir DIR] [--json]\n       erebor-agent --help";
 
 /// The `erebor-agent` command line (also `erebor` when started through an
 /// `erebor-agent` symlink, as the release packages install it).
@@ -123,14 +123,6 @@ pub fn cli(args: impl Iterator<Item = String>) {
             |i| serde_json::json!({"fingerprint": erebor_core::remote::short_fp(&i.fingerprint)}),
         ),
         ["disable"] => agent::disable(&dir),
-        ["asic", "add", ip] => agent::asic_add(
-            &dir,
-            ip,
-            opt("port").and_then(|p| p.parse().ok()).unwrap_or(0),
-            &opt("name").unwrap_or_default(),
-        ),
-        ["asic", "remove", ip] => agent::asic_remove(&dir, ip),
-        ["asic", "list"] => Ok(agent::remote_status(&dir)["asics"].clone()),
         _ => exit_usage(),
     };
     match r {
@@ -224,10 +216,6 @@ fn print_human(cmd: &str, v: &Value) {
                     c["fingerprint"].as_str().unwrap_or(""),
                     c["name"].as_str().unwrap_or("")
                 );
-            }
-            let a = v["asics"].as_array().map_or(0, |a| a.len());
-            if a > 0 {
-                println!("ASICs (gateway): {a}");
             }
         }
         "controllers" => {

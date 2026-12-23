@@ -73,6 +73,21 @@ pub fn allowed() -> bool {
             .is_ok_and(|o| o.status.success())
 }
 
+/// Whether a power limit has no effect on these cards until the user allows Erebor to set
+/// it: Linux, an NVIDIA card, not root and no helper yet.
+pub fn needs_allow(gpu_names: &[String]) -> bool {
+    #[cfg(unix)]
+    // SAFETY: no arguments, cannot fail.
+    if unsafe { libc::geteuid() } == 0 {
+        return false;
+    }
+    cfg!(target_os = "linux")
+        && gpu_names
+            .iter()
+            .any(|n| n.to_ascii_uppercase().contains("NVIDIA"))
+        && !allowed()
+}
+
 /// Install the helper and the rule as administrator. `prompt`: "pkexec" (the system's
 /// password window, from the app) or "sudo" (a terminal, `erebor gpu allow`).
 pub fn allow(prompt: &str) -> Result<(), String> {

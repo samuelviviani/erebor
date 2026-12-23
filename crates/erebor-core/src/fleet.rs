@@ -62,6 +62,12 @@ pub fn device(data_dir: &Path) -> Result<Device, String> {
     Ok(d)
 }
 
+/// This computer's name on the pool: the same as in the device list.
+pub fn pool_name(data_dir: &Path) -> String {
+    let name = device(data_dir).map_or_else(|_| crate::rpc::hostname(), |d| d.name);
+    crate::config::worker_name(&name)
+}
+
 pub fn set_name(data_dir: &Path, name: &str) -> Result<Device, String> {
     let name = name.trim();
     if !valid_name(name) {
@@ -159,8 +165,8 @@ pub struct Snapshot {
     pub power_source: String,
     pub dev_fee: DevFeeSummary,
     pub earnings: Option<EarningsSummary>,
-    /// Electricity price per kWh in use now (its Energy settings: price, bands, solar,
-    /// heating), in the earnings' currency; `null` when none is set.
+    /// Electricity price per kWh in use now (its Energy settings: price, bands,
+    /// solar), in the earnings' currency; `null` when none is set.
     pub energy_price: Option<f64>,
     /// Its own temperature limit (`safety.maxTempC`): mining pauses above it.
     pub max_temp_c: Option<f32>,
@@ -168,6 +174,14 @@ pub struct Snapshot {
     pub alerts: Option<crate::config::Alerts>,
     pub restart_in_secs: Option<u64>,
     pub job: Option<JobSummary>,
+    /// Mining is on but waiting: "in_use", "app" or "unprofitable".
+    pub held: Option<String>,
+    /// Speed as a percentage of this computer's normal one, while it is below it.
+    pub slow_percent: Option<f64>,
+    /// Power limit set in Erebor (W per graphics card), and the one the driver enforces
+    /// when it is another (no permission yet, or changed by another program).
+    pub gpu_power_limit_w: Option<u32>,
+    pub gpu_power_enforced_w: Option<f64>,
 }
 
 fn tag<T: Serialize>(v: T) -> String {
@@ -241,6 +255,10 @@ impl Snapshot {
                 done: j.done,
                 error: j.error.clone(),
             }),
+            held: s.held.map(Into::into),
+            slow_percent: s.slow_percent,
+            gpu_power_limit_w: c.performance.gpu_power_limit_w,
+            gpu_power_enforced_w: s.outside.gpu_limit_ignored.map(|(_, w)| w),
         }
     }
 
@@ -310,6 +328,8 @@ pub struct Telemetry {
     pub mem_used_bytes: Option<u64>,
     pub mem_total_bytes: Option<u64>,
     pub gpus: Vec<GpuTelemetry>,
+    /// Linux without a desktop installed: a server.
+    pub headless: bool,
     pub snapshot: Snapshot,
     /// Demo miner: simulated values, never real mining.
     pub simulated: bool,
@@ -362,6 +382,13 @@ pub fn primary_address() -> Option<String> {
     Some(s.local_addr().ok()?.ip().to_string())
 }
 
+fn headless() -> bool {
+    cfg!(target_os = "linux")
+        && !["xsessions", "wayland-sessions"]
+            .iter()
+            .any(|d| Path::new("/usr/share").join(d).exists())
+}
+
 impl Telemetry {
     pub fn new(s: &Status, c: &AppConfig, device: Device, hw: &HardwareInfo) -> Self {
         let h = &s.hardware;
@@ -402,6 +429,7 @@ impl Telemetry {
                     hashrate: s.gpus.get(i).and_then(|r| r.hashrate),
                 })
                 .collect(),
+            headless: headless(),
             snapshot: Snapshot::new(s, c),
             simulated: s.demo,
             recent_errors: s

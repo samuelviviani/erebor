@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-// Pin an official lolMiner or cpuminer-opt release in crates/erebor-core/<miner>-manifest.json.
+// Pin an official lolMiner release in crates/erebor-core/lolminer-manifest.json.
 // GitHub publishes a SHA-256 digest for every release asset: each archive is downloaded
 // from the official release, its SHA-256 checked against GitHub's, and recorded.
 // Erebor verifies that SHA-256 on every install.
 //
 //   node scripts/update-github-manifest.mjs lolminer 1.98a
-//   node scripts/update-github-manifest.mjs cpuminer v26.1
 //
 // Review the resulting diff before committing.
 import { createHash } from "node:crypto";
@@ -20,15 +19,10 @@ const MINERS = {
       "windows-x86_64": `lolMiner_v${v}_Win64.zip`,
     }),
   },
-  // Windows builds only upstream (Linux users build from source).
-  cpuminer: {
-    repo: "JayDDee/cpuminer-opt",
-    assets: (v) => ({ "windows-x86_64": `cpuminer-opt-${v.replace(/^v/, "")}-windows.zip` }),
-  },
 };
 const [miner, version] = process.argv.slice(2);
 if (!MINERS[miner] || !/^v?\d+\.\d+[a-z]?$/.test(version ?? "")) {
-  console.error("usage: update-github-manifest.mjs <lolminer|cpuminer> <version>");
+  console.error("usage: update-github-manifest.mjs <lolminer> <version>");
   process.exit(1);
 }
 const { repo } = MINERS[miner];

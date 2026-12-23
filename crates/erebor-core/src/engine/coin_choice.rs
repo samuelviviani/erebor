@@ -3,6 +3,20 @@
 
 use super::*;
 
+/// What a coin brings in per day (BTC), before and after electricity.
+#[derive(Debug, Clone)]
+pub(super) struct DayValue {
+    pub gross: f64,
+    /// After Erebor's fee and electricity; `gross` when the cost isn't known (`priced`).
+    pub net: f64,
+    pub priced: bool,
+}
+
+/// Same algorithm on the same part of the computer: same speed and draw.
+fn same_work(a: &Coin, b: &Coin) -> bool {
+    a.algo == b.algo && a.device == b.device
+}
+
 impl Engine {
     /// Why `coin` cannot be mined here, if so.
     pub(super) fn payout(&self) -> Option<AddressKind> {
@@ -57,8 +71,8 @@ impl Engine {
         } else {
             out.push(Requirement {
                 kind: "hardware",
-                status: if coin.asic { "warn" } else { "ok" },
-                code: if coin.asic { "asic" } else { "cpu" },
+                status: "ok",
+                code: "cpu",
             });
             let missing = self.no_build(coin);
             out.push(req(
@@ -88,8 +102,8 @@ impl Engine {
         out
     }
 
-    /// A processor coin whose miner has no official build for this system (cpuminer-opt
-    /// outside Windows) and none picked by hand: why, as the user reads it.
+    /// A processor coin whose miner has no official build for this system and none
+    /// picked by hand: why, as the user reads it.
     fn no_build(&self, coin: &Coin) -> Option<&'static str> {
         let built = install::manifest_for(coin.miner)
             .asset_for_platform()
@@ -97,8 +111,6 @@ impl Engine {
             || self.config.miner_for(coin.miner).path.is_some();
         if built || self.config.demo_mode {
             None
-        } else if coin.miner == MinerKind::Cpuminer {
-            Some("windows_only")
         } else {
             Some("platform_unsupported")
         }
@@ -119,44 +131,46 @@ impl Engine {
         }
     }
 
-    /// Best (coin, payout) for BTC on this PC, among measured coins, each valued with
-    /// that payout's pool fee. Ties go to Kryptex (it lists every coin).
+    /// Best (coin, payout) for BTC on this PC after electricity, among measured coins, each
+    /// valued with that payout's pool fee. Ties go to Kryptex (it lists every coin).
     pub(super) fn advice(&self) -> Advice {
         let gpu = coins::COINS
             .iter()
             .any(|c| c.device == Device::Gpu && self.hardware_blocker(c).is_none());
         let device = if gpu { Device::Gpu } else { Device::Cpu };
-        let mut best: Option<(&Coin, &'static str, f64)> = None;
+        let mut best: Option<(&Coin, &'static str, DayValue)> = None;
         for c in coins::COINS.iter().filter(|c| c.device == device) {
-            let h = self.hashrate(c.id);
-            let m = self.market.coins.iter().find(|m| m.id == c.id);
-            let (Some(h), Some(m)) = (h, m) else { continue };
+            let Some(m) = self.market.coins.iter().find(|m| m.id == c.id) else {
+                continue;
+            };
             // unMineable first: on a tie the account-free BTC payout wins.
-            let um = c.unmineable_host.map(|_| CoinMarket {
+            let um = CoinMarket {
                 pool_fee_percent: coins::UNMINEABLE_FEE_PERCENT,
                 ..m.clone()
-            });
-            let ways = um
-                .map(|m| ("bitcoin", m))
-                .into_iter()
-                .chain([("kryptex", m.clone())]);
-            for (way, m) in ways {
-                let v = coins::btc_per_day(h, &m, c);
-                if best.is_none_or(|b| v > b.2) {
+            };
+            for (way, m) in [("bitcoin", um), ("kryptex", m.clone())] {
+                let Some(v) = self.day_value(c, &m) else {
+                    continue;
+                };
+                if best.as_ref().is_none_or(|b| v.net > b.2.net) {
                     best = Some((c, way, v));
                 }
             }
         }
         let now = self.wanted_coin();
+        let current = self
+            .coin_market(now.id)
+            .and_then(|m| self.day_value(now, &m));
         Advice {
             device,
-            coin: best.map(|b| b.0.clone()),
-            payout: best.map_or("bitcoin", |b| b.1),
-            btc_per_day: best.map(|b| b.2),
-            current_btc_per_day: self
-                .hashrate(now.id)
-                .zip(self.coin_market(now.id))
-                .map(|(h, m)| coins::btc_per_day(h, &m, now)),
+            coin: best.as_ref().map(|b| b.0.clone()),
+            payout: best.as_ref().map_or("bitcoin", |b| b.1),
+            btc_per_day: best.as_ref().map(|b| b.2.gross),
+            current_btc_per_day: current.as_ref().map(|v| v.gross),
+            gain_percent: best
+                .zip(current)
+                .filter(|(_, cur)| cur.gross > 0.0)
+                .map(|(b, cur)| (b.2.net - cur.net) / cur.gross * 100.0),
         }
     }
 
@@ -165,8 +179,7 @@ impl Engine {
         let usable = |d: Device| -> Vec<&'static Coin> {
             coins::COINS
                 .iter()
-                // ASIC coins earn almost nothing on a PC: never picked automatically.
-                .filter(|c| c.device == d && !c.asic && self.coin_blocker(c).is_none())
+                .filter(|c| c.device == d && self.coin_blocker(c).is_none())
                 .filter(|c| self.config.miner_for(c.miner).path.is_some())
                 .filter(|c| !self.config.auto_exclude.contains(c.id))
                 .collect()
@@ -181,41 +194,89 @@ impl Engine {
         }
     }
 
-    /// Hashrate of `coin` on this PC: measured while mining it, else the GPU table's.
-    /// A speed measured on another coin with the same algorithm counts too (RandomX coins,
-    /// KawPow coins…): same work, same speed.
+    /// Hashrate measured on this PC for `id`, and the coin it was measured on: a speed
+    /// learned on another coin with the same algorithm counts too (RandomX coins, KawPow
+    /// coins…): same work, same speed.
+    fn measured(&self, id: &str) -> Option<(&str, f64)> {
+        let c = coins::find(id)?;
+        std::iter::once(c)
+            .chain(coins::COINS.iter().filter(|o| same_work(o, c)))
+            .find_map(|o| Some((o.id, *self.hashrates.get(o.id)?)))
+    }
+
+    /// The measured speed of `id` when it is far below what these graphics cards usually do
+    /// on it: memory clocks locked for another coin, a card busy with something else…
+    pub(super) fn doubtful(&self, id: &str) -> Option<f64> {
+        let (from, h) = self.measured(id)?;
+        let share = f64::from(self.config.performance.gpu_percent()) / 100.0;
+        (h < self.estimates.get(from)? * share * DOUBT_SHARE).then_some(h)
+    }
+
+    /// Hashrate of `coin` on this PC: measured while mining it, else the GPU table's. A
+    /// doubtful measure gives way to the table until mining the coin again confirms it, so
+    /// one bad reading never rules a coin out for good.
     pub(super) fn hashrate(&self, id: &str) -> Option<f64> {
-        let same_algo = || {
-            let c = coins::find(id)?;
+        let expected = self.estimates.get(id).copied();
+        let Some((from, h)) = self.measured(id) else {
+            return expected;
+        };
+        let checked = self.measures.get(from).is_some_and(|m| m.checked);
+        if self.doubtful(id).is_some() && !checked {
+            return expected.or(Some(h));
+        }
+        Some(h)
+    }
+
+    /// Draw expected while mining `coin` (W). Known only for coins already mined: the
+    /// fallback is the same algorithm's draw, then the highest one learned on that device,
+    /// so a coin never tried is not favoured by a cost nobody measured.
+    pub(super) fn expected_watts(&self, coin: &Coin) -> Option<f64> {
+        let known = |pick: &dyn Fn(&Coin) -> bool| {
             coins::COINS
                 .iter()
-                .filter(|o| o.algo == c.algo && o.device == c.device)
-                .find_map(|o| self.hashrates.get(o.id))
+                .filter(|o| pick(o))
+                .filter_map(|o| self.watts.get(o.id).copied())
+                .reduce(f64::max)
         };
-        self.hashrates
-            .get(id)
-            .or_else(same_algo)
-            .or(self.estimates.get(id))
-            .copied()
+        known(&|o| o.id == coin.id)
+            .or_else(|| known(&|o| same_work(o, coin)))
+            .or_else(|| known(&|o| o.device == coin.device))
+    }
+
+    /// What mining `coin` for a day brings in, and what is left after electricity. Without a
+    /// price per kWh, a BTC price or any measured draw, no cost is counted.
+    pub(super) fn day_value(&self, coin: &Coin, m: &CoinMarket) -> Option<DayValue> {
+        let gross = coins::btc_per_day(self.hashrate(coin.id)?, m, coin);
+        // One price for every coin compared: the one paid now.
+        let cost = self
+            .expected_watts(coin)
+            .zip(self.energy_price(self.coin, self.is_active()))
+            .zip(self.btc_price().filter(|p| *p > 0.0))
+            .map(|((w, kwh), btc)| earnings::energy_cost(w, 24.0, kwh) / btc);
+        let share = 1.0 - self.devfee.status().percent / 100.0;
+        Some(DayValue {
+            gross,
+            net: cost.map_or(gross, |c| gross * share - c),
+            priced: cost.is_some(),
+        })
     }
 
     /// Candidates that can be compared (a measured or expected hashrate and market data),
-    /// most profitable first by today's market data: what the automatic choice mines, then
-    /// what it would switch to.
-    pub(super) fn ranked_candidates(&self) -> Vec<(&'static Coin, f64)> {
+    /// most profitable first after electricity: what the automatic choice mines, then what
+    /// it would switch to.
+    pub(super) fn ranked_candidates(&self) -> Vec<(&'static Coin, DayValue)> {
         let markets = self.markets();
         let mut r: Vec<_> = self
             .candidates()
             .into_iter()
             .filter_map(|c| {
-                let h = self.hashrate(c.id)?;
                 let m = markets.iter().find(|m| m.id == c.id)?;
-                Some((c, coins::btc_per_day(h, m, c)))
+                Some((c, self.day_value(c, m)?))
             })
             .collect();
         // On a tie the later candidate first, as `coins::best` has always picked it.
         r.reverse();
-        r.sort_by(|a, b| b.1.total_cmp(&a.1));
+        r.sort_by(|a, b| b.1.net.total_cmp(&a.1.net));
         r
     }
 
@@ -337,10 +398,8 @@ impl Engine {
         coins::COINS
             .iter()
             .map(|c| {
-                let hashrate = self.hashrate(c.id);
-                let btc_per_day = hashrate
-                    .zip(self.coin_market(c.id))
-                    .map(|(h, m)| coins::btc_per_day(h, &m, c));
+                let day = self.coin_market(c.id).and_then(|m| self.day_value(c, &m));
+                let money = |btc: f64| self.btc_price().map(|p| btc * p);
                 CoinOption {
                     coin: c.clone(),
                     blocker: self.coin_blocker(c),
@@ -349,54 +408,77 @@ impl Engine {
                     requirements: self.requirements(c),
                     miner_installed: self.config.demo_mode
                         || self.config.miner_for(c.miner).path.is_some(),
-                    hashrate,
-                    btc_per_day,
-                    value_per_day: btc_per_day.zip(self.btc_price()).map(|(b, p)| b * p),
+                    hashrate: self.hashrate(c.id),
+                    btc_per_day: day.as_ref().map(|d| d.gross),
+                    value_per_day: day.as_ref().and_then(|d| money(d.gross)),
+                    net_per_day: day.filter(|d| d.priced).and_then(|d| money(d.net)),
+                    doubtful_hashrate: self.doubtful(c.id),
                 }
             })
             .collect()
     }
 
-    /// Learn the hashrate of the coin being mined (user time only, after warm-up).
-    /// GPU watchdog: a card that hangs often keeps the miner alive at a fraction of its
-    /// speed. Below `DROP_SHARE` of the learned hashrate for `DROP_STEADY`, the miner is
-    /// restarted once; if the speed is still low afterwards it becomes the new normal.
-    /// Returns true while the reading counts as a drop.
-    pub(super) fn hashrate_dropped(&mut self, h: f64) -> bool {
-        let normal = self.hashrates.get(self.coin.id).copied();
-        let low = self.coin.device == Device::Gpu && normal.is_some_and(|n| h < n * DROP_SHARE);
-        if !low {
-            self.low_since = None;
+    /// GPU watchdog: whether `h` is slower than this coin's normal speed. Such readings are
+    /// never learned, or hours of slow mining would become the new normal. Below
+    /// `DROP_SHARE` for `DROP_STEADY` (a card that hangs often keeps the miner alive at a
+    /// fraction of its speed) the miner is restarted, once per slowdown; one that lasts
+    /// `SLOW_STEADY` is said, once.
+    pub(super) fn slow_down(&mut self, h: f64) -> bool {
+        let id = self.coin.id;
+        let normal = self.hashrates.get(id).copied();
+        let Some(n) = normal.filter(|n| self.coin.device == Device::Gpu && h < n * SLOW_SHARE)
+        else {
+            self.slow = None;
             return false;
+        };
+        let now = Instant::now();
+        let mut s = self.slow.take().filter(|s| s.coin == id).unwrap_or(Slow {
+            coin: id,
+            percent: 0.0,
+            since: now,
+            stuck: None,
+            restarted: false,
+            said: false,
+        });
+        s.percent = h / n * 100.0;
+        s.stuck = (h < n * DROP_SHARE).then(|| s.stuck.unwrap_or(now));
+        let detail = format!("{:.0}% of normal", s.percent);
+        let restart = !s.restarted
+            && s.stuck.is_some_and(|t| t.elapsed() >= DROP_STEADY)
+            && self
+                .drop_restart_at
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(1800));
+        let say = !s.said && s.since.elapsed() >= SLOW_STEADY;
+        s.restarted |= restart;
+        s.said |= say;
+        self.slow = Some(s);
+        if say {
+            self.alert(Level::Warning, "hashrate_low", Some(detail.clone()));
         }
-        let since = *self.low_since.get_or_insert_with(Instant::now);
-        if since.elapsed() < DROP_STEADY {
-            return true;
-        }
-        self.low_since = None;
-        let detail = format!("{:.0}% of normal", h / normal.unwrap_or(h) * 100.0);
-        if self
-            .drop_restart_at
-            .is_some_and(|t| t.elapsed() < Duration::from_secs(1800))
-        {
-            // Restarting did not help: the hardware or settings changed. Accept it.
-            self.hashrates.insert(self.coin.id.to_string(), h);
-            self.alert(Level::Warning, "hashrate_low", Some(detail));
-            return false;
-        }
-        self.drop_restart_at = Some(Instant::now());
-        self.alert(Level::Warning, "hashrate_dropped", Some(detail));
-        let by_schedule = self.started_by_schedule;
-        self.end_session("hashrate_drop");
-        self.state = RunState::Stopped;
-        if let Err(e) = self.start(by_schedule) {
-            self.state = RunState::Error;
-            self.error = Some(e.clone());
-            self.alert(Level::Error, "restart_failed", Some(e));
+        if restart {
+            self.drop_restart_at = Some(now);
+            self.alert(Level::Warning, "hashrate_dropped", Some(detail));
+            self.restart_miner("hashrate_drop");
         }
         true
     }
 
+    /// What the speed of the coin being mined depends on, as Erebor sets it.
+    fn speed_setup(&self) -> String {
+        let p = &self.config.performance;
+        let version = self.miner.as_ref().and_then(|m| m.info().version);
+        let version = version.unwrap_or_default();
+        match self.coin.device {
+            Device::Gpu => format!(
+                "{version} {}% {}W",
+                p.gpu_percent(),
+                p.gpu_power_limit_w.unwrap_or(0)
+            ),
+            Device::Cpu => format!("{version} {}%", p.limits().0),
+        }
+    }
+
+    /// Learn the hashrate of the coin being mined (user time only, after warm-up).
     pub(super) fn learn_hashrate(&mut self) {
         // While the efficiency search runs, low limits are on purpose: neither learn
         // them nor treat them as a stuck card.
@@ -406,36 +488,82 @@ impl Engine {
         {
             return;
         }
-        let warm = self
-            .coin_since
-            .is_some_and(|t| t.elapsed() >= Duration::from_secs(60));
         let Some(h) = self.stats.as_ref().and_then(|s| s.hashrate_60s) else {
             return;
         };
-        if !warm || h <= 0.0 {
+        let mined = self.coin_since.map_or(Duration::ZERO, |t| t.elapsed());
+        if mined < Duration::from_secs(60) || h <= 0.0 {
             return;
         }
-        if self.hashrate_dropped(h) {
-            return; // a stuck card must not become the new normal
+        let id = self.coin.id;
+        // Another miner version, power limit or intensity: another normal speed.
+        let setup = self.speed_setup();
+        let m = self.measures.entry(id.into()).or_default();
+        if m.setup != setup {
+            let known = !std::mem::replace(&mut m.setup, setup).is_empty();
+            m.checked = false;
+            if known {
+                self.hashrates.remove(id);
+                self.watts.remove(id);
+                self.slow = None;
+            }
         }
-        let v = self.hashrates.entry(self.coin.id.to_string()).or_insert(h);
-        *v = *v * 0.9 + h * 0.1;
+        if self.slow_down(h) {
+            return;
+        }
+        let v = self.hashrates.entry(id.into()).or_insert(h);
+        *v += (h - *v) * LEARN_RATE;
         if let Some(w) = self.power(self.coin.device) {
-            let v = self.watts.entry(self.coin.id.to_string()).or_insert(w);
-            *v = *v * 0.9 + w * 0.1;
+            let v = self.watts.entry(id.into()).or_insert(w);
+            *v += (w - *v) * LEARN_RATE;
         }
-        if self
-            .hashrates_saved
-            .is_none_or(|t| t.elapsed() >= Duration::from_secs(60))
+        // Mined for a while and still far below the table: that is the speed here, for now.
+        let doubtful = self.doubtful(id);
+        let m = self.measures.entry(id.into()).or_default();
+        let settled = mined >= DOUBT_CHECK && doubtful.is_some() != m.checked;
+        if settled {
+            m.checked = doubtful.is_some();
+            if let Some((h, e)) = doubtful.zip(self.estimates.get(id)) {
+                let detail = format!("{}: {:.0}%", self.coin.name, h / e * 100.0);
+                self.alert(Level::Warning, "hashrate_doubtful", Some(detail));
+            }
+        }
+        if settled
+            || self
+                .hashrates_saved
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(60))
         {
             self.hashrates_saved = Some(Instant::now());
-            if let Ok(s) = serde_json::to_string(&self.hashrates) {
-                let _ = self.store.kv_set("hashrates", &s);
-            }
-            if let Ok(s) = serde_json::to_string(&self.watts) {
-                let _ = self.store.kv_set("watts", &s);
-            }
+            self.save_hashrates();
         }
+    }
+
+    pub(super) fn save_hashrates(&self) {
+        let save = |key: &str, v: serde_json::Result<String>| {
+            if let Ok(s) = v {
+                let _ = self.store.kv_set(key, &s);
+            }
+        };
+        save("hashrates", serde_json::to_string(&self.hashrates));
+        save("measures", serde_json::to_string(&self.measures));
+        save("watts", serde_json::to_string(&self.watts));
+    }
+
+    /// Forget the speed and draw measured for a coin (and for those doing the same work):
+    /// they are measured again the next time it is mined, now if it is being mined.
+    pub fn remeasure(&mut self, id: &str) -> Result<(), String> {
+        let coin = coins::find(id).ok_or("unknown_coin")?;
+        for c in coins::COINS
+            .iter()
+            .filter(|c| c.id == coin.id || same_work(c, coin))
+        {
+            self.hashrates.remove(c.id);
+            self.measures.remove(c.id);
+            self.watts.remove(c.id);
+        }
+        self.slow = None;
+        self.save_hashrates();
+        Ok(())
     }
 
     /// Automatic choice: every REEVAL_SECS, move to the most profitable coin when it beats
@@ -457,13 +585,9 @@ impl Engine {
             return;
         }
         self.last_eval = Some(Instant::now());
-        let value = |c: &Coin| {
-            self.hashrate(c.id)
-                .zip(self.coin_market(c.id))
-                .map(|(h, m)| coins::btc_per_day(h, &m, c))
-        };
+        let value = |c: &Coin| self.day_value(c, &self.coin_market(c.id)?);
         let go = match (value(want), value(self.coin)) {
-            (Some(w), Some(cur)) => w > cur * SWITCH_GAIN,
+            (Some(w), Some(cur)) => w.net - cur.net > cur.gross * SWITCH_GAIN,
             (Some(_), None) => true,
             _ => false,
         };

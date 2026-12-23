@@ -4,11 +4,13 @@
 //!
 //! Exit codes: 0 ok · 1 command failed · 2 usage error · 3 agent not reachable.
 
+mod admin;
 mod agent;
 mod args;
 mod doctor;
 mod firewall;
 mod fleet;
+mod gpu;
 mod mining;
 mod onboard;
 mod settings;
@@ -139,35 +141,27 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
             return Ok(());
         }
         None if onboard::interactive() && !json => Cmd::Monitor,
-        None => Cmd::Status,
+        None => Cmd::Status(Default::default()),
     };
     if needs_engine(&cmd) {
         ensure_agent(dir, json)?;
     }
     match cmd {
-        Cmd::Start => mining(dir, MiningCmd::Start(Default::default()), json),
+        Cmd::Start(t) => mining(dir, MiningCmd::Start(t), json),
+        Cmd::Restart(t) => mining(dir, MiningCmd::Restart(t), json),
+        Cmd::Pause => mining(dir, MiningCmd::Pause, json),
+        Cmd::Resume => mining(dir, MiningCmd::Resume, json),
         Cmd::Advanced => {
             println!("{}", ui::advanced_help());
             Ok(())
         }
         Cmd::Service { state } => service(dir, state, json),
         Cmd::Power { level } => power(dir, level, json),
-        Cmd::Gpu { cmd: GpuCmd::Allow } => {
-            erebor_core::gpu_power::allow("sudo").map_err(Fail::from)?;
-            if json {
-                println!(
-                    "{}",
-                    serde_json::json!({ "ok": true, "helper": erebor_core::gpu_power::HELPER })
-                );
-            } else {
-                println!("Erebor can now set the graphics cards' power limit (it restores stock when mining stops).");
-            }
-            Ok(())
-        }
+        Cmd::Gpu { cmd } => gpu::gpu(dir, cmd.unwrap_or(GpuCmd::Show), json),
         Cmd::Update => update(dir, json),
-        Cmd::Stop => mining(dir, MiningCmd::Stop(Default::default()), json),
+        Cmd::Stop(t) => mining(dir, MiningCmd::Stop(t), json),
         Cmd::Onboard(o) => onboard::run(dir, o, json),
-        Cmd::Status => status(dir, json),
+        Cmd::Status(t) => mining(dir, MiningCmd::Status(t), json),
         Cmd::Doctor { offline } => {
             let cfg = load_config(dir)?;
             let checks = doctor::run(dir, &cfg, offline);
@@ -214,13 +208,18 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
         Cmd::Pools { cmd } => pools_cmd(dir, cmd, json),
         Cmd::Monitor => erebor_tui::run(dir.to_path_buf()).map_err(Fail::from),
         Cmd::Config { cmd } => config_cmd(dir, cmd.unwrap_or(ConfigCmd::Show), json),
-        Cmd::Coins { cmd } => coins_cmd(dir, cmd.unwrap_or(CoinsCmd::List), json),
-        Cmd::Logs { follow } => logs(dir, follow, json),
+        Cmd::Coins { all, cmd } => coins_cmd(dir, cmd.unwrap_or(CoinsCmd::List), all, json),
+        Cmd::Logs {
+            device: Some(device),
+            ..
+        } => fleet::devices(dir, Some(fleet::DevicesCmd::Logs { device }), json),
+        Cmd::Logs {
+            device: None,
+            follow,
+        } => logs(dir, follow, json),
         Cmd::Export { days } => export(dir, i64::from(days) * 86_400),
         Cmd::Agent { cmd } => agent(dir, cmd, json),
         Cmd::Devices { cmd } => fleet::devices(dir, cmd, json),
-        Cmd::Groups { cmd } => fleet::groups(dir, cmd, json),
-        Cmd::Profiles { cmd } => fleet::profiles(dir, cmd, json),
         Cmd::Sim {
             pair,
             keep,
@@ -291,7 +290,9 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
 /// Read-only ones (status, doctor, lists) never start anything.
 fn needs_engine(cmd: &Cmd) -> bool {
     // Mining on other devices goes to their agents, not to this computer's engine.
-    if let Cmd::Mining {
+    if let Cmd::Start(t)
+    | Cmd::Restart(t)
+    | Cmd::Mining {
         action: MiningCmd::Start(t) | MiningCmd::Restart(t),
     } = cmd
     {
@@ -299,13 +300,15 @@ fn needs_engine(cmd: &Cmd) -> bool {
     }
     matches!(
         cmd,
-        Cmd::Start
-            | Cmd::Monitor
+        Cmd::Monitor
             | Cmd::Power { level: Some(_) }
             | Cmd::Demo { .. }
             | Cmd::Miner { .. }
             | Cmd::Device { .. }
             | Cmd::Coins { .. }
+            | Cmd::Gpu {
+                cmd: Some(GpuCmd::Limit { .. })
+            }
             | Cmd::Config {
                 cmd: Some(ConfigCmd::Set { .. })
             }

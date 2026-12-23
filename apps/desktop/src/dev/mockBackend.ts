@@ -3,6 +3,7 @@
 // the status is always flagged `demo: true`.
 import { mockIPC } from "@tauri-apps/api/mocks";
 import pkg from "../../package.json";
+import { MockEngine } from "./mockEngines";
 import { mockFleet } from "./mockFleet";
 import type {
   AppConfig,
@@ -11,6 +12,7 @@ import type {
   CoinOption,
   Earnings,
   JobStatus,
+  MinerKind,
   Status,
   StatsReport,
 } from "../lib/api";
@@ -37,7 +39,6 @@ export function defaultConfig(): AppConfig {
     miner: { path: null, version: null, sha256: null, verified: false },
     srbminer: { path: null, version: null, sha256: null, verified: false },
     lolminer: { path: null, version: null, sha256: null, verified: false },
-    cpuminer: { path: null, version: null, sha256: null, verified: false },
     coinWallets: {},
     coinPools: {},
     autoExclude: [],
@@ -54,8 +55,6 @@ export function defaultConfig(): AppConfig {
       pricePerKwh: null,
       currency: "EUR",
       bands: [],
-      heatingMonths: Array(12).fill(false),
-      heatingCreditPercent: 0,
       solar: {
         enabled: false,
         url: "",
@@ -112,12 +111,10 @@ const info: AppInfo = {
   xmrigPinnedVersion: "6.27.0",
   xmrigPinnedAvailable: true,
   xmrigDonatePercent: 1,
-  srbminerPinnedVersion: "3.9.2",
+  srbminerPinnedVersion: "3.9.9",
   srbminerPinnedAvailable: true,
   lolminerPinnedVersion: "1.98a",
   lolminerPinnedAvailable: true,
-  cpuminerPinnedVersion: "v26.1",
-  cpuminerPinnedAvailable: false,
   repoUrl: null,
   hostname: "Demo-PC",
 };
@@ -151,19 +148,17 @@ const COINS: Coin[] = [
     port: 7048,
     minerFeePercent: 2,
     unmineableHost: "pearlpow.unmineable.com",
-    asic: false,
   },
   {
-    id: "ETC",
-    name: "Ethereum Classic",
-    algo: "etchash",
+    id: "QUANTUS",
+    name: "Quantus",
+    algo: "quantus",
     device: "gpu",
     miner: "srbminer",
-    host: "etc.kryptex.network",
-    port: 7033,
-    minerFeePercent: 0.65,
-    unmineableHost: "etchash.unmineable.com",
-    asic: false,
+    host: "qtc.kryptex.network",
+    port: 7049,
+    minerFeePercent: 2,
+    unmineableHost: "quantus.unmineable.com",
   },
   {
     id: "XMR",
@@ -175,19 +170,17 @@ const COINS: Coin[] = [
     port: 7029,
     minerFeePercent: 1,
     unmineableHost: "rx.unmineable.com",
-    asic: false,
   },
   {
-    id: "BEAM",
-    name: "Beam",
-    algo: "BEAM-III",
+    id: "CFX",
+    name: "Conflux",
+    algo: "OCTOPUS",
     device: "gpu",
     miner: "lolminer",
-    host: null,
-    port: 0,
-    minerFeePercent: 1,
-    unmineableHost: "beamhash.unmineable.com",
-    asic: false,
+    host: "cfx.kryptex.network",
+    port: 7027,
+    minerFeePercent: 2,
+    unmineableHost: "octopus.unmineable.com",
   },
 ];
 
@@ -199,13 +192,15 @@ export interface MockState {
   calls: string[];
   job: JobStatus | null;
   installing: "xmrig" | "srbminer";
+  /** ?blocked: an antivirus took XMRig away (`&av=Avast` names a third-party one). */
+  blocked: MinerKind[];
 }
 
 const devfeeSession = new URLSearchParams(location.search).has("devfee");
 
 export function installMockBackend(
   initial?: Partial<AppConfig>,
-  opts: { devices?: boolean | "asic" | "farm" } = {},
+  opts: { devices?: boolean | "site" | "fleet" } = {},
 ): MockState {
   const fleetCall = mockFleet(opts.devices ?? false);
   const st: MockState = {
@@ -217,6 +212,7 @@ export function installMockBackend(
     calls: [],
     job: null,
     installing: "xmrig",
+    blocked: new URLSearchParams(location.search).has("blocked") ? ["xmrig"] : [],
   };
   const now = () => Math.floor(Date.now() / 1000);
 
@@ -234,9 +230,9 @@ export function installMockBackend(
     const n = (amp: number) =>
       amp * Math.sin(Date.now() / 3100) + (amp / 2) * Math.sin(Date.now() / 1300);
     return {
-      // The site's screenshots (devices: "asic") show the app as a miner sees it, without the demo
+      // The site's screenshots (devices: "site") show the app as a miner sees it, without the demo
       // banner: the site's captions say where the figures come from.
-      demo: opts.devices !== "asic" && opts.devices !== "farm",
+      demo: typeof opts.devices !== "string",
       state: st.running ? (st.paused ? "paused" : "running") : "stopped",
       error: null,
       target: "user",
@@ -349,6 +345,7 @@ export function installMockBackend(
         payout: "kryptex",
         btcPerDay: 2.1e-6,
         currentBtcPerDay: st.config.coin === "AUTO" || st.config.coin === "XMR" ? 2.1e-6 : null,
+        gainPercent: st.config.coin === "AUTO" || st.config.coin === "XMR" ? 0 : null,
       },
       held: null,
       // ?outside: another miner and a capped card, as on a computer set up by hand before.
@@ -367,6 +364,8 @@ export function installMockBackend(
       gpus: [{ hashrate: st.running ? 2.9e9 : null, expected: 3.1e9 }],
       idleSecs: 0,
       resumeInSecs: null,
+      rulesOffSecs: null,
+      blocked: st.blocked,
     };
   };
 
@@ -418,7 +417,16 @@ export function installMockBackend(
     };
   };
 
-  mockIPC((ipc, ipcArgs) => {
+  // Demo computers with their own engine; the others share this one.
+  const engines = new Map<string, MockEngine>();
+  const engineFor = (id: string) => {
+    if (typeof opts.devices !== "string" || !MockEngine.has(id)) return null;
+    if (id === "local" && opts.devices === "site") return null;
+    if (!engines.has(id)) engines.set(id, new MockEngine(id, COINS, handle));
+    return engines.get(id)!;
+  };
+
+  const handle = (ipc: string, ipcArgs?: unknown): unknown => {
     // Every engine command goes through `call`.
     let cmd = ipc;
     let args = ipcArgs as Record<string, unknown> | undefined;
@@ -428,9 +436,23 @@ export function installMockBackend(
     }
     // Another computer's pages. ponytail: one mock engine answers for every device.
     if (cmd === "fleet_engine") {
-      st.calls.push(`fleet_engine:${args?.id}`);
+      const id = String(args?.id);
+      st.calls.push(`fleet_engine:${id}`);
       cmd = String(args?.cmd);
       args = args?.args as Record<string, unknown> | undefined;
+      const e = engineFor(id);
+      if (e) return e.call(cmd, args ?? {});
+    } else if (ipc === "call") {
+      const e = engineFor("local");
+      if (e && !cmd.startsWith("fleet_")) return e.call(cmd, args ?? {});
+      // Started or stopped among the others: the same engines hear it.
+      if (cmd === "fleet_mining")
+        for (const id of args?.ids as string[])
+          if (id === "local" || engineFor(id))
+            handle("call", {
+              cmd: "fleet_engine",
+              args: { id, cmd: `${args?.action === "stop" ? "stop" : "start"}_mining` },
+            });
     }
     // Self-update (?update): a release found, downloaded in ~4 s. Like the app, a restart
     // from the top-bar icon opens the launch window (?splash), which installs it and
@@ -522,15 +544,12 @@ export function installMockBackend(
         const c = conv.find(([, re]) => re.test(w));
         if (c) return { wallet: `${c[0]}:${w}`, payout: "converted", coins: [] };
         if (/^[48]\w{94}$/.test(w)) return { wallet: w, payout: null, coins: ["XMR"] };
-        if (/^R[A-Za-z0-9]{33}$/.test(w)) return { wallet: w, payout: null, coins: ["RVN"] };
-        if (/^0x[0-9a-fA-F]{40}$/.test(w))
-          return { wallet: w, payout: null, coins: ["ETC", "ETHW"] };
+        if (/^cfx:[a-z0-9]{42}$/.test(w)) return { wallet: w, payout: null, coins: ["CFX"] };
         throw { code: "unknown_prefix" };
       }
       case "validate_coin_wallet": {
         const ok: Record<string, RegExp> = {
           PRL: /^prl1p[02-9ac-hj-np-z]{58}$/,
-          ETC: /^0x[0-9a-fA-F]{40}$/,
           XMR: /^[48]\w{94}$/,
         };
         const generic = /^[A-Za-z0-9:_]{20,128}$/;
@@ -601,7 +620,7 @@ export function installMockBackend(
           st.job = { ...st.job, progress: 1, done: true };
           const installed = {
             path: `/demo/${st.installing}`,
-            version: st.installing === "xmrig" ? "6.27.0" : "3.9.2",
+            version: st.installing === "xmrig" ? "6.27.0" : "3.9.9",
             sha256: "0".repeat(64),
             verified: true,
           };
@@ -679,9 +698,15 @@ export function installMockBackend(
             ],
           ]),
         );
+      case "gpu_power_needs_allow":
+        return false;
+      case "remeasure_coin":
       case "allow_gpu_power":
       case "prepare_update":
       case "test_notify":
+        return null;
+      case "mine_now":
+        st.running = true;
         return null;
       case "stop_for":
         st.running = false;
@@ -699,6 +724,17 @@ export function installMockBackend(
       case "cancel_job":
       case "run_benchmark":
         return null;
+      case "antivirus_info":
+        return {
+          products: [q.get("av") ?? "Microsoft Defender Antivirus"],
+          minersDir: "C:\\Users\\demo\\AppData\\Roaming\\erebor\\miners",
+          excluded: st.config.defenderAllowed,
+        };
+      case "repair_miners":
+        if (a.allowDefender) st.config.defenderAllowed = true;
+        st.blocked = [];
+        st.running = true;
+        return null;
       case "install_miner":
         st.job = {
           kind: "install",
@@ -713,7 +749,11 @@ export function installMockBackend(
         return COINS.map((coin): CoinOption => {
           const hw = coin.device === "gpu" ? (st.config.demoMode ? "not_in_demo" : "no_gpu") : null;
           const own = !!st.config.coinWallets?.[coin.id];
-          const main = coin.host ? null : "own_wallet_required";
+          // A Monero main payout reaches Monero only.
+          const main =
+            coin.id !== "XMR" && /^[48]\w{94}$/.test(st.config.wallet)
+              ? "kryptex_or_btc_required"
+              : null;
           const pay = own ? null : main;
           const installed = st.config.demoMode || !!st.config.miner.path;
           return {
@@ -743,6 +783,9 @@ export function installMockBackend(
             hashrate: coin.id === "XMR" ? 4200 : null,
             btcPerDay: coin.id === "XMR" ? 2.1e-6 : null,
             valuePerDay: coin.id === "XMR" ? 0.12 : null,
+            netPerDay: null,
+            // ?doubtful: a speed measured with the clocks locked for another coin.
+            doubtfulHashrate: coin.id === "XMR" && q.has("doubtful") ? 900 : null,
           };
         });
       case "select_miner":
@@ -759,6 +802,7 @@ export function installMockBackend(
       default:
         throw `mock: unknown command ${cmd}`;
     }
-  });
+  };
+  mockIPC(handle);
   return st;
 }

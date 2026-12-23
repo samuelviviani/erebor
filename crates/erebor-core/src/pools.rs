@@ -116,63 +116,36 @@ fn eu_us_asia(eu: String, us: String, asia: String) -> Vec<(&'static str, String
     vec![("eu", eu), ("us", us), ("asia", asia)]
 }
 
-/// Pools for a coin, Kryptex (own address) first when the coin is there. Endpoints checked on 2026-11-24 against
+/// Pools for a coin, Kryptex (own address) first. Endpoints checked on 2026-11-24 against
 /// each pool's site/API (2Miners pages, HeroMiners `/api/stats`, WoolyPooly coin pages,
 /// MoneroOcean `/pool/ports`); re-verify before each release (docs/POOLS.md).
 pub fn coin_pools(coin: &crate::coins::Coin) -> Vec<CoinPool> {
-    let mut out: Vec<CoinPool> = coin
-        .host
-        .zip(coin.kryptex_slug())
-        .map(|(host, slug)| CoinPool {
-            pool: "kryptex",
-            name: "Kryptex",
-            hosts: vec![("eu", host.to_string())],
-            port: coin.port,
-            fee_percent: None,
-            scheme: "PPS+",
-            min_payout: None,
-            login: Login::Slash,
-            balance_url: Some(format!("https://pool.kryptex.com/{slug}/miner/stats/{{a}}")),
-            needs_address: true,
-        })
-        .into_iter()
-        .collect();
+    let mut out = vec![CoinPool {
+        pool: "kryptex",
+        name: "Kryptex",
+        hosts: vec![("eu", coin.host.to_string())],
+        port: coin.port,
+        fee_percent: None,
+        scheme: "PPS+",
+        min_payout: None,
+        login: Login::Slash,
+        balance_url: Some(format!(
+            "https://pool.kryptex.com/{}/miner/stats/{{a}}",
+            coin.kryptex_slug()
+        )),
+        needs_address: true,
+    }];
     // (coin, subdomain, port, min payout)
     const TWO_MINERS: &[(&str, &str, u16, Option<f64>)] = &[
-        ("ETC", "etc", 1010, None),
-        ("ETHW", "ethw", 2020, None),
-        ("ERG", "erg", 8888, None),
-        ("RVN", "rvn", 6060, Some(10.0)),
-        ("KAS", "kas", 2020, Some(50.0)),
-        ("NEXA", "nexa", 5050, Some(50000.0)),
         ("PRL", "prl", 1818, Some(1.0)),
         ("QUANTUS", "qtc", 3636, Some(0.1)), // 2Miners' "QTC" is Quantus
-        ("ZEPH", "zeph", 2222, None),
     ];
     const HERO: &[(&str, &str, u16, f64, f64)] = &[
-        ("KAS", "kaspa", 1206, 0.9, 1.0),
-        ("ALPH", "alephium", 1220, 0.9, 0.1),
         ("CFX", "conflux", 1170, 0.9, 1.0),
-        ("XEL", "xelis", 1225, 0.9, 0.1),
-        ("ERG", "ergo", 1180, 0.9, 0.5),
-        ("RVN", "ravencoin", 1140, 0.9, 5.0),
-        ("ETC", "etc", 1150, 0.9, 0.01),
         ("PRL", "pearl", 1200, 1.0, 1.0),
-        ("BEAM", "beam", 1130, 0.9, 1.0),
     ];
-    const WOOLY: &[(&str, &str, u16, f64)] = &[
-        ("ETC", "etc", 35000, 0.1),
-        ("ETHW", "ethw", 3096, 0.1),
-        ("CFX", "cfx", 3094, 1.0),
-        ("ERG", "erg", 3100, 1.0),
-        ("RVN", "rvn", 55555, 5.0),
-        ("ALPH", "alph", 3106, 1.0),
-        ("KAS", "kas", 3112, 50.0),
-        ("NEXA", "nexa", 3124, 50000.0),
-        ("OCTA", "octa", 3130, 2.0),
-        ("XEL", "xel", 3150, 0.1),
-        ("PRL", "prl", 3154, 1.0),
-    ];
+    const WOOLY: &[(&str, &str, u16, f64)] =
+        &[("CFX", "cfx", 3094, 1.0), ("PRL", "prl", 3154, 1.0)];
     if let Some(&(_, sub, port, min)) = TWO_MINERS.iter().find(|p| p.0 == coin.id) {
         out.push(CoinPool {
             pool: "2miners",

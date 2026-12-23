@@ -104,8 +104,42 @@ fn engine(dir: &Path, demo: bool) -> (Engine, Arc<Shared>) {
     c.onboarding_completed = true;
     c.wallet = KRX.into();
     e.update_config(c).unwrap();
-    e.config.miner.path = Some("/mock/xmrig".into());
+    // A real file: a configured miner that is missing reads as quarantined.
+    let bin = dir.join("xmrig");
+    std::fs::write(&bin, b"mock").unwrap();
+    e.config.miner.path = Some(bin.to_string_lossy().into_owned());
     (e, s)
+}
+
+#[test]
+fn a_quarantined_miner_is_reported_once_and_offered_for_repair() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    e.config.miner.verified = true;
+    e.tick();
+    assert!(e.status().blocked.is_empty());
+    // The antivirus removes the file.
+    std::fs::remove_file(d.path().join("xmrig")).unwrap();
+    e.tick();
+    e.tick();
+    assert_eq!(e.status().blocked, vec![MinerKind::Xmrig]);
+    let n = |e: &Engine| {
+        e.alerts
+            .iter()
+            .filter(|a| a.code == "blocked_by_antivirus")
+            .count()
+    };
+    assert_eq!(n(&e), 1);
+    // Back in place (repaired): a new removal is a new alert.
+    std::fs::write(d.path().join("xmrig"), b"mock").unwrap();
+    e.tick();
+    assert!(e.status().blocked.is_empty());
+    std::fs::remove_file(d.path().join("xmrig")).unwrap();
+    e.tick();
+    assert_eq!(n(&e), 2);
+    // Demo mode never reports it.
+    e.config.demo_mode = true;
+    assert!(e.status().blocked.is_empty());
 }
 
 #[test]
@@ -165,8 +199,8 @@ fn kryptex_login_and_pool_rules() {
     assert_eq!(e.config().pool.id, "kryptex");
     let t = e.pool_target(Target::User);
     assert_eq!(t.url, "xmr.kryptex.network:7029");
-    // No name chosen: this PC's hostname. The project's time has its own worker.
-    let pc = crate::config::default_worker();
+    // This computer's own name. The project's time has its own worker.
+    let pc = crate::fleet::pool_name(d.path());
     assert_eq!(t.user, format!("krxABC123/{pc}"));
     // The project's time never goes to the user's wallet (none at all in a build without
     // project destinations; the demo test covers its worker).
@@ -175,6 +209,11 @@ fn kryptex_login_and_pool_rules() {
     c.pool.worker = "Ufficio".into();
     e.update_config(c).unwrap();
     assert_eq!(e.pool_target(Target::User).user, "krxABC123/Ufficio");
+    // The same name everywhere: a pool name set the old way renames the computer.
+    assert_eq!(crate::fleet::device(d.path()).unwrap().name, "Ufficio");
+    assert_eq!(e.config().pool.worker, "");
+    crate::fleet::set_name(d.path(), "PC di Sam").unwrap();
+    assert_eq!(e.pool_target(Target::User).user, "krxABC123/PCdiSam");
     let mut c = e.config().clone();
     c.pool.worker = "erebor".into();
     assert_eq!(e.update_config(c), Err("worker_reserved".into()));
@@ -333,7 +372,7 @@ fn a_coin_whose_miner_is_missing_installs_it_instead_of_failing() {
     e.start(false).unwrap();
     let gpu = crate::coins::COINS
         .iter()
-        .find(|c| c.miner != MinerKind::Xmrig && c.host.is_some())
+        .find(|c| c.miner != MinerKind::Xmrig)
         .unwrap();
     let mut c = e.config().clone();
     c.coin = gpu.id.into();
@@ -391,10 +430,11 @@ fn config_is_restored_after_restart() {
 fn protected_fields_cannot_be_set_via_update() {
     let d = tempfile::tempdir().unwrap();
     let (mut e, _) = engine(d.path(), false);
+    let before = e.config().miner.path.clone();
     let mut c = e.config().clone();
     c.miner.path = Some("/tmp/evil".into());
     e.update_config(c).unwrap();
-    assert_eq!(e.config().miner.path.as_deref(), Some("/mock/xmrig"));
+    assert_eq!(e.config().miner.path, before);
 }
 
 #[test]
@@ -463,31 +503,299 @@ fn unprofitable_mining_waits_and_resumes() {
 }
 
 #[test]
-fn a_stuck_gpu_is_restarted_once_then_accepted() {
+fn mine_now_ignores_the_rules_for_a_while() {
     let d = tempfile::tempdir().unwrap();
     let (mut e, s) = engine(d.path(), false);
+    e.config.performance.idle_minutes = Some(5);
+    e.idle_source = || Some(0); // someone is typing
+    e.start(false).unwrap();
+    assert_eq!(e.held, Some("in_use"));
+    e.mine_now(3600).unwrap();
+    assert_eq!((e.state, e.held), (RunState::Running, None));
+    assert!(e.status().rules_off_secs.is_some_and(|s| s > 3500));
+    e.idle_at = None;
+    e.tick();
+    assert_eq!(e.state, RunState::Running);
+    // Over: the rule counts again by itself.
+    e.rules_off_until = Some(Instant::now());
+    e.idle_at = None;
+    e.tick();
+    assert_eq!((e.state, e.held), (RunState::Stopped, Some("in_use")));
+    assert_eq!(s.starts.load(Ordering::SeqCst), 1);
+    e.mine_now(3600).unwrap();
+    e.stop("user"); // a real stop ends it
+    assert_eq!(e.status().rules_off_secs, None);
+    e.start(false).unwrap();
+    assert_eq!(e.held, Some("in_use"));
+}
+
+#[test]
+fn after_mine_now_the_schedule_counts_again() {
+    use chrono::{Local, Timelike};
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    // A window that is two hours away, whatever the time is.
+    let start = ((Local::now().hour() + 2) % 24 * 60) as u16;
+    e.config.schedule.enabled = true;
+    e.config.schedule.start_minute = start;
+    e.config.schedule.end_minute = (start + 60) % 1440;
+    e.mine_now(3600).unwrap();
+    e.tick();
+    assert_eq!(e.state, RunState::Running);
+    e.rules_off_until = Some(Instant::now());
+    e.tick();
+    assert_eq!(e.state, RunState::Stopped);
+}
+
+/// `engine`, with a graphics card mining Pearl.
+fn gpu_engine(dir: &Path) -> (Engine, Arc<Shared>) {
+    let (mut e, s) = engine(dir, false);
     e.has_gpu = true;
     e.gpu_platform = true;
     e.config.srbminer.path = Some("/mock/srbminer".into());
+    e.hashrates.clear();
     let mut c = e.config().clone();
     c.coin = "PRL".into();
     e.update_config(c).unwrap();
     e.start(false).unwrap();
     assert_eq!((e.state, e.coin.id), (RunState::Running, "PRL"));
+    (e, s)
+}
+
+/// One reading at `h`, with the coin mined for `mined`.
+fn read_speed(e: &mut Engine, h: f64, mined: Duration) {
+    e.coin_since = Instant::now().checked_sub(mined);
+    e.stats = Some(MinerStats {
+        hashrate_60s: Some(h),
+        ..Default::default()
+    });
+    e.learn_hashrate();
+}
+
+fn said(e: &Engine, code: &str) -> usize {
+    e.alerts.iter().filter(|a| a.code == code).count()
+}
+
+const LONG: Duration = Duration::from_secs(3600);
+
+#[test]
+fn hours_of_slow_mining_never_become_the_normal_speed() {
+    for (share, restarts) in [(0.69, 1), (0.75, 0)] {
+        let d = tempfile::tempdir().unwrap();
+        let (mut e, s) = gpu_engine(d.path());
+        read_speed(&mut e, 1000.0, LONG);
+        // Three hours, a reading every two seconds: the clocks are moved back instead.
+        for _ in 0..5400 {
+            if let Some(slow) = &mut e.slow {
+                slow.since -= TICK;
+                slow.stuck = slow.stuck.map(|t| t - TICK);
+            }
+            e.drop_restart_at = e.drop_restart_at.and_then(|t| t.checked_sub(TICK));
+            read_speed(&mut e, 1000.0 * share, LONG);
+        }
+        assert_eq!(e.hashrates["PRL"], 1000.0, "{share}");
+        assert_eq!(e.hashrate("PRL"), Some(1000.0));
+        // A stuck card is restarted once, not every half hour; the slowdown is said once.
+        assert_eq!(s.starts.load(Ordering::SeqCst), 1 + restarts, "{share}");
+        assert_eq!(said(&e, "hashrate_dropped"), restarts as usize);
+        assert_eq!(said(&e, "hashrate_low"), 1);
+        // Back to normal: over, and small changes are learned again.
+        read_speed(&mut e, 950.0, LONG);
+        assert!(e.slow.is_none());
+        assert!((e.hashrates["PRL"] - 999.0).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn a_new_power_limit_or_a_remeasure_starts_the_normal_speed_over() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = gpu_engine(d.path());
+    // Learned by an older Erebor, which didn't note the conditions: kept.
     e.hashrates.insert("PRL".into(), 1000.0);
-    let long_ago = || Instant::now().checked_sub(DROP_STEADY + Duration::from_secs(1));
-    assert!(!e.hashrate_dropped(950.0)); // normal
-    assert!(e.hashrate_dropped(500.0)); // low, not for long yet
-    assert_eq!(s.starts.load(Ordering::SeqCst), 1);
-    e.low_since = long_ago();
-    assert!(e.hashrate_dropped(500.0)); // low for 5 minutes: restart
-    assert_eq!(s.starts.load(Ordering::SeqCst), 2);
-    assert_eq!(e.state, RunState::Running);
-    e.hashrate_dropped(500.0);
-    e.low_since = long_ago();
-    assert!(!e.hashrate_dropped(500.0)); // still low after the restart: new normal
+    read_speed(&mut e, 700.0, LONG);
+    assert_eq!(e.hashrates["PRL"], 1000.0);
+    // Slower because of a lower limit: that is the normal speed at that limit.
+    e.config.performance.gpu_power_limit_w = Some(120);
+    read_speed(&mut e, 700.0, LONG);
+    assert_eq!(e.hashrates["PRL"], 700.0);
+    assert!(e.slow.is_none());
+    // Something outside Erebor changed for good: the user starts it over.
+    read_speed(&mut e, 500.0, LONG);
+    assert!(e.slow.is_some());
+    e.remeasure("PRL").unwrap();
+    read_speed(&mut e, 500.0, LONG);
     assert_eq!(e.hashrates["PRL"], 500.0);
-    assert_eq!(s.starts.load(Ordering::SeqCst), 2);
+    assert_eq!(e.remeasure("NOPE"), Err("unknown_coin".into()));
+    // Kept across restarts of Erebor.
+    e.save_hashrates();
+    let m: HashMap<String, Measure> = load_kv(&e.store, "measures");
+    assert_eq!(m["PRL"].setup, "1 100% 120W");
+}
+
+/// Two coins on the same card: Quantus brings in more, Pearl draws much less.
+fn two_coins(e: &mut Engine) {
+    e.estimates.clear();
+    e.hashrates = HashMap::from([("QUANTUS".into(), 1000.0), ("PRL".into(), 1000.0)]);
+    e.watts = HashMap::from([("QUANTUS".into(), 250.0), ("PRL".into(), 100.0)]);
+    e.market.coins = vec![market("QUANTUS", 1.2e-6), market("PRL", 1e-6)];
+    e.market.btc = Some(BtcPrice {
+        eur: 1000.0,
+        usd: 1000.0,
+    });
+    e.config.coin = AUTO_COIN.into();
+}
+
+#[test]
+fn the_automatic_choice_counts_the_electricity() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = gpu_engine(d.path());
+    e.stop("user");
+    two_coins(&mut e);
+    // No price per kWh: the coin that brings in more, as before.
+    assert_eq!(e.wanted_coin().id, "QUANTUS");
+    let opt = |e: &Engine, id: &str| {
+        let o = e.coin_options();
+        o.into_iter().find(|o| o.coin.id == id).unwrap()
+    };
+    assert_eq!(opt(&e, "QUANTUS").net_per_day, None);
+    // 0.20 a kWh: 0.72 a day against 0.48 outweigh what Quantus adds.
+    e.config.energy.price_per_kwh = Some(0.2);
+    assert_eq!(e.wanted_coin().id, "PRL");
+    assert_eq!(e.advice().coin.unwrap().id, "PRL");
+    let (qtc, prl) = (opt(&e, "QUANTUS"), opt(&e, "PRL"));
+    assert!(qtc.value_per_day > prl.value_per_day && qtc.net_per_day < prl.net_per_day);
+    assert_eq!(prl.auto_rank, Some(0));
+    // Quantus never mined: it is assumed to draw as much as the hungriest coin known here,
+    // not nothing.
+    e.watts.remove("QUANTUS");
+    assert_eq!(
+        e.expected_watts(coins::find("QUANTUS").unwrap()),
+        Some(100.0)
+    );
+    e.watts.clear();
+    assert_eq!(opt(&e, "QUANTUS").net_per_day, None);
+    assert_eq!(e.wanted_coin().id, "QUANTUS");
+}
+
+#[test]
+fn switching_works_when_every_coin_loses_money() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = gpu_engine(d.path());
+    two_coins(&mut e);
+    e.config.energy.price_per_kwh = Some(2.0); // both nets are negative
+    let net = |e: &Engine, id: &str| {
+        let m = e.coin_market(id).unwrap();
+        e.day_value(coins::find(id).unwrap(), &m).unwrap().net
+    };
+    assert!(net(&e, "QUANTUS") < net(&e, "PRL") && net(&e, "PRL") < 0.0);
+    // Mining the best one already: it stays, nothing "gains" on a negative number.
+    e.auto_switch();
+    assert_eq!(e.coin.id, "PRL");
+    // Mining the worst one: it moves to the one that loses less.
+    e.coin = coins::find("QUANTUS").unwrap();
+    e.auto_switch();
+    assert_eq!(e.coin.id, "PRL");
+    // A gain too small to be worth a restart: it stays.
+    e.last_eval = None;
+    e.watts.insert("QUANTUS".into(), 100.0);
+    e.market.coins = vec![market("QUANTUS", 1.05e-6), market("PRL", 1e-6)];
+    assert_eq!(e.wanted_coin().id, "QUANTUS");
+    e.auto_switch();
+    assert_eq!(e.coin.id, "PRL");
+}
+
+#[test]
+fn a_doubtful_speed_never_rules_a_coin_out_until_it_is_confirmed() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = gpu_engine(d.path());
+    let ergo = |e: &Engine| {
+        let o = e.coin_options();
+        o.into_iter().find(|o| o.coin.id == "QUANTUS").unwrap()
+    };
+    // Measured with the memory locked for another coin: a quarter of the usual speed.
+    e.estimates = HashMap::from([("QUANTUS".into(), 80e6), ("PRL".into(), 1000.0)]);
+    e.hashrates.insert("QUANTUS".into(), 24e6);
+    assert_eq!(e.hashrate("QUANTUS"), Some(80e6));
+    assert_eq!(ergo(&e).doubtful_hashrate, Some(24e6));
+    // A bit slower than the table is a real measure.
+    e.hashrates.insert("QUANTUS".into(), 60e6);
+    assert_eq!(e.hashrate("QUANTUS"), Some(60e6));
+    assert_eq!(ergo(&e).doubtful_hashrate, None);
+    // Mined again and still that slow: believed from then on, and said once.
+    e.hashrates.insert("QUANTUS".into(), 24e6);
+    e.coin = coins::find("QUANTUS").unwrap();
+    read_speed(&mut e, 24e6, Duration::from_secs(120));
+    assert_eq!(e.hashrate("QUANTUS"), Some(80e6), "too early to tell");
+    read_speed(&mut e, 24e6, LONG);
+    read_speed(&mut e, 24e6, LONG);
+    assert_eq!(e.hashrate("QUANTUS"), Some(24e6));
+    assert_eq!(said(&e, "hashrate_doubtful"), 1);
+    // Measured again on request: the table until then.
+    e.remeasure("QUANTUS").unwrap();
+    assert_eq!(e.hashrate("QUANTUS"), Some(80e6));
+}
+
+#[test]
+fn cancelling_the_efficiency_search_gives_the_users_limit_back_at_once() {
+    use std::sync::Mutex as M;
+    static CALLS: M<Vec<Option<u32>>> = M::new(Vec::new());
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, s) = gpu_engine(d.path());
+    e.power_setter = |w| {
+        CALLS.lock().unwrap().push(w);
+        Ok(())
+    };
+    e.live.gpus = vec![crate::hardware::GpuLive {
+        power_w: Some(200.0),
+        ..Default::default()
+    }];
+    // Trying 120 W, with 180 W set by the user.
+    let trial = |e: &mut Engine| {
+        e.config.performance.gpu_power_limit_w = Some(180);
+        e.start_tune().unwrap();
+        e.apply_power_limit(Some(120));
+        e.cancel_job();
+    };
+    trial(&mut e);
+    let starts = s.starts.load(Ordering::SeqCst);
+    e.tune_tick();
+    assert!(e.tune.is_none() && e.is_active());
+    assert_eq!(CALLS.lock().unwrap().last(), Some(&Some(180)));
+    assert_eq!(s.starts.load(Ordering::SeqCst), starts + 1);
+    assert_eq!(e.config().performance.gpu_power_limit_w, Some(180));
+    // Mining stopped meanwhile: the limit is back in the settings, the miner stays off.
+    trial(&mut e);
+    e.stop("user");
+    let starts = s.starts.load(Ordering::SeqCst);
+    e.tune_tick();
+    assert_eq!(s.starts.load(Ordering::SeqCst), starts);
+    assert_eq!(e.state, RunState::Stopped);
+    assert_eq!(e.config().performance.gpu_power_limit_w, Some(180));
+    // Without the permission the search says so instead of measuring the same power.
+    e.start(false).unwrap();
+    e.power_needs_allow = |_| true;
+    assert_eq!(e.start_tune(), Err("gpu_power_not_allowed".into()));
+}
+
+#[test]
+fn a_limit_allowed_while_mining_is_set_without_a_restart() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, s) = gpu_engine(d.path());
+    e.others_source = |_| vec![];
+    e.config.performance.gpu_power_limit_w = Some(160);
+    e.live.gpus = vec![crate::hardware::GpuLive {
+        power_limit_w: Some(200.0),
+        ..Default::default()
+    }];
+    e.check_outside();
+    assert_eq!(e.status().outside.gpu_limit_ignored, Some((160.0, 200.0)));
+    // `erebor gpu allow` from a terminal: the next check applies it.
+    e.power_setter = |_| Ok(());
+    e.outside_at = None;
+    e.check_outside();
+    assert_eq!(e.status().outside.gpu_limit_ignored, None);
+    assert!(e.driver_limit);
+    assert_eq!(s.starts.load(Ordering::SeqCst), 1);
 }
 
 #[test]
@@ -564,7 +872,7 @@ fn efficiency_search_keeps_the_best_limit() {
 
 #[test]
 fn own_wallets_go_to_the_chosen_pool_and_fail_over() {
-    let kas = "kaspa:qqkqkzjvr7zwxxmjxjkmxxdwju9kjs6e9u82uh59z07vgaks6gg62v8707g73";
+    let cfx = "cfx:aak2rra2njvd77ezwjvx04kkds9fzagfe6ku8scz91";
     let d = tempfile::tempdir().unwrap();
     let (mut e, s) = engine(d.path(), false);
     e.has_gpu = true;
@@ -573,12 +881,12 @@ fn own_wallets_go_to_the_chosen_pool_and_fail_over() {
     // No main payout at all: an own wallet is enough to mine that coin.
     let mut c = e.config().clone();
     c.wallet.clear();
-    c.coin = "KAS".into();
-    c.coin_wallets.insert("KAS".into(), kas.into());
+    c.coin = "CFX".into();
+    c.coin_wallets.insert("CFX".into(), cfx.into());
     c.coin_pools.insert(
-        "KAS".into(),
+        "CFX".into(),
         crate::config::CoinPoolChoice {
-            pool: "2miners".into(),
+            pool: "herominers".into(),
             region: "asia".into(),
             backup: "woolypooly".into(),
             ..Default::default()
@@ -587,36 +895,36 @@ fn own_wallets_go_to_the_chosen_pool_and_fail_over() {
     e.update_config(c).unwrap();
     e.start(false).unwrap();
     let t = e.pool_target(Target::User);
-    assert_eq!(t.url, "asia-kas.2miners.com:2020");
-    assert!(t.user.starts_with(&format!("{kas}.")));
+    assert_eq!(t.url, "hk.conflux.herominers.com:1170");
+    assert!(t.user.starts_with(&format!("{cfx}.")));
     // No fee to the user's wallet, whatever the build's project destinations.
-    assert_no_user_fee(&e, kas);
+    assert_no_user_fee(&e, cfx);
     // Three minutes without a pool connection: the backup takes over.
     e.stats = Some(MinerStats::default());
     e.offline_since = Instant::now().checked_sub(FAILOVER_AFTER);
     e.check_pool_failover();
     assert!(e.on_backup);
-    assert_eq!(e.pool_target(Target::User).url, "pool.woolypooly.com:3112");
+    assert_eq!(e.pool_target(Target::User).url, "pool.woolypooly.com:3094");
     assert_eq!(s.starts.load(Ordering::SeqCst), 2);
     // Later it tries the main pool again.
     e.backup_since = Instant::now().checked_sub(PRIMARY_RETRY);
     e.check_pool_failover();
     assert!(!e.on_backup);
     // Coins without a destination are not mined; excluded ones are not picked.
-    let etc = coins::find("ETC").unwrap();
-    assert_eq!(e.coin_blocker(etc), Some("wallet_missing"));
+    let prl = coins::find("PRL").unwrap();
+    assert_eq!(e.coin_blocker(prl), Some("wallet_missing"));
     e.stop("user");
     let mut c = e.config().clone();
     c.coin = AUTO_COIN.into();
-    c.auto_exclude.insert("KAS".into());
+    c.auto_exclude.insert("CFX".into());
     e.update_config(c).unwrap();
-    assert!(!e.candidates().iter().any(|c| c.id == "KAS"));
+    assert!(!e.candidates().iter().any(|c| c.id == "CFX"));
     // Unknown pools and bad custom hosts are refused.
     let mut c = e.config().clone();
-    c.coin_pools.get_mut("KAS").unwrap().pool = "nope".into();
+    c.coin_pools.get_mut("CFX").unwrap().pool = "nope".into();
     assert!(e.update_config(c).is_err());
     let mut c = e.config().clone();
-    let k = c.coin_pools.get_mut("KAS").unwrap();
+    let k = c.coin_pools.get_mut("CFX").unwrap();
     (k.pool, k.host, k.port) = ("custom".into(), "pool.example.com; rm".into(), 3333);
     assert!(e.update_config(c).is_err());
 }
@@ -635,13 +943,6 @@ fn power_is_the_measured_draw_of_the_mining_device() {
     assert_eq!(e.power(Device::Gpu), Some(250.0));
     e.live.gpus = vec![gpu(None)];
     assert_eq!(e.power(Device::Gpu), None);
-    // A smart plug measures the whole PC and wins over the parts.
-    e.config.energy.plug.enabled = true;
-    e.set_plug(Ok(310.0));
-    assert_eq!(e.power(Device::Gpu), Some(310.0));
-    assert_eq!(e.power(Device::Cpu), Some(310.0));
-    e.config.energy.plug.enabled = false;
-    assert_eq!(e.power(Device::Cpu), Some(40.0));
 }
 
 #[test]
@@ -727,35 +1028,36 @@ fn without_a_gpu_auto_mines_monero_on_the_cpu() {
 }
 
 #[test]
-fn coins_off_kryptex_need_an_own_wallet_and_say_everything_missing() {
+fn a_coin_says_everything_it_misses() {
     let d = tempfile::tempdir().unwrap();
     let (mut e, _) = engine(d.path(), false);
     e.has_gpu = false;
     let mut c = e.config().clone();
     c.wallet = KRX.into();
     e.update_config(c.clone()).unwrap();
-    let beam = coins::find("BEAM").unwrap();
-    assert_eq!(e.coin_blocker(beam), Some("own_wallet_required"));
+    c.wallet.clear();
+    e.config.wallet.clear();
+    let cfx = coins::find("CFX").unwrap();
+    assert_eq!(e.coin_blocker(cfx), Some("wallet_missing"));
     let reqs: Vec<_> = e
-        .requirements(beam)
+        .requirements(cfx)
         .iter()
         .map(|r| (r.kind, r.status, r.code))
         .collect();
     assert!(reqs.contains(&("hardware", "missing", "no_gpu")));
     assert!(reqs.contains(&("miner", "warn", "miner_missing")));
-    assert!(reqs.contains(&("payout", "missing", "own_wallet_required")));
+    assert!(reqs.contains(&("payout", "missing", "wallet_missing")));
     // An own wallet clears the payout requirement; the missing GPU remains.
-    c.coin_wallets
-        .insert("BEAM".into(), "aBeamPublicAddress1234567890xyz".into());
+    c.coin_wallets.insert(
+        "CFX".into(),
+        "cfx:aak2rra2njvd77ezwjvx04kkds9fzagfe6ku8scz91".into(),
+    );
     e.update_config(c).unwrap();
-    assert_eq!(e.coin_blocker(beam), Some("no_gpu"));
+    assert_eq!(e.coin_blocker(cfx), Some("no_gpu"));
     assert!(e
-        .requirements(beam)
+        .requirements(cfx)
         .iter()
         .any(|r| r.code == "own_wallet" && r.status == "ok"));
-    // ASIC coins show up, but the automatic choice never takes them.
-    assert!(e.requirements(coins::find("BTC").unwrap())[0].status == "warn");
-    assert!(e.candidates().iter().all(|c| !c.asic));
 }
 
 #[test]
@@ -804,7 +1106,7 @@ fn auto_picks_the_most_profitable_coin_without_trying_each() {
     e.start(false).unwrap();
     assert_eq!(e.coin.id, want);
     // Another coin becomes 10x better: Erebor moves at the next evaluation.
-    let other = if want == "ERG" { "RVN" } else { "ERG" };
+    let other = if want == "QUANTUS" { "PRL" } else { "QUANTUS" };
     let ratio = e.estimates[want] / e.estimates[other];
     let m = e.market.coins.iter_mut().find(|m| m.id == other).unwrap();
     m.coin_per_hash = 1e-5 * ratio;
@@ -845,9 +1147,6 @@ fn advice_names_the_best_coin_and_payout_for_btc() {
     let a = e.advice();
     assert_eq!(a.coin.unwrap().id, "PRL");
     assert_eq!(a.payout, "bitcoin");
-    // RVN is Kryptex-only.
-    e.market.coins = vec![market("RVN", 9e-6)];
-    assert_eq!(e.advice().payout, "kryptex");
     e.has_gpu = false;
     assert_eq!(e.advice().device, Device::Cpu);
 }
@@ -895,15 +1194,15 @@ fn manual_coin_choice_is_respected() {
     e.config.srbminer.path = Some("/mock/SRBMiner-MULTI".into());
     let mut c = e.config().clone();
     c.wallet = "krxABC123".into();
-    c.coin = "RVN".into();
+    c.coin = "QUANTUS".into();
     e.update_config(c).unwrap();
     e.start(false).unwrap();
-    // PRL pays far more, but the user picked RVN.
+    // PRL pays far more, but the user picked Quantus.
     e.hashrates.insert("PRL".into(), 1000.0);
-    e.market.coins = vec![market("PRL", 1.0), market("RVN", 1e-9)];
+    e.market.coins = vec![market("PRL", 1.0), market("QUANTUS", 1e-9)];
     e.tick();
-    assert_eq!(s.coins.lock().unwrap().as_slice(), ["RVN"]);
-    assert_eq!(e.status().coin.id, "RVN");
+    assert_eq!(s.coins.lock().unwrap().as_slice(), ["QUANTUS"]);
+    assert_eq!(e.status().coin.id, "QUANTUS");
     assert!(!e.status().auto_coin);
 }
 
@@ -966,19 +1265,13 @@ fn bitcoin_payout_mines_on_unmineable() {
     let mut c = e.config().clone();
     c.wallet = BTC.into();
     e.update_config(c.clone()).unwrap();
-    // Ravencoin is not on unMineable: never chosen, and refused if picked by hand.
-    let rvn = coins::find("RVN").unwrap();
-    assert_eq!(e.coin_blocker(rvn), Some("not_on_unmineable"));
-    c.coin = "RVN".into();
-    e.update_config(c).unwrap();
-    assert_eq!(e.config().coin, AUTO_COIN);
     e.start(false).unwrap();
     assert_eq!(s.coins.lock().unwrap().as_slice(), ["PRL"]);
     let t = e.pool_target(Target::User);
     assert_eq!(t.url, "pearlpow.unmineable.com:3333");
     assert_eq!(
         t.user,
-        format!("BTC:{BTC}.{}#v3ni-3jdo", crate::config::default_worker())
+        format!("BTC:{BTC}.{}#v3ni-3jdo", crate::fleet::pool_name(d.path()))
     );
     assert_eq!(t.pass, "x");
     // unMineable's fee replaces Kryptex's in estimates.
@@ -1017,11 +1310,11 @@ fn coin_wallet_overrides_the_main_payout_for_that_coin() {
     assert_eq!(t.url, "prl.kryptex.network:7048");
     assert_eq!(
         t.user,
-        format!("{prl_addr}/{}", crate::config::default_worker())
+        format!("{prl_addr}/{}", crate::fleet::pool_name(d.path()))
     );
     // Bad addresses are refused.
     let mut c = e.config().clone();
-    c.coin_wallets.insert("ETC".into(), "0xnope".into());
+    c.coin_wallets.insert("CFX".into(), "0xnope".into());
     assert!(e.update_config(c).is_err());
 }
 
@@ -1229,12 +1522,7 @@ fn a_coin_the_settings_accept_is_never_refused_at_start_for_its_payout() {
     // Hardware never in the way: only the payout decides.
     e.has_gpu = true;
     e.gpu_platform = true;
-    for k in [
-        MinerKind::Xmrig,
-        MinerKind::Srbminer,
-        MinerKind::Lolminer,
-        MinerKind::Cpuminer,
-    ] {
+    for k in [MinerKind::Xmrig, MinerKind::Srbminer, MinerKind::Lolminer] {
         e.config.miner_for_mut(k).path = Some("/mock/miner".into());
     }
     for main in [KRX, WALLET, BTC, ""] {
@@ -1249,16 +1537,6 @@ fn a_coin_the_settings_accept_is_never_refused_at_start_for_its_payout() {
                 Some(b) => assert_eq!(accepted, Err(b.to_string()), "{main:?} {}", c.id),
             }
         }
-    }
-    // The case that used to slip through: a Monero payout and a processor coin on Kryptex.
-    if let Some(c) = coins::COINS
-        .iter()
-        .find(|c| c.device == Device::Cpu && c.host.is_some() && c.id != "XMR")
-    {
-        let mut cfg = e.config().clone();
-        cfg.wallet = WALLET.into();
-        cfg.coin = c.id.into();
-        assert_eq!(cfg.validate(), Err("kryptex_or_btc_required".to_string()));
     }
 }
 

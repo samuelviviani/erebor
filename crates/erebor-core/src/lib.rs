@@ -1,13 +1,9 @@
 //! Erebor core library. Independent from the GUI so it can be tested headless.
 
-pub mod asic;
-pub mod asic_sim;
-pub mod asic_write;
 pub mod autostart;
 pub mod coins;
 pub mod config;
 pub mod controller;
-pub mod cpuminer;
 pub mod devfee;
 pub mod earnings;
 pub mod energy;

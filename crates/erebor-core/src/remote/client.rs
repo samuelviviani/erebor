@@ -9,7 +9,7 @@ use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use std::time::{Duration, Instant};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-/// Some commands (pool checks, ASIC scans) take a while on the agent.
+/// Some commands (pool checks) take a while on the agent.
 const REPLY_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// "host", "host:port", "1.2.3.4", "[fd00::1]:7420", "fd00::1".

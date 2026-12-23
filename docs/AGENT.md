@@ -33,14 +33,14 @@ You rarely need these: commands that need the agent (`start`, the dashboard, `wa
 
 ## Local IPC
 
-| | |
-|---|---|
-| Transport | Unix domain socket `<data dir>/agent.sock` (for very long paths: `$XDG_RUNTIME_DIR` or the user's temp folder, named after a hash of the data folder) |
-| Permissions | socket `0600`, data folder `0700` |
+|                |                                                                                                                                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transport      | Unix domain socket `<data dir>/agent.sock` (for very long paths: `$XDG_RUNTIME_DIR` or the user's temp folder, named after a hash of the data folder)                                           |
+| Permissions    | socket `0600`, data folder `0700`                                                                                                                                                               |
 | Authentication | on every connection the server checks that the client's UID (`SO_PEERCRED` on Linux, `getpeereid` on macOS) is its own; the client checks the server the same way (`agent_untrusted` otherwise) |
-| Protocol | v1: one JSON line per request and one per reply. `{"v":1,"cmd":"get_status","args":{}}` → `{"ok":…}` or `{"err":"code"}` |
-| Commands | those of `erebor_core::rpc::call` (the same as the app), plus `agent_info` (answers any protocol version, to diagnose mismatches) and `shutdown` (agent only) |
-| Network | none for the local socket; remote control is a separate, opt-in TLS listener (below) |
+| Protocol       | v1: one JSON line per request and one per reply. `{"v":1,"cmd":"get_status","args":{}}` → `{"ok":…}` or `{"err":"code"}`                                                                        |
+| Commands       | those of `erebor_core::rpc::call` (the same as the app), plus `agent_info` (answers any protocol version, to diagnose mismatches) and `shutdown` (agent only)                                   |
+| Network        | none for the local socket; remote control is a separate, opt-in TLS listener (below)                                                                                                            |
 
 Windows: no Unix sockets, so the owner listens on 127.0.0.1 (a free port, never another
 interface) and writes the port and a random 256-bit token to `agent.port` in the data folder,
@@ -98,7 +98,6 @@ reconnect to it).
 ```bash
 erebor-agent init [--listen ADDR] [--no-discovery]   # then restart the agent
 erebor-agent pair | status | controllers | revoke NAME | rotate-key | disable
-erebor-agent asic add IP [--port 4028] [--name N] | asic remove IP | asic list   # gateway
 ```
 
 The same commands exist as `erebor agent init|pair|controllers|revoke|disable`. The
@@ -107,7 +106,7 @@ name (the installers create it).
 
 Files in `<data dir>/remote/`: `cert.der`/`key.der` (0600), `config.json`,
 `controllers.json`, `pairing.json` (while a code is active), `audit.log`.
-Details: [Devices](DEVICES.md) · [Protocol](PROTOCOL.md) · [ASICs](ASIC.md).
+Details: [Devices](DEVICES.md) · [Protocol](PROTOCOL.md).
 
 ## As a system service
 

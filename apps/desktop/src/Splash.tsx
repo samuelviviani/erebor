@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { useEffect, useState } from "react";
 import { Logo } from "./components/Layout";
+import { Snowfall } from "./components/Snow";
 import { Progress } from "./components/shadcn/progress";
 import { checkWithin, download } from "./components/Updater";
 import { inApp, launchReady, own } from "./lib/api";
@@ -80,10 +81,11 @@ export default function Splash() {
     <div className="grid h-full place-items-center">
       <div
         onMouseDown={(e) => e.button === 0 && inApp() && void getCurrentWindow().startDragging()}
-        className="flex h-full max-h-80 w-full max-w-70 cursor-default flex-col items-center justify-center gap-7 rounded-2xl border border-line bg-bg px-6 text-center select-none"
+        className="relative flex h-full max-h-80 w-full max-w-70 cursor-default flex-col items-center justify-center gap-7 rounded-2xl border border-line bg-bg px-6 text-center select-none"
         role="status"
         aria-live="polite"
       >
+        <Snowfall flakes={18} className="inset-0 rounded-2xl" />
         <Logo className="splash-logo pointer-events-none h-20 w-auto" />
         <div className="flex flex-col items-center gap-3">
           <p className="text-sm font-medium">{t(line.key, { v: line.v ?? "" })}</p>

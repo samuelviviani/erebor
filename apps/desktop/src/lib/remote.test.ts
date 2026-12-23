@@ -36,3 +36,21 @@ test("another computer is shown in this one's language and keeps its own", async
   await useApp.getState().selectDevice(null);
   expect(st.calls.at(-1)).not.toMatch(/^fleet_engine/);
 });
+
+test("a new power limit asks for the permission first, only on this computer", async () => {
+  const st = installMockBackend();
+  await useApp.getState().init();
+  const set = async (gpuPowerLimitW: number | null) => {
+    const c = useApp.getState().config!;
+    st.calls.length = 0;
+    await useApp.getState().saveConfig({ ...c, performance: { ...c.performance, gpuPowerLimitW } });
+    return st.calls.filter((x) => x === "gpu_power_needs_allow" || x === "update_config");
+  };
+  expect(await set(160)).toEqual(["gpu_power_needs_allow", "update_config"]);
+  expect(await set(160)).toEqual(["update_config"]); // unchanged
+  expect(await set(null)).toEqual(["update_config"]); // back to stock
+  setTarget("agent:rig");
+  st.calls.length = 0;
+  await api.tunePower().catch(() => {});
+  expect(st.calls).not.toContain("gpu_power_needs_allow");
+});

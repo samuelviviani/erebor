@@ -1,5 +1,4 @@
 use super::*;
-use crate::asic_sim::{SimAsic, SimKind};
 use crate::engine::{self, Engine};
 use crate::remote::server::{self, Server};
 use crate::remote::RemoteConfig;
@@ -13,7 +12,6 @@ fn agent(dir: &Path, demo: bool) -> (Server, String) {
         listen: "127.0.0.1:0".into(),
         discovery: false,
         p2p: false,
-        asics: vec![],
     };
     let s = server::serve(Arc::new(Mutex::new(e)), &cfg).unwrap();
     let code = remote::start_pairing(dir).unwrap().code;
@@ -34,7 +32,7 @@ fn controller(dir: &Path) -> Arc<Fleet> {
 }
 
 #[test]
-fn manages_agents_asics_and_this_pc_together() {
+fn manages_agents_and_this_pc_together() {
     let (c, a1, a2, a3) = (
         tempfile::tempdir().unwrap(),
         tempfile::tempdir().unwrap(),
@@ -59,50 +57,17 @@ fn manages_agents_asics_and_this_pc_together() {
         Some("pairing_not_active".into())
     );
 
-    // ASICs: one direct, one through the gateway; the same ASIC can't be added twice.
-    let direct = SimAsic::start(SimKind::Antminer { privileged: true }).unwrap();
-    let behind = SimAsic::start(SimKind::Whatsminer).unwrap();
-    let a = f.add_asic("127.0.0.1", direct.port, "s19", None).unwrap();
-    assert_eq!(
-        f.add_asic("127.0.0.1", direct.port, "again", Some(&g.id))
-            .err(),
-        Some("device_exists".into())
-    );
-    let w = f
-        .add_asic("127.0.0.1", behind.port, "", Some(&g.id))
-        .unwrap();
-    assert!(w.name.contains("M30S+"), "{}", w.name);
-    assert_eq!(
-        f.add_asic("8.8.8.8", 4028, "x", None).err(),
-        Some("asic_address_not_private".into())
-    );
-
     f.refresh_once();
     let rows = f.rows();
-    assert_eq!(rows.len(), 6, "local + 3 agents + 2 ASICs");
+    assert_eq!(rows.len(), 4, "local + 3 agents");
     assert_eq!(rows[0].id, LOCAL_ID);
     assert!(rows.iter().all(|r| r.conn == Conn::Online), "{rows:#?}");
-    assert!(
-        rows.iter().all(|r| r.simulated),
-        "demo agents and simulators are flagged"
-    );
+    assert!(rows.iter().all(|r| r.simulated), "demo agents are flagged");
     assert_eq!(
         f.licence(&rows)["devices"],
         0,
         "simulated devices don't count"
     );
-    let wr = rows.iter().find(|r| r.id == w.id).unwrap();
-    assert_eq!(wr.gateway.as_deref(), Some(g.id.as_str()));
-    // WhatsMiner writes go through its API 2 (token, AES), behind the gateway too.
-    assert!(wr.actions.restart.supported && wr.actions.start.supported);
-    let r = call(
-        &f,
-        "fleet_asic_action",
-        &json!({"ids": [w.id], "action": {"action": "powerMode", "low": true}}),
-    )
-    .unwrap();
-    assert_eq!(r[0]["state"], "completed", "{r}");
-
     // Every desktop page command, on whichever computer is picked.
     let eng = |id: &str, cmd: &str| call(&f, "fleet_engine", &json!({"id": id, "cmd": cmd}));
     assert_eq!(eng(LOCAL_ID, "get_config").unwrap()["demoMode"], true);
@@ -111,29 +76,31 @@ fn manages_agents_asics_and_this_pc_together() {
         eng(&d1.id, "delete_all_data"),
         Err(json!("not_allowed_remotely"))
     );
-    assert_eq!(eng(&a.id, "get_status"), Err(json!("unsupported_for_asic")));
 
-    // Mining on a selection, verified per device; an ASIC wakes from sleep through its
-    // web interface (none on the simulator).
+    // Mining on a selection, verified per device.
     let res = f.mining(
-        &f.select(&[d1.id.clone(), d2.id.clone(), a.id.clone()], None, false)
-            .unwrap(),
+        &f.select(&[d1.id.clone(), d2.id.clone()], false).unwrap(),
         "start",
     );
+    assert!(res.iter().all(|r| r.state == "completed"), "{res:?}");
     assert_eq!(
-        res.iter().map(|r| r.state.as_str()).collect::<Vec<_>>(),
-        ["completed", "completed", "failed"]
+        f.select(&["nope".into()], false).err(),
+        Some("device_not_found:nope".into())
     );
-    assert_eq!(res[2].error.as_deref(), Some("asic_web_unreachable"));
     f.refresh_once();
     let rows = f.rows();
-    let ov = f.overview(&rows);
-    assert_eq!(ov["mining"], 4, "2 rigs + 2 ASICs");
+    assert_eq!(f.overview(&rows)["mining"], 2);
     // Hashrate is never summed across algorithms.
-    let mut cpu = rows[0].clone();
-    (cpu.algo, cpu.hashrate) = (Some("rx/0".into()), Some(5_000.0));
-    let mut mixed = rows.clone();
-    mixed.push(cpu);
+    let with = |algo: &str, h| {
+        let mut r = rows[0].clone();
+        (r.algo, r.hashrate) = (Some(algo.into()), Some(h));
+        r
+    };
+    let mixed = [
+        with("rx/0", 5_000.0),
+        with("pearlhash", 1e14),
+        with("rx/0", 1_000.0),
+    ];
     let ov2 = f.overview(&mixed);
     let by: HashMap<&str, f64> = ov2["hashrate"]
         .as_array()
@@ -141,25 +108,13 @@ fn manages_agents_asics_and_this_pc_together() {
         .iter()
         .map(|h| (h["algo"].as_str().unwrap(), h["hashrate"].as_f64().unwrap()))
         .collect();
-    let asics: f64 = rows
-        .iter()
-        .filter(|r| r.kind == DeviceKind::Asic)
-        .filter_map(|r| r.hashrate)
-        .sum();
-    assert_eq!((by["sha256d"], by["rx/0"]), (asics, 5_000.0), "{by:?}");
+    assert_eq!((by["pearlhash"], by["rx/0"]), (1e14, 6_000.0), "{by:?}");
 
     // One device down: the others still answer, the failure is reported for it alone.
     f.check_alerts(&rows);
     drop(s2);
     std::thread::sleep(Duration::from_millis(300));
-    let res = f.mining(
-        &f.select(&[], None, true)
-            .unwrap()
-            .into_iter()
-            .filter(|d| d.kind != DeviceKind::Asic)
-            .collect::<Vec<_>>(),
-        "stop",
-    );
+    let res = f.mining(&f.select(&[], true).unwrap(), "stop");
     let failed: Vec<&str> = res
         .iter()
         .filter(|r| r.state == "failed")
@@ -175,120 +130,6 @@ fn manages_agents_asics_and_this_pc_together() {
         .iter()
         .any(|e| e.code == "device_offline" && e.device_id.as_deref() == Some(d2.id.as_str())));
 
-    // Groups, tags, profiles applied to a group (computers and ASICs).
-    let grp = f
-        .save_group(&Group {
-            id: 0,
-            name: "Home mining".into(),
-            energy_price: Some(0.30),
-        })
-        .unwrap();
-    assert_eq!(
-        f.save_group(&Group {
-            id: 0,
-            name: "home MINING".into(),
-            energy_price: None
-        })
-        .err(),
-        Some("group_exists".into())
-    );
-    f.assign_group(&[d1.id.clone(), a.id.clone()], Some(grp.id))
-        .unwrap();
-    // One price per computer, its own (Energy settings): the group's is for its ASICs.
-    let rows = f.rows();
-    let row = |id: &str| rows.iter().find(|r| r.id == id).unwrap().clone();
-    assert_eq!(row(&a.id).energy_price, Some(0.30));
-    assert_eq!(row(&a.id).price_from.as_deref(), Some("group"));
-    assert_ne!(row(&d1.id).price_from.as_deref(), Some("group"));
-    assert_eq!(
-        f.set_energy_price(&d1.id, Some(0.2)).err(),
-        Some("price_in_computer_energy".into())
-    );
-    f.set_energy_price(&a.id, Some(0.2)).unwrap();
-    // Alert limits: an ASIC's are kept here, a computer's are in its own config.
-    let lim = crate::config::Alerts {
-        max_temp_c: Some(80.0),
-        ..Default::default()
-    };
-    assert_eq!(
-        f.set_alerts(&d1.id, &lim).err(),
-        Some("alerts_in_computer_settings".into())
-    );
-    f.set_alerts(&a.id, &lim).unwrap();
-    assert_eq!(
-        f.rows().iter().find(|r| r.id == a.id).unwrap().max_temp_c,
-        Some(80.0)
-    );
-    assert!(f
-        .set_alerts(
-            &a.id,
-            &crate::config::Alerts {
-                rejected_percent: 0.0,
-                ..lim.clone()
-            }
-        )
-        .is_err());
-    assert_eq!(
-        f.rows()
-            .iter()
-            .find(|r| r.id == a.id)
-            .unwrap()
-            .price_from
-            .as_deref(),
-        Some("device")
-    );
-    f.tag(
-        std::slice::from_ref(&d1.id),
-        &["gpu".into(), "office".into()],
-        true,
-    )
-    .unwrap();
-    assert_eq!(f.device(&d1.id).unwrap().tags, ["gpu", "office"]);
-    assert!(f
-        .tag(std::slice::from_ref(&d1.id), &["bad|tag".into()], true)
-        .is_err());
-    let p = f
-        .save_profile(&Profile {
-            name: "btc-pool".into(),
-            config: json!({"pool": {"worker": "{device}"}, "performance": {"preset": "eco"}}),
-            asic: Some(AsicPoolSpec {
-                url: "stratum+tcp://btc.example:3333".into(),
-                user: "bc1qexample.{device}".into(),
-                password: String::new(),
-            }),
-            ..Default::default()
-        })
-        .unwrap();
-    assert!(f
-        .save_profile(&Profile {
-            name: "x".into(),
-            config: json!({"miner": {"path": "/bin/sh"}}),
-            ..Default::default()
-        })
-        .unwrap_err()
-        .starts_with("profile_key_not_allowed"));
-    let res = f.apply(&p, &f.select(&[], Some("home mining"), false).unwrap());
-    assert!(res.iter().all(|r| r.state == "completed"), "{res:#?}");
-    let cfg = f.config(&d1.id).unwrap();
-    assert_eq!(cfg["performance"]["preset"], "eco");
-    assert!(!cfg["pool"]["worker"].as_str().unwrap().is_empty());
-    let st = asic::read(&direct.entry(""));
-    assert!(st
-        .pools
-        .iter()
-        .any(|p| p.active && p.user == "bc1qexample.s19"));
-
-    // Energy price from the group wins over the agent's own.
-    f.mining(
-        &f.select(std::slice::from_ref(&d1.id), None, false).unwrap(),
-        "start",
-    );
-    f.refresh_once();
-    let r1 = f.rows().into_iter().find(|r| r.id == d1.id).unwrap();
-    if let Some(w) = r1.power_w {
-        assert!((r1.cost_day.unwrap() - w * 24.0 / 1000.0 * 0.30).abs() < 1e-9);
-    }
-
     // History and retention.
     f.sample(&f.rows());
     // The current minute is still filling: left out until it is whole.
@@ -301,55 +142,22 @@ fn manages_agents_asics_and_this_pc_together() {
     assert!(!h["points"].as_array().unwrap().is_empty());
     f.compact().unwrap();
 
-    // Export without secrets, import elsewhere.
-    let ex = f.export(false);
-    assert_eq!(ex["devices"].as_array().unwrap().len(), 5);
+    // Export, import elsewhere; what an older version exported (ASICs, groups) is left out.
+    let mut ex = f.export();
+    assert_eq!(ex["devices"].as_array().unwrap().len(), 3);
+    ex["devices"].as_array_mut().unwrap().push(
+        json!({"id": "asic:10.0.0.1:4028", "kind": "asic", "name": "s19", "address": "10.0.0.1:4028"}),
+    );
+    ex["groups"] = json!([{"id": 1, "name": "Hall A"}]);
     let other = tempfile::tempdir().unwrap();
     let f2 = Fleet::open(other.path(), None).unwrap();
-    assert_eq!(
-        f2.import(&ex).unwrap()["added"],
-        7,
-        "1 group, 1 profile, 5 devices"
-    );
-    assert_eq!(
-        f2.device(&w.id).unwrap().gateway.as_deref(),
-        Some(g.id.as_str())
-    );
+    assert_eq!(f2.import(&ex).unwrap()["added"], 3);
+    assert_eq!(f2.device(&g.id).unwrap().kind, DeviceKind::Server);
 
     // Removing a device revokes this controller on the agent.
     f.remove(&d1.id).unwrap();
     assert!(remote::controllers(a1.path()).is_empty());
     assert_eq!(f.remove(LOCAL_ID).err(), Some("cannot_remove_local".into()));
-}
-
-#[test]
-fn profile_rolls_back_when_mining_wont_start() {
-    let (c, a) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let f = controller(c.path());
-    // Real mode without a payout: the config saves, mining refuses to start.
-    let (s, code) = agent(a.path(), false);
-    let d = f.add_agent(&s.addr.to_string(), &code, None).unwrap();
-    let before = f.config(&d.id).unwrap();
-    let p = Profile {
-        name: "eco".into(),
-        config: json!({"performance": {"preset": "eco"}}),
-        start: true,
-        ..Default::default()
-    };
-    let r = f.apply(&p, std::slice::from_ref(&d));
-    assert_eq!(r[0].state, "rolled_back");
-    assert_eq!(r[0].error.as_deref(), Some("wallet_missing"));
-    assert_eq!(
-        f.config(&d.id).unwrap()["performance"],
-        before["performance"]
-    );
-    // An invalid configuration is refused by the agent and changes nothing.
-    let bad = Profile {
-        name: "bad".into(),
-        config: json!({"wallet": "not-a-wallet"}),
-        ..Default::default()
-    };
-    assert_eq!(f.apply(&bad, std::slice::from_ref(&d))[0].state, "failed");
 }
 
 #[test]
@@ -384,66 +192,95 @@ fn migrations_are_versioned_and_reopen() {
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
     assert_eq!(v as usize, MIGRATIONS.len());
-    // Referential integrity: deleting a gateway deletes the ASICs behind it.
-    f.insert(&DeviceRec {
-        id: "agent:g".into(),
-        kind: DeviceKind::Server,
-        name: "g".into(),
-        address: "x".into(),
-        fingerprint: None,
-        gateway: None,
-        group: None,
-        tags: vec![],
-        energy_price: None,
-        alerts: None,
-        added_at: 0,
-        last_seen: None,
-    })
-    .unwrap();
-    f.insert(&DeviceRec {
-        id: "asic:10.0.0.1:4028".into(),
-        kind: DeviceKind::Asic,
-        name: "a".into(),
-        address: "10.0.0.1:4028".into(),
-        fingerprint: None,
-        gateway: Some("agent:g".into()),
-        group: None,
-        tags: vec![],
-        energy_price: None,
-        alerts: None,
-        added_at: 0,
-        last_seen: None,
-    })
-    .unwrap();
-    f.db()
-        .execute("DELETE FROM devices WHERE id = 'agent:g'", [])
+}
+
+#[test]
+fn a_registry_with_asics_groups_and_profiles_opens_without_them() {
+    let d = tempfile::tempdir().unwrap();
+    {
+        let c = Connection::open(d.path().join("controller.db")).unwrap();
+        for sql in &MIGRATIONS[..3] {
+            c.execute_batch(sql).unwrap();
+        }
+        c.execute_batch(
+            "PRAGMA user_version = 3;
+             INSERT INTO groups (id, name) VALUES (1, 'Hall A');
+             INSERT INTO devices (id, kind, name, address, group_id, added_at) VALUES
+                ('agent:rig', 'gpu_rig', 'rig', 'x', 1, 0), ('asic:1', 'asic', 's19', 'y', 1, 0);
+             INSERT INTO device_tags VALUES ('agent:rig', 'gpu');
+             INSERT INTO profiles (name, body) VALUES ('eco', '{}');
+             INSERT INTO samples (device_id, ts, span) VALUES ('agent:rig', 1, 60), ('asic:1', 1, 60);",
+        )
         .unwrap();
-    assert!(f.devices().is_empty());
+    }
+    let f = Fleet::open(d.path(), None).unwrap();
+    let devs = f.devices();
+    assert_eq!(devs.len(), 1);
+    assert_eq!(
+        (devs[0].id.as_str(), devs[0].kind),
+        ("agent:rig", DeviceKind::GpuRig)
+    );
+    let n: i64 = f
+        .db()
+        .query_row("SELECT COUNT(*) FROM samples", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 1, "the computer's history stays");
+    // Still writable: a new device, a rename, a removal.
+    f.insert(&DeviceRec {
+        id: "agent:new".into(),
+        ..devs[0].clone()
+    })
+    .unwrap();
+    f.remove("agent:rig").unwrap();
+    assert_eq!(f.devices()[0].id, "agent:new");
+}
+
+#[test]
+fn a_computer_says_what_it_is() {
+    let t = |vram: &[u64], os: &str, headless| crate::fleet::Telemetry {
+        gpus: vram
+            .iter()
+            .map(|m| crate::fleet::GpuTelemetry {
+                vram_mb: Some(*m),
+                ..Default::default()
+            })
+            .collect(),
+        os: os.into(),
+        headless,
+        ..Default::default()
+    };
+    let kind = rows::kind_of;
+    assert_eq!(
+        kind(&t(&[8192, 12288], "Ubuntu 24.04", true)),
+        DeviceKind::GpuRig
+    );
+    // A card and the processor's own graphics: a PC, not a rig.
+    assert_eq!(
+        kind(&t(&[8192, 512], "Windows 11", false)),
+        DeviceKind::RemotePc
+    );
+    assert_eq!(kind(&t(&[], "Debian 13", true)), DeviceKind::Server);
+    assert_eq!(
+        kind(&t(&[], "Windows Server 2025", false)),
+        DeviceKind::Server
+    );
 }
 
 /// Scale check, run on demand: `cargo test -p erebor-core --release -- --ignored load --nocapture`.
-/// 200 simulated ASICs polled for real over TCP, then 500 devices' worth of samples.
+/// 200 devices, then 500 devices' worth of samples.
 #[test]
 #[ignore]
 fn load_many_devices() {
     let d = tempfile::tempdir().unwrap();
     let f = Fleet::open(d.path(), None).unwrap();
-    let sims: Vec<SimAsic> = (0..200)
-        .map(|_| SimAsic::start(SimKind::Antminer { privileged: true }).unwrap())
-        .collect();
     let t = Instant::now();
-    for (i, s) in sims.iter().enumerate() {
+    for i in 0..200 {
         f.insert(&DeviceRec {
-            id: s.entry("").id(),
-            kind: DeviceKind::Asic,
-            name: format!("s19-{i}"),
-            address: format!("127.0.0.1:{}", s.port),
+            id: format!("agent:{i}"),
+            kind: DeviceKind::RemotePc,
+            name: format!("pc-{i}"),
+            address: String::new(),
             fingerprint: None,
-            gateway: None,
-            group: None,
-            tags: vec![],
-            energy_price: None,
-            alerts: None,
             added_at: 0,
             last_seen: None,
         })
@@ -451,13 +288,10 @@ fn load_many_devices() {
     }
     let t_insert = t.elapsed();
     let t = Instant::now();
-    f.refresh_once();
-    let t_poll = t.elapsed();
-    let t = Instant::now();
     let rows = f.rows();
     let ov = f.overview(&rows);
     let t_rows = t.elapsed();
-    assert_eq!(ov["online"], 200);
+    assert_eq!(ov["total"], 200);
     // 500 devices × 24 h of one-minute samples = 720 000 rows.
     let t = Instant::now();
     {
@@ -466,7 +300,7 @@ fn load_many_devices() {
         for dev in 0..500 {
             let id = rows[dev % rows.len()].id.clone();
             for m in 0..1440i64 {
-                tx.execute("INSERT INTO samples (device_id, ts, span, algo, hashrate, power_w, power_measured, temp_c, revenue_day, cost_day, currency, mining) VALUES (?1, ?2, 60, 'sha256d', 9.5e13, 3250, 1, 70, 4.0, 2.0, 'EUR', 1)",
+                tx.execute("INSERT INTO samples (device_id, ts, span, algo, hashrate, power_w, power_measured, temp_c, revenue_day, cost_day, currency, mining) VALUES (?1, ?2, 60, 'rx/0', 9.5e3, 150, 1, 70, 4.0, 2.0, 'EUR', 1)",
                     params![id, crate::now_unix() - 3 * 86_400 + m * 60 + dev as i64]).unwrap();
             }
         }
@@ -492,27 +326,13 @@ fn load_many_devices() {
             |r| r.get(0),
         )
         .unwrap();
-    println!(
-        "insert 200 devices {t_insert:?} · poll 200 ASICs {t_poll:?} · rows+overview {t_rows:?}"
-    );
+    println!("insert 200 devices {t_insert:?} · rows+overview {t_rows:?}");
     println!("720k samples {t_samples:?} · 30-day history {t_hist:?} ({} points) · compact {t_compact:?} → {rows_after} rows, {:.1} MB", h["points"].as_array().unwrap().len(), size as f64 / 1e6);
     assert!(rows_after < 720_000 / 10, "compaction to 15-minute rows");
 }
 
 #[test]
-fn templating_merge_and_versions() {
-    let mut b = json!({"pool": {"host": "a", "worker": "w"}, "coin": "AUTO"});
-    merge(
-        &mut b,
-        &templated(
-            &json!({"pool": {"worker": "{device}"}, "coin": "XMR"}),
-            "rig 01!",
-        ),
-    );
-    assert_eq!(
-        b,
-        json!({"pool": {"host": "a", "worker": "rig01"}, "coin": "XMR"})
-    );
+fn versions_compare_by_number() {
     assert!(newer("0.2.0", "0.1.9") && !newer("0.1.7", "0.1.7") && newer("0.1.10", "0.1.9"));
 }
 
@@ -534,7 +354,6 @@ fn pairs_by_code_alone_and_reaches_the_agent_without_an_address() {
         listen: "127.0.0.1:0".into(),
         discovery: false,
         p2p: true,
-        asics: vec![],
     };
     let s = server::serve(Arc::new(Mutex::new(e)), &cfg).unwrap();
     let code = remote::start_pairing(a.path()).unwrap().code;
@@ -574,7 +393,7 @@ fn pairs_by_code_alone_and_reaches_the_agent_without_an_address() {
 }
 
 /// The price (and temperature limit) set in a computer's own settings is the one its device
-/// row shows and uses, whatever its group says (its Home uses the same one).
+/// row shows and uses (its Home uses the same one).
 #[test]
 fn a_computers_price_comes_from_its_own_energy_settings() {
     let (c, a) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -589,19 +408,9 @@ fn a_computers_price_comes_from_its_own_energy_settings() {
     let d = f.add_agent(&s.addr.to_string(), &code, None).unwrap();
     f.computer(&d, "mining.config.set", &json!({ "config": cfg }))
         .unwrap();
-    let grp = f
-        .save_group(&Group {
-            id: 0,
-            name: "cheap".into(),
-            energy_price: Some(0.01),
-        })
-        .unwrap();
-    f.assign_group(std::slice::from_ref(&d.id), Some(grp.id))
-        .unwrap();
     f.refresh_once();
     let r = f.rows().into_iter().find(|r| r.id == d.id).unwrap();
     assert_eq!(r.energy_price, Some(0.25));
-    assert_eq!(r.price_from.as_deref(), Some("computer"));
     // Its temperature limit is its own too (alerts and colours use it).
     assert_eq!(r.max_temp_c, Some(70.0));
     assert_eq!(r.alerts.as_ref().unwrap().hashrate_drop_percent, 40.0);
@@ -652,7 +461,7 @@ fn a_laptop_drives_the_farms_always_on_controller() {
     );
     assert!(devices.iter().all(|d| d["id"] != LOCAL_ID));
     assert_eq!(
-        ctl("fleet_export", json!({"secrets": true})),
+        ctl("fleet_export", Value::Null),
         Err(json!("not_allowed_remotely"))
     );
     assert_eq!(
@@ -675,100 +484,11 @@ fn a_laptop_drives_the_farms_always_on_controller() {
 }
 
 #[test]
-fn a_farm_comes_in_from_a_spreadsheet() {
-    let d = tempfile::tempdir().unwrap();
-    let f = controller(d.path());
-    let csv = "Address,Name,Group,Tags,Price\n\
-        10.10.1.11,A-R01-01,Hall A,rack A-R01;S21,0.035\n\
-        10.10.1.12:4029,\"A-R01-02, spare\",Hall A,rack A-R01,\n\
-        \n\
-        10.10.2.11,B-R01-01,hall a,,\"0,04\"\n\
-        10.10.2.12,B-R01-02,,,abc\n\
-        8.8.8.8,outside,,,\n\
-        10.10.1.11,again,,,\n";
-    let r = call(&f, "fleet_import_csv", &json!({"csv": csv})).unwrap();
-    assert_eq!(r["added"], 3, "{r}");
-    let errs: Vec<_> = r["skipped"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|s| (s["line"].clone(), s["error"].clone()))
-        .collect();
-    assert_eq!(
-        errs,
-        vec![
-            (json!(6), json!("invalid_price")),
-            (json!(7), json!("asic_address_not_private")),
-            (json!(8), json!("device_exists")),
-        ]
-    );
-    let devs = f.devices();
-    let a = devs.iter().find(|x| x.name == "A-R01-01").unwrap();
-    assert_eq!(a.address, "10.10.1.11:4028");
-    assert_eq!(a.tags, vec!["S21".to_string(), "rack A-R01".to_string()]);
-    assert_eq!(a.energy_price, Some(0.035));
-    let b = devs.iter().find(|x| x.name == "A-R01-02, spare").unwrap();
-    assert_eq!(b.address, "10.10.1.12:4029");
-    // One group, found again whatever the case; a decimal comma in quotes.
-    assert_eq!(f.groups().len(), 1);
-    assert_eq!(a.group, b.group);
-    let c = devs.iter().find(|x| x.name == "B-R01-01").unwrap();
-    assert_eq!((c.group, c.energy_price), (a.group, Some(0.04)));
-    // Semicolon-separated, as spreadsheets in many locales save it.
-    let r = f
-        .import_csv("address;name;tags\n10.10.3.1;C-01;x|y\n")
-        .unwrap();
-    assert_eq!(r["added"], 1);
-    assert_eq!(
-        call(&f, "fleet_import_csv", &json!({"csv": "name\nx"})),
-        Err(json!("csv_no_address_column"))
-    );
-}
-
-#[test]
-fn asics_sleep_when_energy_costs_too_much() {
-    let d = tempfile::tempdir().unwrap();
-    let price = Arc::new(Mutex::new(0.10));
-    let p2 = price.clone();
-    let local: LocalCall = Arc::new(move |c, _| match c {
-        "get_status" => Ok(json!({"energyPrice": *p2.lock().unwrap()})),
-        _ => Err(json!("unsupported")),
-    });
-    let f = Fleet::open(d.path(), Some(local)).unwrap();
-    let wm = SimAsic::start(SimKind::Whatsminer).unwrap();
-    let a = f.add_asic("127.0.0.1", wm.port, "m30", None).unwrap();
-    let mut s = f.settings();
-    s.curtail = Curtail {
-        enabled: true,
-        above: 0.20,
-        low_power: false,
-    };
-    f.set_settings(&s).unwrap();
-    f.refresh_once();
-    assert_eq!(f.curtail_check(), None, "cheap: nothing to do");
-
-    *price.lock().unwrap() = 0.30;
-    assert_eq!(f.curtail_check(), Some("curtailed"));
-    assert_eq!(f.curtailed(), vec![a.id.clone()]);
-    f.refresh_once();
-    assert_eq!(f.curtail_check(), None, "already curtailed");
-
-    *price.lock().unwrap() = 0.12;
-    assert_eq!(f.curtail_check(), Some("resumed"));
-    assert!(f.curtailed().is_empty());
-    f.refresh_once();
-    let row = f.rows().into_iter().find(|r| r.id == a.id).unwrap();
-    assert_eq!(row.mining, Mining::Mining, "woken again");
-}
-
-#[test]
 fn no_alert_for_what_someone_asked_for() {
     let (c, a1) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let f = controller(c.path());
     let (s1, code) = agent(a1.path(), true);
     let pc = f.add_agent(&s1.addr.to_string(), &code, None).unwrap();
-    let wm = SimAsic::start(SimKind::Whatsminer).unwrap();
-    let asic = f.add_asic("127.0.0.1", wm.port, "m30", None).unwrap();
     f.sync_watchers(&f.devices());
     f.refresh_once();
     let t = Instant::now();
@@ -778,12 +498,7 @@ fn no_alert_for_what_someone_asked_for() {
     }
     f.check_alerts(&f.rows());
 
-    // An ASIC put to sleep from here, and a computer whose agent stops (quit, shutdown).
-    f.mining(
-        &f.select(std::slice::from_ref(&asic.id), None, false)
-            .unwrap(),
-        "stop",
-    );
+    // A computer whose agent stops (quit, shutdown).
     drop(s1);
     let t = Instant::now();
     let left = |f: &Fleet| {
@@ -803,11 +518,9 @@ fn no_alert_for_what_someone_asked_for() {
         Some(AGENT_LEFT),
         "said goodbye"
     );
-    assert_eq!(row(&asic.id).mining, Mining::Idle);
     f.check_alerts(&rows);
     let codes: Vec<String> = f.events(0, 100).into_iter().map(|e| e.code).collect();
     assert!(!codes.contains(&"device_offline".to_string()), "{codes:?}");
-    assert!(!codes.contains(&"miner_stopped".to_string()), "{codes:?}");
     f.stop();
 }
 
@@ -820,47 +533,12 @@ fn codes(f: &Fleet, id: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_stop_sent_by_another_process_is_known_to_the_one_watching() {
-    // `erebor mining stop` opens its own controller on the same data folder: the app or
-    // agent watching the farm must still know the stop was asked for.
-    let c = tempfile::tempdir().unwrap();
-    let watcher = controller(c.path());
-    let (wa, wb) = (
-        SimAsic::start(SimKind::Whatsminer).unwrap(),
-        SimAsic::start(SimKind::Whatsminer).unwrap(),
-    );
-    let a = watcher.add_asic("127.0.0.1", wa.port, "a", None).unwrap();
-    let b = watcher.add_asic("127.0.0.1", wb.port, "b", None).unwrap();
-    watcher.refresh_once();
-    let with = |mining: Mining| {
-        let mut rows = watcher.rows();
-        for r in &mut rows {
-            (r.conn, r.mining) = (Conn::Online, mining);
-        }
-        rows
-    };
-    watcher.check_alerts(&with(Mining::Mining));
-    let cli = Fleet::open(c.path(), None).unwrap();
-    let res = cli.mining(
-        &cli.select(std::slice::from_ref(&a.id), None, false)
-            .unwrap(),
-        "stop",
-    );
-    assert_eq!(res[0].state, "completed", "{res:?}");
-    drop(cli);
-    // Both stop mining; only `b` was not asked to.
-    watcher.check_alerts(&with(Mining::Idle));
-    assert!(!codes(&watcher, &a.id).contains(&"miner_stopped".into()));
-    assert!(codes(&watcher, &b.id).contains(&"miner_stopped".into()));
-    watcher.stop();
-}
-
-#[test]
 fn a_short_silence_is_not_an_outage_a_long_one_is_said_once() {
     let c = tempfile::tempdir().unwrap();
     let f = controller(c.path());
-    let wm = SimAsic::start(SimKind::Whatsminer).unwrap();
-    let d = f.add_asic("127.0.0.1", wm.port, "m", None).unwrap();
+    let a = tempfile::tempdir().unwrap();
+    let (s, code) = agent(a.path(), true);
+    let d = f.add_agent(&s.addr.to_string(), &code, None).unwrap();
     f.refresh_once();
     let up = f.rows();
     assert!(up.iter().all(|r| r.conn == Conn::Online));
@@ -896,8 +574,6 @@ fn the_list_and_the_alerts_judge_a_device_the_same_way() {
     use super::history::issue;
     let c = tempfile::tempdir().unwrap();
     let f = controller(c.path());
-    let wm = SimAsic::start(SimKind::Whatsminer).unwrap();
-    f.add_asic("127.0.0.1", wm.port, "m", None).unwrap();
     f.refresh_once();
     let mut r = f.rows().remove(0);
     (r.conn, r.mining, r.error, r.net_day) = (Conn::Online, Mining::Mining, None, Some(1.0));

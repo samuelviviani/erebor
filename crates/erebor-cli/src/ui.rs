@@ -55,22 +55,30 @@ pub const HELP: clap::builder::Styles = clap::builder::Styles::styled()
 /// Everything else is in `ADVANCED` (`erebor advanced`). A test keeps every command in
 /// one of the two lists.
 pub const MAIN: &[(&str, &str)] = &[
-    ("status", "Is it mining, how fast, what it earns"),
+    (
+        "status",
+        "Is it mining, how fast, what it earns · --all: every device",
+    ),
     (
         "start",
         "Start mining (it goes on after you close the terminal)",
     ),
     ("stop", "Stop mining"),
-    ("monitor", "Live dashboard with controls"),
+    ("restart", "Stop and start again"),
     (
-        "coins",
-        "Coins this computer can mine · coins set <ID|auto>",
+        "monitor",
+        "Live console: this computer, every device, the log",
     ),
+    (
+        "devices",
+        "Other computers managed from here: add, list, logs",
+    ),
+    ("coins", "What this computer can mine · coins set <ID|auto>"),
     ("power", "How hard to work: eco, balanced or max"),
     ("wallet", "Where your earnings are paid"),
     (
         "agent setup",
-        "Let the Erebor app manage this computer (pairing code)",
+        "Let another Erebor manage this computer (pairing code)",
     ),
     (
         "service",
@@ -81,33 +89,23 @@ pub const MAIN: &[(&str, &str)] = &[
         "Find out what's wrong: hardware, miners, wallet, pool",
     ),
     ("update", "Install the latest Erebor"),
-    (
-        "advanced",
-        "Every other command: other devices, settings, pools…",
-    ),
+    ("advanced", "Every other command: settings, pools, pairing…"),
 ];
 
 /// `erebor advanced`, by topic.
 pub const ADVANCED: &[(&str, &[(&str, &str)])] = &[
     (
-        "Other devices (managed from this computer)",
+        "Many devices",
         &[
-            (
-                "devices",
-                "Computers, rigs and ASICs: list, add, state, logs",
-            ),
-            (
-                "mining",
-                "Start, stop, restart · --device, --group or --all",
-            ),
-            ("groups", "Group devices (\"GPU rigs\", \"ASIC farm\")"),
-            ("profiles", "One mining setup applied to many devices"),
+            ("agent", "The background process, pairing and controllers"),
             ("sim", "A simulated farm to try all this without hardware"),
         ],
     ),
     (
         "This computer",
         &[
+            ("pause", "Pause mining (resume is instant)"),
+            ("resume", "Resume paused mining"),
             ("onboard", "The guided setup again, every option reviewed"),
             ("config", "Every setting by name: config get|set <key>"),
             ("pools", "Mining pools: list, test, choose"),
@@ -115,10 +113,9 @@ pub const ADVANCED: &[(&str, &[(&str, &str)])] = &[
             ("hardware", "CPU, GPUs and sensors detected"),
             (
                 "gpu",
-                "Let Erebor set the GPU power limit: gpu allow (Linux)",
+                "Graphics card power: gpu limit <WATTS|off>, gpu tune",
             ),
             ("device", "This computer's name and id"),
-            ("agent", "The background process, pairing and controllers"),
             ("logs", "What the engine has been doing (-f to follow)"),
             ("export", "Mining history as CSV"),
             ("demo", "Simulated mining, nothing real: demo on|off"),
@@ -162,16 +159,18 @@ pub fn advanced_help() -> String {
 pub fn after_help() -> String {
     let mut s = paint("Examples:\n", BRAND);
     for (cmd, what) in [
-        ("erebor", "dashboard (first time: guided setup)"),
+        ("erebor", "live console (first time: guided setup)"),
         ("erebor coins set auto", "mine the most profitable coin"),
         ("erebor power eco", "quieter and cooler"),
-        ("erebor service on", "mine always, also after a restart"),
-        ("erebor agent setup", "then type the code in the Erebor app"),
+        ("erebor status --all", "every device, problems included"),
+        ("erebor restart -d rig-01", "one computer, from here"),
+        ("erebor stop -d rig-07", "one device by name"),
+        ("erebor logs rig-07", "the miner log of another device"),
         ("erebor status --json", "for scripts and monitoring"),
     ] {
         s += &format!(
             "  {}{}\n",
-            paint(format!("{cmd:<24}"), CMD),
+            paint(format!("{cmd:<30}"), CMD),
             paint(what, DIM)
         );
     }
@@ -187,4 +186,9 @@ pub fn after_help() -> String {
         )
     );
     s
+}
+
+/// "1 device", "12 devices".
+pub(crate) fn devices(n: &serde_json::Value) -> String {
+    format!("{n} device{}", if n == 1 { "" } else { "s" })
 }

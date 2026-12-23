@@ -16,8 +16,8 @@ impl Fleet {
                 params![r.id, now, SAMPLE_EVERY, r.algo, r.hashrate, r.power_w, r.power_measured, r.temp_c, r.revenue_day, r.cost_day, r.currency, r.mining == Mining::Mining],
             );
             let _ = tx.execute(
-                "UPDATE devices SET last_seen = ?2 WHERE id = ?1",
-                params![r.id, now],
+                "UPDATE devices SET last_seen = ?2, kind = ?3, name = ?4 WHERE id = ?1",
+                params![r.id, now, kind_str(r.kind), r.name],
             );
         }
         let _ = tx.commit();
@@ -120,29 +120,15 @@ impl Fleet {
             .enumerate()
             .filter(|(_, r)| r.simulated || r.id == LOCAL_ID)
         {
-            let (h, p, t) = match r.kind {
-                DeviceKind::Asic => (
-                    r.hashrate.unwrap_or(95e12),
-                    r.power_w.unwrap_or(3250.0),
-                    r.temp_c.unwrap_or(75.0) as f64,
-                ),
-                DeviceKind::GpuRig => (r.hashrate.unwrap_or(2400.0), 650.0, 62.0),
-                _ => (
-                    r.hashrate.unwrap_or(2400.0),
-                    r.power_w.unwrap_or(140.0),
-                    58.0,
-                ),
+            let rig = r.kind == DeviceKind::GpuRig;
+            let h = r.hashrate.unwrap_or(2400.0);
+            let (p, t) = if rig {
+                (650.0, 62.0)
+            } else {
+                (r.power_w.unwrap_or(140.0), 58.0)
             };
-            let algo = r.algo.clone().unwrap_or_else(|| {
-                if r.kind == DeviceKind::Asic {
-                    "sha256d".into()
-                } else {
-                    "rx/0".into()
-                }
-            });
-            let rev = r
-                .revenue_day
-                .unwrap_or(if r.kind == DeviceKind::Asic { 4.0 } else { 0.3 });
+            let algo = r.algo.clone().unwrap_or_else(|| "rx/0".into());
+            let rev = r.revenue_day.unwrap_or(0.3);
             for i in 1..=(days * 86_400 / COMPACT_SPAN) {
                 let ts = now - i * COMPACT_SPAN;
                 // Daily rhythm plus a per-device phase; one device rests at night.
@@ -157,7 +143,7 @@ impl Fleet {
                         r.id, ts, COMPACT_SPAN, algo,
                         (!resting).then_some(h * w),
                         (!resting).then_some(p * w),
-                        r.kind == DeviceKind::Asic,
+                        rig,
                         t + 3.0 * x.sin() - if resting { 15.0 } else { 0.0 },
                         (!resting).then_some(rev * w),
                         (!resting).then_some(p * w * price),
@@ -271,7 +257,6 @@ impl Fleet {
     pub(super) fn check_alerts(&self, rows: &[DeviceRow]) {
         let mine = env!("CARGO_PKG_VERSION");
         let now = crate::now_unix();
-        let quiet = self.quiet_ids();
         let seen: HashMap<String, i64> = self
             .live()
             .iter()
@@ -286,9 +271,6 @@ impl Fleet {
             // Its own thresholds (none known yet while it has never answered: the defaults).
             let s = r.alerts.clone().unwrap_or_default();
             let cd = s.cooldown_minutes * 60;
-            // Only what nobody asked for: not a stop or a shutdown someone made (here, on
-            // the computer itself, by a schedule or a pause rule) nor a command's reboot.
-            let asked = quiet.contains(&r.id);
             // Answering until a moment ago (a reconnect, a network blip): still online as far
             // as alerts go, until it has been silent for `OFFLINE_GRACE`.
             let settling = pc == Conn::Online
@@ -297,9 +279,7 @@ impl Fleet {
             if pc == Conn::Online
                 && r.conn != Conn::Online
                 && !settling
-                && !asked
-                // A gateway's ASICs: the gateway's own alert (or goodbye) says it.
-                && !matches!(r.error.as_deref(), Some(AGENT_LEFT | "gateway_offline"))
+                && r.error.as_deref() != Some(AGENT_LEFT)
             {
                 self.alert(&r.id, "warning", "device_offline", r.error.clone(), cd);
             }
@@ -313,17 +293,9 @@ impl Fleet {
             if r.conn == Conn::Unauthorized {
                 self.alert(&r.id, "error", "auth_failed", r.error.clone(), cd);
             }
+            // Its engine reports its own unexpected stops; idle means someone or a rule did it.
             if pm == Mining::Mining && r.mining == Mining::Error {
                 self.alert(&r.id, "error", "miner_crashed", r.error.clone(), cd);
-            } else if pm == Mining::Mining
-                && r.mining == Mining::Idle
-                && r.conn == Conn::Online
-                // A computer's engine reports its own unexpected stops (crash, overheat);
-                // idle there means someone or a rule stopped it.
-                && r.kind == DeviceKind::Asic
-                && !asked
-            {
-                self.alert(&r.id, "warning", "miner_stopped", None, cd);
             }
             if let Some(t) = too_hot(r) {
                 self.alert(
@@ -370,12 +342,12 @@ impl Fleet {
                         cd,
                     );
                 }
-                if r.kind != DeviceKind::Asic && r.pool.is_none() {
+                if r.pool.is_none() {
                     self.alert(&r.id, "warning", "pool_unreachable", None, cd);
                 }
             }
             if let Some(v) = &r.version {
-                if r.kind != DeviceKind::Asic && newer(mine, v) {
+                if newer(mine, v) {
                     self.alert(
                         &r.id,
                         "info",

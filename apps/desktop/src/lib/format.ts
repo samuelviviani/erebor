@@ -41,16 +41,6 @@ export function btcFull(v: number | null | undefined, locale = "it-IT"): string 
   return `${v.toLocaleString(locale, { minimumFractionDigits: 8, maximumFractionDigits: 8 })} BTC`;
 }
 
-/** Coin amount with enough significant digits to be meaningful. */
-export function coinAmount(v: number, ticker: string): string {
-  if (!Number.isFinite(v)) return DASH;
-  if (v === 0) return `0 ${ticker}`;
-  const abs = Math.abs(v);
-  const digits =
-    abs >= 100 ? 2 : abs >= 1 ? 4 : Math.min(10, Math.max(4, -Math.floor(Math.log10(abs)) + 3));
-  return `${v.toFixed(digits)} ${ticker}`;
-}
-
 export function money(v: number | null | undefined, currency: string, locale = "it-IT"): string {
   if (v == null || !Number.isFinite(v)) return DASH;
   const abs = Math.abs(v);
@@ -60,6 +50,20 @@ export function money(v: number | null | undefined, currency: string, locale = "
     minimumFractionDigits: 2,
     maximumFractionDigits: abs < 1 ? 4 : 2,
   }).format(v);
+}
+
+/** A result with its sign ("+1,28 €"), always two decimals: the figures people compare. */
+export function signed(v: number | null | undefined, currency: string, locale = "it-IT"): string {
+  if (v == null || !Number.isFinite(v)) return DASH;
+  // Below half a cent it reads zero: no sign on it.
+  const n = Math.abs(v) < 0.005 ? 0 : v;
+  const s = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(n);
+  return n > 0 ? `+${s}` : s.replace("-", "−");
 }
 
 export function bytes(b: number | null | undefined): string {
@@ -87,4 +91,26 @@ export function timeToMinutes(t: string): number {
 
 export function shortAddress(a: string): string {
   return a.length > 20 ? `${a.slice(0, 10)}…${a.slice(-8)}` : a;
+}
+
+/** "Intel(R) Core(TM) i5-14400F · NVIDIA GeForce RTX 4070" → ["Core i5-14400F", "RTX 4070"]. */
+export function chips(hardware: string): string[] {
+  return hardware
+    .split(" · ")
+    .map((h) =>
+      h
+        .replace(/\((R|TM|C)\)/gi, "")
+        .replace(/^\s*(NVIDIA|AMD|Intel)\s+/i, "")
+        .replace(/^(GeForce|Radeon)\s+(?=\S)/i, "")
+        .replace(/\s+(\d+-Core\s+)?Processor.*$|\s+CPU\s*@.*$/i, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter(Boolean);
+}
+
+/** The chip a computer is known by: its graphics card, else its first one. */
+export function mainChip(hardware: string): string {
+  const all = chips(hardware);
+  return all.find((c) => /^(RTX|GTX|RX|Arc)\b/i.test(c)) ?? all[0] ?? "";
 }

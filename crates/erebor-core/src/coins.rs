@@ -29,21 +29,18 @@ pub struct Coin {
     pub algo: &'static str,
     pub device: Device,
     pub miner: MinerKind,
-    /// Kryptex account-mining endpoint (plain TCP, as documented by Kryptex). `None`:
-    /// not on Kryptex, mined with the user's own wallet (or on unMineable).
-    pub host: Option<&'static str>,
+    /// Kryptex account-mining endpoint (plain TCP, as documented by Kryptex).
+    pub host: &'static str,
     pub port: u16,
     /// Miner developer fee, percent of hashes (from the miner's README).
     pub miner_fee_percent: f64,
     /// Tag in WhatToMine's coins.json, when listed there.
     pub wtm_tag: Option<&'static str>,
-    /// unMineable stratum host for this algorithm, if unMineable supports the coin.
-    pub unmineable_host: Option<&'static str>,
+    /// unMineable stratum host for this algorithm.
+    pub unmineable_host: &'static str,
     /// Price in BTC when `wtm_tag` is unset (network data then comes from Kryptex).
     #[serde(skip)]
     pub price: PriceSource,
-    /// Mined by ASICs (SHA-256d, Scrypt): a PC can mine it, but earns almost nothing.
-    pub asic: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -60,472 +57,76 @@ impl Coin {
         self.id != "XMR"
     }
 
-    /// Kryptex pool slug ("quai-kawpow" for QUAI), as in the endpoint host.
-    pub fn kryptex_slug(&self) -> Option<&'static str> {
-        self.host.and_then(|h| h.split('.').next())
+    /// Kryptex pool slug ("qtc" for Quantus), as in the endpoint host.
+    pub fn kryptex_slug(&self) -> &'static str {
+        self.host.split('.').next().unwrap_or(self.host)
     }
 }
 
 /// unMineable plain-TCP stratum port (SSL: 4444/443), from unmineable.com/coins/BTC.
 pub const UNMINEABLE_PORT: u16 = 3333;
-/// Fee assumed for estimates on third-party pools (2Miners, WoolyPooly: 0.9–1%).
-pub const OWN_POOL_FEE_PERCENT: f64 = 1.0;
 /// unMineable fee without referral code. Not confirmed on an official page: estimate.
 pub const UNMINEABLE_FEE_PERCENT: f64 = 1.0;
 
-/// Coins mined on Kryptex that the supported miners handle on NVIDIA/AMD GPUs or CPU.
-/// Sources: pool.kryptex.com coin pages (endpoints, algorithms), unmineable.com/coins/BTC
-/// (hosts, checked again 2026-11-24: also kheavyhash, blake3, nexapow, octopus), SRBMiner-MULTI README (3.8.8), lolMiner README and release notes (1.98a).
+/// The coins worth mining on a PC: the ones that pay for their electricity on at least some
+/// current hardware (WhatToMine and Kryptex, 2026-12-23). One that no longer does goes; one
+/// that starts to can come in.
 pub const COINS: &[Coin] = &[
-    gpu(
-        "PRL",
-        "Pearl",
-        "pearlhash",
-        "prl.kryptex.network",
-        7048,
-        2.0,
-        Some("pearlpow.unmineable.com"),
-    ),
-    gpu(
-        "ETC",
-        "Ethereum Classic",
-        "etchash",
-        "etc.kryptex.network",
-        7033,
-        0.65,
-        Some("etchash.unmineable.com"),
-    ),
-    gpu(
-        "ETHW",
-        "EthereumPoW",
-        "ethash",
-        "ethw.kryptex.network",
-        7034,
-        0.65,
-        Some("ethash.unmineable.com"),
-    ),
-    gpu(
-        "ERG",
-        "Ergo",
-        "autolykos2",
-        "erg.kryptex.network",
-        7021,
-        1.0,
-        Some("autolykos.unmineable.com"),
-    ),
-    gpu(
-        "RVN",
-        "Ravencoin",
-        "kawpow",
-        "rvn.kryptex.network",
-        7031,
-        0.85,
-        None,
-    ),
-    gpu(
-        "XEL",
-        "Xelis",
-        "xelishashv3",
-        "xel.kryptex.network",
-        7019,
-        1.5,
-        Some("xelishash.unmineable.com"),
-    ),
-    // Kryptex's, 2Miners' and unMineable's "QTC" is Quantus (WhatToMine's QTC is
-    // Qubitcoin): Quantus goes by its WhatToMine tag.
-    wtm(
-        gpu(
-            "QUANTUS",
-            "Quantus",
-            "quantus",
-            "qtc.kryptex.network",
-            7049,
-            2.0,
-            Some("quantus.unmineable.com"),
-        ),
-        "QUANTUS",
-    ),
-    gpu(
-        "QUAI",
-        "Quai",
-        "kawpow",
-        "quai-kawpow.kryptex.network",
-        7043,
-        0.85,
-        None,
-    ),
-    // SRBMiner's fishhash fee is 0% since 3.8.8. Not on WhatToMine: no estimate.
     Coin {
-        id: "IRON",
-        name: "Iron Fish",
-        algo: "fishhash",
+        id: "PRL",
+        name: "Pearl",
+        algo: "pearlhash",
         device: Device::Gpu,
         miner: MinerKind::Srbminer,
-        host: None,
-        port: 0,
-        miner_fee_percent: 0.0,
-        wtm_tag: None,
-        unmineable_host: Some("fishhash.unmineable.com"),
-        price: PriceSource::Gecko("iron-fish"),
-        asic: false,
+        host: "prl.kryptex.network",
+        port: 7048,
+        miner_fee_percent: 2.0,
+        wtm_tag: Some("PRL"),
+        unmineable_host: "pearlpow.unmineable.com",
+        price: PriceSource::Wtm("PRL"),
     },
-    gpu(
-        "OCTA",
-        "OctaSpace",
-        "ethash",
-        "octa.kryptex.network",
-        7032,
-        0.65,
-        None,
-    ),
+    // Kryptex's, 2Miners' and unMineable's "QTC" is Quantus (WhatToMine's QTC is
+    // Qubitcoin): Quantus goes by its WhatToMine tag.
+    Coin {
+        id: "QUANTUS",
+        name: "Quantus",
+        algo: "quantus",
+        device: Device::Gpu,
+        miner: MinerKind::Srbminer,
+        host: "qtc.kryptex.network",
+        port: 7049,
+        miner_fee_percent: 2.0,
+        wtm_tag: Some("QUANTUS"),
+        unmineable_host: "quantus.unmineable.com",
+        price: PriceSource::Wtm("QUANTUS"),
+    },
+    Coin {
+        id: "CFX",
+        name: "Conflux",
+        algo: "OCTOPUS", // as lolMiner names it
+        device: Device::Gpu,
+        miner: MinerKind::Lolminer,
+        host: "cfx.kryptex.network",
+        port: 7027,
+        miner_fee_percent: 2.0,
+        wtm_tag: Some("CFX"),
+        unmineable_host: "octopus.unmineable.com",
+        price: PriceSource::Wtm("CFX"),
+    },
     Coin {
         id: "XMR",
         name: "Monero",
         algo: "rx/0",
         device: Device::Cpu,
         miner: MinerKind::Xmrig,
-        host: Some("xmr.kryptex.network"),
+        host: "xmr.kryptex.network",
         port: 7029,
         miner_fee_percent: 1.0,
         wtm_tag: None,
-        unmineable_host: Some("rx.unmineable.com"),
+        unmineable_host: "rx.unmineable.com",
         price: PriceSource::Gecko("monero"),
-        asic: false,
     },
-    cpu(
-        "ZEPH",
-        "Zephyr",
-        "zeph.kryptex.network",
-        7030,
-        PriceSource::Gecko("zephyr-protocol"),
-    ),
-    cpu(
-        "XTM-RX",
-        "Tari (RandomX)",
-        "xtm-rx.kryptex.network",
-        7038,
-        PriceSource::Wtm("XTM"),
-    ),
-    // GPU coins mined with lolMiner (algorithm names as lolMiner expects them).
-    on_unmineable(
-        lol(
-            "ALPH",
-            "Alephium",
-            "ALEPH",
-            "alph.kryptex.network",
-            7010,
-            0.75,
-            None,
-            PriceSource::Gecko("alephium"),
-        ),
-        "blake3.unmineable.com",
-    ),
-    on_unmineable(
-        lol(
-            "CFX",
-            "Conflux",
-            "OCTOPUS",
-            "cfx.kryptex.network",
-            7027,
-            2.0,
-            Some("CFX"),
-            PriceSource::Wtm("CFX"),
-        ),
-        "octopus.unmineable.com",
-    ),
-    on_unmineable(
-        lol(
-            "NEXA",
-            "Nexa",
-            "NEXA",
-            "nexa.kryptex.network",
-            7026,
-            2.0,
-            Some("NEXA"),
-            PriceSource::Wtm("NEXA"),
-        ),
-        "nexapow.unmineable.com",
-    ),
-    on_unmineable(
-        lol(
-            "KAS",
-            "Kaspa",
-            "KASPA",
-            "kas.kryptex.network",
-            7011,
-            0.75,
-            None,
-            PriceSource::Gecko("kaspa"),
-        ),
-        "kheavyhash.unmineable.com",
-    ),
-    lol(
-        "XTM-SHA3X",
-        "Tari (SHA3x)",
-        "SHA3X",
-        "xtm-sha3x.kryptex.network",
-        7039,
-        1.0,
-        None,
-        PriceSource::Wtm("XTM"),
-    ),
-    lol(
-        "XTM-C29",
-        "Tari (C29)",
-        "CR29",
-        "xtm-c29.kryptex.network",
-        7040,
-        2.0,
-        None,
-        PriceSource::Wtm("XTM"),
-    ),
-    // lolMiner coins not on Kryptex (algorithm names from lolMiner's release notes).
-    on_unmineable(
-        own_only(lol(
-            "BEAM",
-            "Beam",
-            "BEAM-III",
-            "",
-            0,
-            1.0,
-            Some("BEAM"),
-            PriceSource::Wtm("BEAM"),
-        )),
-        "beamhash.unmineable.com",
-    ),
-    // Not on WhatToMine: no estimate.
-    // SHA-256d / Scrypt coins on the CPU with cpuminer-opt (Windows builds upstream).
-    // WhatToMine's ASIC feed, keyed "TAG:Algorithm" (several coins share a ticker).
-    on_unmineable(
-        asic(
-            "BTC",
-            "Bitcoin",
-            "sha256d",
-            "btc.kryptex.network",
-            7014,
-            Some("BTC:SHA-256"),
-            PriceSource::Wtm("BTC:SHA-256"),
-        ),
-        "sha256.unmineable.com",
-    ),
-    asic(
-        "BCH",
-        "Bitcoin Cash",
-        "sha256d",
-        "bch.kryptex.network",
-        7015,
-        Some("BCH:SHA-256"),
-        PriceSource::Wtm("BCH:SHA-256"),
-    ),
-    asic(
-        "BSV",
-        "Bitcoin SV",
-        "sha256d",
-        "bsv.kryptex.network",
-        7047,
-        None,
-        PriceSource::Gecko("bitcoin-cash-sv"),
-    ),
-    asic(
-        "XEC",
-        "eCash",
-        "sha256d",
-        "xec.kryptex.network",
-        7036,
-        Some("XEC:SHA-256"),
-        PriceSource::Wtm("XEC:SHA-256"),
-    ),
-    asic(
-        "FB",
-        "Fractal Bitcoin",
-        "sha256d",
-        "fb.kryptex.network",
-        7013,
-        None,
-        PriceSource::Gecko("fractal-bitcoin"),
-    ),
-    asic(
-        "DGB",
-        "DigiByte (SHA-256)",
-        "sha256d",
-        "dgb.kryptex.network",
-        7037,
-        Some("DGB:SHA-256"),
-        PriceSource::Wtm("DGB:SHA-256"),
-    ),
-    asic(
-        "QUAI-SHA",
-        "Quai (SHA-256)",
-        "sha256d",
-        "quai-sha256.kryptex.network",
-        7044,
-        Some("QUAI:SHA-256"),
-        PriceSource::Wtm("QUAI:SHA-256"),
-    ),
-    // unMineable's scrypt pool merge-mines LTC with DOGE (and BELLS), paid in BTC.
-    on_unmineable(
-        asic(
-            "LTC",
-            "Litecoin",
-            "scrypt",
-            "ltc.kryptex.network",
-            7016,
-            Some("LTC:Scrypt"),
-            PriceSource::Wtm("LTC:Scrypt"),
-        ),
-        "scrypt.unmineable.com",
-    ),
-    asic(
-        "QUAI-SCRYPT",
-        "Quai (Scrypt)",
-        "scrypt",
-        "quai-scrypt.kryptex.network",
-        7045,
-        Some("QUAI:Scrypt"),
-        PriceSource::Wtm("QUAI:Scrypt"),
-    ),
 ];
-
-/// An ASIC coin mined on the CPU with cpuminer-opt (no developer fee).
-#[allow(clippy::too_many_arguments)]
-const fn asic(
-    id: &'static str,
-    name: &'static str,
-    algo: &'static str,
-    host: &'static str,
-    port: u16,
-    wtm_tag: Option<&'static str>,
-    price: PriceSource,
-) -> Coin {
-    Coin {
-        id,
-        name,
-        algo,
-        device: Device::Cpu,
-        miner: MinerKind::Cpuminer,
-        host: Some(host),
-        port,
-        miner_fee_percent: 0.0,
-        wtm_tag,
-        unmineable_host: None,
-        price,
-        asic: true,
-    }
-}
-
-/// A GPU coin mined with lolMiner. Without a WhatToMine tag, network data comes from
-/// Kryptex and the price from `price`.
-#[allow(clippy::too_many_arguments)]
-const fn lol(
-    id: &'static str,
-    name: &'static str,
-    algo: &'static str,
-    host: &'static str,
-    port: u16,
-    miner_fee_percent: f64,
-    wtm_tag: Option<&'static str>,
-    price: PriceSource,
-) -> Coin {
-    Coin {
-        id,
-        name,
-        algo,
-        device: Device::Gpu,
-        miner: MinerKind::Lolminer,
-        host: Some(host),
-        port,
-        miner_fee_percent,
-        wtm_tag,
-        unmineable_host: None,
-        price,
-        asic: false,
-    }
-}
-
-/// Not on Kryptex: mined with the user's own wallet (or on unMineable).
-const fn own_only(c: Coin) -> Coin {
-    Coin {
-        host: None,
-        port: 0,
-        ..c
-    }
-}
-
-/// Priced and valued with this WhatToMine tag instead of the ticker.
-const fn wtm(c: Coin, tag: &'static str) -> Coin {
-    Coin {
-        wtm_tag: Some(tag),
-        price: PriceSource::Wtm(tag),
-        ..c
-    }
-}
-
-/// Also mineable on unMineable (paid in BTC) through this stratum host.
-const fn on_unmineable(c: Coin, host: &'static str) -> Coin {
-    Coin {
-        unmineable_host: Some(host),
-        ..c
-    }
-}
-
-/// A RandomX coin mined with XMRig on Kryptex (same algorithm, same speed as Monero).
-const fn cpu(
-    id: &'static str,
-    name: &'static str,
-    host: &'static str,
-    port: u16,
-    price: PriceSource,
-) -> Coin {
-    Coin {
-        id,
-        name,
-        algo: "rx/0",
-        device: Device::Cpu,
-        miner: MinerKind::Xmrig,
-        host: Some(host),
-        port,
-        miner_fee_percent: 1.0,
-        wtm_tag: None,
-        unmineable_host: None,
-        price,
-        asic: false,
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-const fn gpu(
-    id: &'static str,
-    name: &'static str,
-    algo: &'static str,
-    host: &'static str,
-    port: u16,
-    miner_fee_percent: f64,
-    unmineable_host: Option<&'static str>,
-) -> Coin {
-    Coin {
-        id,
-        name,
-        algo,
-        device: Device::Gpu,
-        miner: MinerKind::Srbminer,
-        host: Some(host),
-        port,
-        miner_fee_percent,
-        wtm_tag: Some(id),
-        unmineable_host,
-        price: PriceSource::Wtm(id),
-        asic: false,
-    }
-}
-
-/// unMineable host of any catalog coin with this algorithm: where a coin unMineable
-/// doesn't list can still send work of the same algorithm.
-pub fn unmineable_host_for_algo(algo: &str) -> Option<&'static str> {
-    COINS
-        .iter()
-        .find(|c| c.algo == algo && c.unmineable_host.is_some())
-        .and_then(|c| c.unmineable_host)
-}
 
 pub fn find(id: &str) -> Option<&'static Coin> {
     COINS.iter().find(|c| c.id.eq_ignore_ascii_case(id))
@@ -619,15 +220,9 @@ pub struct BtcPrice {
 /// (their profitability is "not available", never guessed).
 pub fn fetch_markets() -> Result<(Vec<CoinMarket>, Option<BtcPrice>), String> {
     let a = http_agent();
-    // ASIC feed first: the GPU feed wins on shared tickers (QUAI is KawPow there).
-    let mut wtm = get_json(&a, "https://whattomine.com/asic.json")
+    let wtm = get_json(&a, "https://whattomine.com/coins.json")
         .map(|v| parse_wtm(&v))
         .unwrap_or_default();
-    wtm.extend(
-        get_json(&a, "https://whattomine.com/coins.json")
-            .map(|v| parse_wtm(&v))
-            .unwrap_or_default(),
-    );
     let gecko: Vec<&str> = COINS
         .iter()
         .filter_map(|c| match c.price {
@@ -650,21 +245,14 @@ pub fn fetch_markets() -> Result<(Vec<CoinMarket>, Option<BtcPrice>), String> {
     };
     let mut out = Vec::new();
     for c in COINS {
-        // Kryptex coins: its fee and network data. Others: a typical pool fee and
-        // WhatToMine only (no network data without a WhatToMine tag: no estimate).
-        let (fee, kryptex_cph) = match c.kryptex_slug() {
-            Some(slug) => {
-                let Some(k) = get_json(
-                    &a,
-                    &format!("https://pool.kryptex.com/{slug}/api/v1/pool/stats"),
-                )
-                .ok()
-                .and_then(|v| parse_kryptex_stats(&v)) else {
-                    continue;
-                };
-                k
-            }
-            None => (OWN_POOL_FEE_PERCENT, None),
+        let slug = c.kryptex_slug();
+        let Some((fee, kryptex_cph)) = get_json(
+            &a,
+            &format!("https://pool.kryptex.com/{slug}/api/v1/pool/stats"),
+        )
+        .ok()
+        .and_then(|v| parse_kryptex_stats(&v)) else {
+            continue;
         };
         let data = match c.wtm_tag {
             Some(tag) => wtm.get(tag).copied(),
@@ -762,25 +350,15 @@ mod tests {
     #[test]
     fn catalog_is_consistent() {
         for c in COINS {
-            match c.host {
-                Some(h) => {
-                    assert!(h.ends_with(".kryptex.network"), "{}", c.id);
-                    assert!(crate::config::valid_host(h));
-                }
-                // Off Kryptex a coin needs somewhere to go: a pool or unMineable.
-                None => assert!(
-                    !crate::pools::coin_pools(c).is_empty() || c.unmineable_host.is_some(),
-                    "{} has no pool",
-                    c.id
-                ),
-            }
+            assert!(c.host.ends_with(".kryptex.network"), "{}", c.id);
+            assert!(crate::config::valid_host(c.host));
+            assert!(crate::config::valid_host(c.unmineable_host));
             assert_eq!(
                 c.device == Device::Gpu,
                 matches!(c.miner, MinerKind::Srbminer | MinerKind::Lolminer),
                 "{}",
                 c.id
             );
-            assert_eq!(c.asic, c.miner == MinerKind::Cpuminer, "{}", c.id);
             assert!(
                 COINS.iter().filter(|o| o.id == c.id).count() == 1,
                 "{}",
@@ -788,9 +366,8 @@ mod tests {
             );
         }
         assert_eq!(find("prl").unwrap().algo, "pearlhash");
-        assert_eq!(find("QUAI").unwrap().kryptex_slug(), Some("quai-kawpow"));
-        assert_eq!(find("QUANTUS").unwrap().kryptex_slug(), Some("qtc"));
-        assert!(!find("XMR").unwrap().own_endpoint() && find("ZEPH").unwrap().own_endpoint());
+        assert_eq!(find("QUANTUS").unwrap().kryptex_slug(), "qtc");
+        assert!(!find("XMR").unwrap().own_endpoint() && find("CFX").unwrap().own_endpoint());
     }
 
     #[test]
@@ -835,27 +412,27 @@ mod tests {
         let t = bundled_gpu_table();
         assert!(t.len() > 50);
         let e = estimate(&["NVIDIA GeForce RTX 4070 Ti"], &t);
-        assert_eq!(e.get("ERG"), t["rtx 4070 ti"].get("ERG"));
-        assert_ne!(t["rtx 4070 ti"].get("ERG"), t["rtx 4070"].get("ERG"));
+        assert_eq!(e.get("CFX"), t["rtx 4070 ti"].get("CFX"));
+        assert_ne!(t["rtx 4070 ti"].get("CFX"), t["rtx 4070"].get("CFX"));
         // Two cards add up; unknown models and integrated GPUs add nothing.
         let two = estimate(
             &[
-                "AMD Radeon RX 580 Series",
+                "AMD Radeon RX 7800 XT",
                 "NVIDIA GeForce RTX 4070 Ti",
                 "Intel(R) UHD Graphics",
                 "AMD Radeon(TM) Graphics",
             ],
             &t,
         );
-        assert_eq!(two["ERG"], t["rx 580"]["ERG"] + t["rtx 4070 ti"]["ERG"]);
+        assert_eq!(two["CFX"], t["rx 7800 xt"]["CFX"] + t["rtx 4070 ti"]["CFX"]);
         assert!(estimate(&["Apple M2"], &t).is_empty());
     }
 
     #[test]
     fn picks_the_most_profitable_measured_coin() {
         let prl = find("PRL").unwrap();
-        let etc = find("ETC").unwrap();
-        let rvn = find("RVN").unwrap();
+        let cfx = find("CFX").unwrap();
+        let qtc = find("QUANTUS").unwrap();
         let markets = vec![
             CoinMarket {
                 id: "PRL".into(),
@@ -864,7 +441,7 @@ mod tests {
                 pool_fee_percent: 3.0,
             },
             CoinMarket {
-                id: "ETC".into(),
+                id: "CFX".into(),
                 coin_per_hash: 6e-11,
                 price_btc: 9e-5,
                 pool_fee_percent: 1.0,
@@ -872,21 +449,11 @@ mod tests {
         ];
         let mut h = HashMap::new();
         h.insert("PRL".to_string(), 3e9);
-        h.insert("ETC".to_string(), 1e3);
-        // RVN has no measured hashrate and no market: never chosen on a guess.
-        let (c, v) = best(&[prl, etc, rvn], &h, &markets).unwrap();
+        h.insert("CFX".to_string(), 1e3);
+        // Quantus has no measured hashrate and no market: never chosen on a guess.
+        let (c, v) = best(&[prl, cfx, qtc], &h, &markets).unwrap();
         assert_eq!(c.id, "PRL");
         assert!((v - btc_per_day(3e9, &markets[0], prl)).abs() < 1e-18);
-        assert!(best(&[rvn], &h, &markets).is_none());
-    }
-
-    #[test]
-    fn same_algorithm_reaches_unmineable() {
-        // Zephyr and Tari aren't listed on unMineable, but their RandomX work is.
-        assert_eq!(
-            super::unmineable_host_for_algo("rx/0"),
-            Some("rx.unmineable.com")
-        );
-        assert_eq!(super::unmineable_host_for_algo("firopow"), None);
+        assert!(best(&[qtc], &h, &markets).is_none());
     }
 }

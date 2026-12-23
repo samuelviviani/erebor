@@ -265,7 +265,7 @@ pub(super) fn service(dir: &Path, state: Option<OnOff>, json: bool) -> Result<()
                 stop_agent(dir)?;
                 install_service(dir)?;
             }
-            let linger = enable_linger();
+            let linger = admin::linger(json);
             if json {
                 print_json(&json!({"service": true, "startOnLaunch": true, "linger": linger}));
                 return Ok(());
@@ -274,12 +274,6 @@ pub(super) fn service(dir: &Path, state: Option<OnOff>, json: bool) -> Result<()
                 "{}",
                 ui::ok("Erebor now starts with the computer and mines automatically.")
             );
-            match linger {
-                Some(true) | None => {}
-                Some(false) => println!(
-                    "! On Linux it starts at login. To start right at boot, before anyone logs in:\n    sudo loginctl enable-linger \"$USER\""
-                ),
-            }
             if let Ok(s) = ipc::snapshot(dir) {
                 if let (Some(b), false) = (&s.start_blocker, s.is_active()) {
                     let (m, h) = explain(b);
@@ -342,19 +336,6 @@ pub(super) fn service(dir: &Path, state: Option<OnOff>, json: bool) -> Result<()
 }
 
 /// Linux: let the user's services run from boot, without a login. `None` elsewhere.
-pub(super) fn enable_linger() -> Option<bool> {
-    if !cfg!(target_os = "linux") {
-        return None;
-    }
-    let user = std::env::var("USER").unwrap_or_default();
-    let ok = std::process::Command::new("loginctl")
-        .args(["enable-linger", &user])
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
-    Some(ok)
-}
-
 /// `erebor update`: install the latest signed release over this executable.
 pub(super) fn update(dir: &Path, json: bool) -> Result<(), Fail> {
     let exe = std::env::current_exe().map_err(|e| Fail::from(e.to_string()))?;

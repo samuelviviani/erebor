@@ -2,6 +2,8 @@ import { type ReactNode } from "react";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "./shadcn/input-group";
 import { ToggleGroup, ToggleGroupItem } from "./shadcn/toggle-group";
 import type { AppConfig } from "../lib/api";
+import { minutesToTime, timeToMinutes } from "../lib/format";
+import { useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { Field, FieldContent, FieldDescription, FieldTitle } from "./shadcn/field";
 import {
@@ -10,10 +12,9 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
-  ItemMedia,
   ItemTitle,
 } from "./shadcn/item";
-import { Button, cx, Explain, type HelpTerm, Input } from "./ui";
+import { Explain, type HelpTerm, Input } from "./ui";
 
 /**
  * Settings-style rows shared by Settings, Energy and Computer: a titled group, one row per
@@ -41,64 +42,37 @@ export function Group({
   return (
     <section>
       {title && (
-        <div className="mb-2.5 flex min-h-7 items-center justify-between gap-3 px-1">
-          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+        <div className="mb-2 flex min-h-8 items-center justify-between gap-3">
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold text-fg">
             {title}
             {help && <Explain term={help} align="left" />}
           </h2>
           {aside && <div className="text-xs text-faint">{aside}</div>}
         </div>
       )}
-      <ItemGroup className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--highlight)]">
+      <ItemGroup className="divide-y divide-line rounded-2xl border border-line bg-surface px-4 shadow-soft empty:hidden">
         {children}
       </ItemGroup>
     </section>
   );
 }
 
-/** One colour per meaning, for the bare glyph at the start of a row (no tile behind it). */
-export const TONES = {
-  blue: "text-accent",
-  green: "text-go",
-  orange: "text-perf",
-  red: "text-stop",
-  yellow: "text-hold",
-  indigo: "text-[#5e5ce6]",
-  violet: "text-[#a855f7]",
-  teal: "text-[#14b8a6]",
-  pink: "text-[#ec4899]",
-  gray: "text-faint",
-} as const;
-export type Tone = keyof typeof TONES;
-
-/** One row: icon, what it is (and at most one short line of help), the control on the right. */
+/** One row: what it is (and at most one short line of help), the control on the right. */
 export function Item({
-  icon,
-  tone = "gray",
   label,
   hint,
   children,
 }: {
-  icon?: ReactNode;
-  tone?: Tone;
   label: string;
   hint?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <ShItem className="min-h-13 flex-nowrap gap-3.5 rounded-none px-4 py-2.5">
-      {icon && (
-        <ItemMedia
-          aria-hidden
-          className={cx("w-5 [&_svg]:size-[18px] [&_svg]:stroke-[2]", TONES[tone])}
-        >
-          {icon}
-        </ItemMedia>
-      )}
+    <ShItem className="min-h-[60px] flex-nowrap gap-5 rounded-none px-0 py-3">
       <ItemContent className="min-w-0 gap-0.5">
-        <ItemTitle className="font-normal text-fg">{label}</ItemTitle>
+        <ItemTitle className="text-[15px] font-normal text-fg">{label}</ItemTitle>
         {hint && (
-          <ItemDescription className="line-clamp-none text-xs leading-relaxed text-faint">
+          <ItemDescription className="line-clamp-none text-sm leading-normal text-muted">
             {hint}
           </ItemDescription>
         )}
@@ -110,13 +84,13 @@ export function Item({
 
 /**
  * What an option opens up once it is on: its fields, under the row that turned it on and
- * lined up with that row's text (past the icon), so they read as part of it.
+ * set in behind a line, so they read as part of it.
  */
 export function Sub({ children }: { children: ReactNode }) {
-  return <div className="space-y-4 bg-bg/40 py-4 pr-4 pl-[50px] text-sm">{children}</div>;
+  return <div className="space-y-3 py-3 pl-5 text-base">{children}</div>;
 }
 
-/** One field inside a `Sub`: its name on the left, the control and a plain hint on the right. */
+/** One field inside a `Sub`: its name, the control and a plain hint under it. */
 export function SubField({
   label,
   hint,
@@ -127,9 +101,9 @@ export function SubField({
   children: ReactNode;
 }) {
   return (
-    <Field className="grid gap-x-4 gap-y-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
-      <FieldTitle className="font-normal text-muted sm:pt-2">{label}</FieldTitle>
-      <FieldContent className="min-w-0">
+    <Field className="grid gap-y-1.5">
+      <FieldTitle className="font-normal text-muted">{label}</FieldTitle>
+      <FieldContent className="min-w-0 items-start">
         {children}
         {hint && (
           <FieldDescription className="mt-1 text-xs leading-relaxed text-faint">
@@ -138,29 +112,6 @@ export function SubField({
         )}
       </FieldContent>
     </Field>
-  );
-}
-
-export function StepButton({
-  label,
-  onClick,
-  disabled,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Button
-      variant="outline"
-      size="icon-sm"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label === "+" ? "+5 °C" : "−5 °C"}
-      className="press rounded-full text-base text-muted"
-    >
-      {label}
-    </Button>
   );
 }
 
@@ -186,7 +137,7 @@ export function NumberField({
     return v.trim() === "" || !Number.isFinite(n) ? null : n;
   };
   return (
-    <InputGroup className="w-auto">
+    <InputGroup className="w-fit">
       {prefix && <InputGroupAddon className="font-normal text-faint">{prefix}</InputGroupAddon>}
       <InputGroupInput
         className="num w-14 flex-none text-right"
@@ -207,18 +158,13 @@ export function NumberField({
         }}
       />
       {suffix && (
-        <InputGroupAddon align="inline-end" className="text-xs font-normal text-faint">
+        <InputGroupAddon align="inline-end" className="text-sm font-normal text-muted">
           {suffix}
         </InputGroupAddon>
       )}
     </InputGroup>
   );
 }
-
-export const MONTHS = {
-  it: ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"],
-  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-};
 
 /** On/off chips for days or months: tinted when on, outlined when off. */
 export function Toggles({
@@ -244,7 +190,7 @@ export function Toggles({
           value={String(i)}
           variant="outline"
           size="sm"
-          className="press min-w-11 rounded-full! border-line px-2.5 text-xs text-faint shadow-none hover:border-line-strong hover:bg-transparent hover:text-fg data-[state=on]:border-accent/30 data-[state=on]:bg-accent-soft data-[state=on]:text-accent"
+          className="press min-w-11 rounded-full! border-transparent px-2.5 text-xs text-muted h-9! min-w-12! shadow-none hover:bg-fill hover:text-fg data-[state=on]:bg-accent-solid data-[state=on]:text-accent-fg"
         >
           {d}
         </ToggleGroupItem>
@@ -283,5 +229,40 @@ export function TextField({
         if (e.target.value.trim() !== value) onCommit(e.target.value.trim());
       }}
     />
+  );
+}
+
+/** "from [08:00] to [19:00]", saved when leaving each field. */
+export function TimeRange({
+  start,
+  end,
+  onStart,
+  onEnd,
+}: {
+  start: number;
+  end: number;
+  onStart: (m: number) => void;
+  onEnd: (m: number) => void;
+}) {
+  const t = useT();
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2 text-muted">
+      {t("settings.schedule.from")}
+      <Input
+        type="time"
+        aria-label={t("settings.schedule.from")}
+        className="w-auto"
+        defaultValue={minutesToTime(start)}
+        onBlur={(e) => onStart(timeToMinutes(e.target.value))}
+      />
+      {t("settings.schedule.to")}
+      <Input
+        type="time"
+        aria-label={t("settings.schedule.to")}
+        className="w-auto"
+        defaultValue={minutesToTime(end)}
+        onBlur={(e) => onEnd(timeToMinutes(e.target.value))}
+      />
+    </span>
   );
 }

@@ -11,8 +11,6 @@
 //!   erebor-agent revoke NAME|FINGERPRINT remove a controller's access
 //!   erebor-agent rotate-key              new certificate (every controller pairs again)
 //!   erebor-agent disable                 stop accepting remote controllers
-//!   erebor-agent asic add IP [--port N] [--name NAME] | asic remove IP | asic list
-//!                                        ASICs this agent watches as a gateway
 //!
 //! Options: --data-dir DIR (or EREBOR_DATA_DIR), --json, --version.
 //! Changes to the remote setup apply when the agent (re)starts; pairing codes and

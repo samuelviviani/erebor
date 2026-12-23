@@ -37,7 +37,7 @@ pub struct Opts {
     /// Coin id (see `erebor coins`) or `auto`.
     #[arg(long, value_name = "COIN")]
     pub coin: Option<String>,
-    /// Worker name shown by the pool (default: this computer's hostname).
+    /// Name of this computer, also on the pool (default: its hostname).
     #[arg(long, value_name = "NAME")]
     pub worker: Option<String>,
     #[arg(long, value_enum)]
@@ -183,7 +183,7 @@ pub fn run(dir: &Path, o: Opts, json: bool) -> Result<(), Fail> {
         }
         from_flags(&o, &current)?
     } else {
-        match ask(&o, &current)? {
+        match ask(dir, &o, &current)? {
             Some(p) => p,
             None => return summary(dir, None, json),
         }
@@ -226,20 +226,26 @@ fn from_flags(o: &Opts, c: &AppConfig) -> Result<Plan, Fail> {
     });
     if !o.no_install_miner {
         let gpu = Monitor::new().detect().gpu_mining_supported;
-        let mut want = vec![MinerKind::Xmrig];
-        if gpu {
-            want.extend([MinerKind::Srbminer, MinerKind::Lolminer]);
-        }
-        if let Some(k) = p.coin.as_deref().and_then(coins::find) {
-            want.push(k.miner);
-        }
-        for k in want {
-            if !installed(c, k) && available(k) && !p.install.contains(&k) {
-                p.install.push(k);
-            }
-        }
+        p.install = missing_miners(c, gpu, p.coin.as_deref());
     }
     Ok(p)
+}
+
+/// The miners a setup installs: XMRig, the GPU miners with a supported GPU, the chosen
+/// coin's; only those not installed yet and with a build for this system.
+fn missing_miners(c: &AppConfig, gpu: bool, coin: Option<&str>) -> Vec<MinerKind> {
+    let mut want = vec![MinerKind::Xmrig];
+    if gpu {
+        want.extend([MinerKind::Srbminer, MinerKind::Lolminer]);
+    }
+    want.extend(coin.and_then(coins::find).map(|k| k.miner));
+    let mut out = vec![];
+    for k in want {
+        if !installed(c, k) && available(k) && !out.contains(&k) {
+            out.push(k);
+        }
+    }
+    out
 }
 
 fn cancelled(_: dialoguer::Error) -> Fail {
@@ -259,6 +265,14 @@ fn theme() -> ColorfulTheme {
     }
 }
 
+pub(crate) fn confirm(prompt: &str, default: bool) -> Result<bool, Fail> {
+    Confirm::with_theme(&theme())
+        .with_prompt(prompt)
+        .default(default)
+        .interact()
+        .map_err(cancelled)
+}
+
 /// A section title with a blank line around it, then its notes.
 fn section(title: &str, notes: &[&str]) {
     println!("\n\n  {}", paint(title, ui::BRAND));
@@ -269,7 +283,7 @@ fn section(title: &str, notes: &[&str]) {
 }
 
 /// The interactive questions. `None`: keep the current setup.
-fn ask(o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> {
+fn ask(dir: &Path, o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> {
     let t = theme();
     let select = |prompt: &str, items: &[String], default: usize| {
         Select::with_theme(&t)
@@ -277,13 +291,6 @@ fn ask(o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> {
             .items(items)
             .default(default)
             .max_length(12)
-            .interact()
-            .map_err(cancelled)
-    };
-    let confirm = |prompt: &str, default: bool| {
-        Confirm::with_theme(&t)
-            .with_prompt(prompt)
-            .default(default)
             .interact()
             .map_err(cancelled)
     };
@@ -357,13 +364,22 @@ fn ask(o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> {
         health: !o.skip_health,
         ..Default::default()
     };
+    let quick = mode == Mode::Mining
+        && select(
+            "Setup",
+            &items(&[
+                "Quick: just the payout, recommended settings for the rest",
+                "Full: every option (coin, power, worker, electricity, safety, miners)",
+            ]),
+            0,
+        )? == 0;
 
     if mode == Mode::Demo {
         section("2 · Demo", &[]);
         p.background = true;
         p.start = confirm("Start the simulated miner now", true)?;
         p.monitor = confirm("Open the dashboard at the end", true)?;
-        return review(p, &base).map(Some);
+        return review(dir, p, &base).map(Some);
     }
 
     // Payout.
@@ -387,6 +403,21 @@ fn ask(o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> {
 
     // What and how to mine.
     let gpu = Monitor::new().detect().gpu_mining_supported;
+    if quick {
+        section(
+            "3 · Start",
+            &[
+                "Auto mines the most profitable coin here and switches by itself.",
+                "Change anything later: erebor onboard (Full), erebor config, or keys C and E in the console.",
+            ],
+        );
+        p.coin = Some(config::AUTO_COIN.to_string());
+        p.install = missing_miners(current, gpu, None);
+        p.background = true;
+        p.start = confirm("Start mining now", true)?;
+        p.monitor = p.start && confirm("Open the live console at the end", true)?;
+        return review(dir, p, &base).map(Some);
+    }
     section(
         "3 · Mining",
         &[
@@ -402,7 +433,7 @@ fn ask(o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> {
     let mut coin_items = vec!["Auto (most profitable)".to_string()];
     coin_items.extend(list.iter().map(|c| {
         format!(
-            "{:<7} {:<16} {:<13} {}{}",
+            "{:<7} {:<16} {:<13} {}",
             c.id,
             c.name,
             c.algo,
@@ -410,11 +441,6 @@ fn ask(o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> {
                 "GPU"
             } else {
                 "CPU"
-            },
-            if c.asic {
-                "  (ASIC coin: earns little)"
-            } else {
-                ""
             }
         )
     }));
@@ -470,11 +496,8 @@ fn ask(o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> {
     p.performance = Some(perf);
     p.worker = Some(
         Input::<String>::with_theme(&t)
-            .with_prompt("Worker name (shown by the pool)")
-            .default(match base.pool.worker.as_str() {
-                "" => config::default_worker(),
-                w => w.to_string(),
-            })
+            .with_prompt("Name of this computer (also on the pool)")
+            .default(erebor_core::fleet::pool_name(dir))
             .validate_with(|s: &String| check_worker(s))
             .interact_text()
             .map_err(cancelled)?,
@@ -582,11 +605,11 @@ fn ask(o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> {
         p.background = true;
     }
     p.monitor = p.start && confirm("Open the dashboard at the end", true)?;
-    review(p, &base).map(Some)
+    review(dir, p, &base).map(Some)
 }
 
 /// Show what will change and ask to apply it.
-fn review(p: Plan, base: &AppConfig) -> Result<Plan, Fail> {
+fn review(dir: &Path, p: Plan, base: &AppConfig) -> Result<Plan, Fail> {
     section("Review", &[]);
     let row = |l: &str, v: String| println!("  {} {v}", ui::label(l, 16));
     let yn = |b: bool| if b { "yes" } else { "no" }.to_string();
@@ -602,11 +625,18 @@ fn review(p: Plan, base: &AppConfig) -> Result<Plan, Fail> {
                 Some(c) => c.into(),
             },
         );
-        if let Some(perf) = &p.performance {
-            row("CPU threads", erebor_tui::fmt::performance(perf));
-        }
-        row("Worker", p.worker.clone().unwrap_or_default());
-        if let Some(e) = &p.energy {
+        row(
+            "CPU threads",
+            erebor_tui::fmt::performance(p.performance.as_ref().unwrap_or(&base.performance)),
+        );
+        row(
+            "Worker",
+            p.worker
+                .clone()
+                .unwrap_or(erebor_core::fleet::pool_name(dir)),
+        );
+        {
+            let e = p.energy.as_ref().unwrap_or(&base.energy);
             row(
                 "Electricity",
                 match e.price_per_kwh {
@@ -777,13 +807,7 @@ fn apply(dir: &Path, p: &Plan, json: bool) -> Result<(), Fail> {
             wait(dir, false)?;
             crate::install_service(dir)?;
             wait(dir, true)?;
-            if crate::enable_linger() == Some(false) && !json {
-                println!(
-                    "  {} {}",
-                    ui::warn("To start right at boot, before anyone logs in:"),
-                    paint("sudo loginctl enable-linger \"$USER\"", ui::CMD)
-                );
-            }
+            crate::admin::linger(json);
         } else {
             step(
                 json,
@@ -877,26 +901,18 @@ fn summary(dir: &Path, done: Option<(&Plan, Vec<&str>)>, json: bool) -> Result<(
             format!(
                 "{} · worker {}",
                 c.pool.id,
-                match c.pool.worker.as_str() {
-                    "" => config::default_worker(),
-                    w => w.to_string(),
-                }
+                erebor_core::fleet::pool_name(dir)
             ),
         );
-        let miners: Vec<String> = [
-            MinerKind::Xmrig,
-            MinerKind::Srbminer,
-            MinerKind::Lolminer,
-            MinerKind::Cpuminer,
-        ]
-        .into_iter()
-        .filter_map(|k| {
-            let m = c.miner_for(k);
-            m.path
-                .as_ref()
-                .map(|_| format!("{} {}", k.label(), m.version.clone().unwrap_or_default()))
-        })
-        .collect();
+        let miners: Vec<String> = [MinerKind::Xmrig, MinerKind::Srbminer, MinerKind::Lolminer]
+            .into_iter()
+            .filter_map(|k| {
+                let m = c.miner_for(k);
+                m.path
+                    .as_ref()
+                    .map(|_| format!("{} {}", k.label(), m.version.clone().unwrap_or_default()))
+            })
+            .collect();
         row(
             "Miners",
             if miners.is_empty() {

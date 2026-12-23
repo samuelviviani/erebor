@@ -20,7 +20,7 @@ body:
     attributes:
       label: Where
       multiple: true
-      options: [Desktop app, CLI or terminal dashboard, Agent on another computer, ASIC]
+      options: [Desktop app, CLI or terminal dashboard, Agent on another computer]
     validations:
       required: true
   - type: input

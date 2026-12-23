@@ -54,7 +54,6 @@ export function Spark({
 
 /** One reading with its live chart, open on the page (no box): icon and label, value, chart. */
 export function Meter({
-  icon,
   label,
   value,
   sub,
@@ -63,30 +62,24 @@ export function Meter({
   tone,
   valueTone,
 }: {
-  icon: ReactNode;
   label: string;
   value: ReactNode;
   sub?: ReactNode;
   values: (number | null)[];
   max?: number;
-  /** Colour of the chart (and of the icon). */
+  /** Colour of the chart. */
   tone: string;
   /** Colour of the figure, when it says something (hot, below expected). */
   valueTone?: string;
 }) {
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-1.5 text-xs text-faint">
-        <span className={cx("[&>svg]:size-3.5", tone)}>{icon}</span>
-        {label}
-      </div>
-      <div className="mt-1 flex items-baseline gap-2">
-        <span className={cx("num text-xl font-semibold tracking-tight", valueTone)}>{value}</span>
-        {sub && <span className="num truncate text-xs text-faint">{sub}</span>}
-      </div>
+      <p className="text-sm text-muted">{label}</p>
+      <p className={cx("num mt-0.5 text-xl font-semibold whitespace-nowrap", valueTone)}>{value}</p>
       <div className="mt-2">
         <Spark values={values} max={max} tone={tone} label={label} />
       </div>
+      {sub && <p className="num mt-1.5 text-xs text-faint">{sub}</p>}
     </div>
   );
 }

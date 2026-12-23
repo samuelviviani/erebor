@@ -410,6 +410,25 @@ pub fn same_proof(a: &str, b: &str) -> bool {
 
 // ---------- agent-side settings and trust ----------
 
+/// Networks people administer themselves: private IPv4, CGNAT (Tailscale, Meshnet),
+/// link-local, loopback and IPv6 ULA. Discovery answers only these.
+pub fn is_private(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v) => {
+            let o = v.octets();
+            v.is_private()
+                || v.is_loopback()
+                || v.is_link_local()
+                || (o[0] == 100 && (64..128).contains(&o[1]))
+        }
+        std::net::IpAddr::V6(v) => {
+            v.is_loopback()
+                || (v.segments()[0] & 0xfe00) == 0xfc00
+                || (v.segments()[0] & 0xffc0) == 0xfe80
+        }
+    }
+}
+
 /// `remote/config.json`: whether this agent accepts remote controllers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -421,8 +440,6 @@ pub struct RemoteConfig {
     pub discovery: bool,
     /// Reachable from outside the LAN through iroh (`p2p.rs`), by paired controllers only.
     pub p2p: bool,
-    /// ASICs this agent watches and controls as a gateway, configured by the user.
-    pub asics: Vec<crate::asic::AsicEntry>,
 }
 
 impl Default for RemoteConfig {
@@ -432,7 +449,6 @@ impl Default for RemoteConfig {
             listen: format!("0.0.0.0:{PORT}"),
             discovery: true,
             p2p: true,
-            asics: Vec::new(),
         }
     }
 }

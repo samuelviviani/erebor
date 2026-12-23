@@ -37,6 +37,14 @@ pub fn message(lang: &str, code: &str, detail: Option<&str>) -> Option<(String, 
             "Mining has stopped",
             "The miner can't start again by itself. Open Erebor to see why.".into(),
         ),
+        ("blocked_by_antivirus", true) => (
+            "L'antivirus ha bloccato il miner",
+            "Succede a tutti i programmi di mining, anche quelli ufficiali. Apri Erebor: ti spiega perché e lo sblocca con un clic.".into(),
+        ),
+        ("blocked_by_antivirus", false) => (
+            "Your antivirus blocked the miner",
+            "It happens to every mining program, official ones included. Open Erebor: it explains why and unblocks it in one click.".into(),
+        ),
         ("stopped_overheat", true) => (
             "Mining fermato: troppo caldo",
             format!("Il computer è arrivato a {d}. Lascialo raffreddare, poi riavvia il mining da Erebor."),
@@ -56,16 +64,24 @@ pub fn message(lang: &str, code: &str, detail: Option<&str>) -> Option<(String, 
         ("hashrate_low", true) => (
             "Mina più lentamente del solito",
             match percent(d) {
-                Some(p) => format!("Anche dopo un riavvio va al {p}% della velocità di prima. Può dipendere dal calore o da altri programmi aperti."),
-                None => "Anche dopo un riavvio va più piano di prima. Può dipendere dal calore o da altri programmi aperti.".into(),
+                Some(p) => format!("Da mezz'ora va al {p}% della sua velocità abituale. Può dipendere dal calore, dallo schermo acceso o da altri programmi che usano la scheda video."),
+                None => "Da mezz'ora va più piano del solito. Può dipendere dal calore, dallo schermo acceso o da altri programmi che usano la scheda video.".into(),
             },
         ),
         ("hashrate_low", false) => (
             "Mining slower than usual",
             match percent(d) {
-                Some(p) => format!("Even after a restart it runs at {p}% of its earlier speed. Heat or other open programs can cause it."),
-                None => "Even after a restart it runs slower than before. Heat or other open programs can cause it.".into(),
+                Some(p) => format!("For half an hour it has run at {p}% of its normal speed. Heat, the screen being on or other programs using the graphics card can cause it."),
+                None => "For half an hour it has run slower than normal. Heat, the screen being on or other programs using the graphics card can cause it.".into(),
             },
+        ),
+        ("hashrate_doubtful", true) => (
+            "Una moneta rende meno del previsto",
+            format!("{d} della velocità tipica di questa scheda. Controlla i clock impostati fuori da Erebor, poi rimisurala."),
+        ),
+        ("hashrate_doubtful", false) => (
+            "A coin mines slower than expected",
+            format!("{d} of what this card usually does. Check the clocks set outside Erebor, then measure it again."),
         ),
         ("other_miner", true) => (
             "Un altro miner usa questo computer",

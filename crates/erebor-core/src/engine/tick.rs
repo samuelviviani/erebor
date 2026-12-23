@@ -35,8 +35,18 @@ impl Engine {
                 self.alert(Level::Error, "restart_failed", Some(e));
             }
         }
+        if self.rules_off_until.is_some_and(|t| now >= t) {
+            self.rules_off_until = None;
+            // The hours count again too: outside them, the schedule stops it.
+            self.started_by_schedule = self.config.schedule.enabled;
+        }
         self.apply_schedule();
         self.apply_holds();
+        let blocked = !self.blocked_miners().is_empty();
+        if blocked && !self.was_blocked {
+            self.alert(Level::Error, "blocked_by_antivirus", None);
+        }
+        self.was_blocked = blocked;
 
         let Some(miner) = self.miner.as_mut() else {
             return;
@@ -258,13 +268,18 @@ impl Engine {
         let set = self.config.performance.gpu_power_limit_w.map(f64::from);
         // Erebor's own limit isn't what the driver enforces: refused (only an administrator
         // may set one), or replaced by another limit set outside Erebor (a boot script).
-        let ignored = set.filter(|_| gpu).and_then(|w| {
+        let mut ignored = set.filter(|_| gpu).and_then(|w| {
             self.live.gpus.iter().find_map(|g| {
                 g.power_limit_w
                     .filter(|l| (l - w).abs() > 5.0)
                     .map(|l| (w, l))
             })
         });
+        // Allowed since this run started (`erebor gpu allow`): set it now.
+        if ignored.is_some() && !self.driver_limit {
+            self.apply_driver_limit();
+            ignored = ignored.filter(|_| !self.driver_limit);
+        }
         let capped = (gpu && set.is_none())
             .then(|| {
                 self.live
@@ -297,7 +312,7 @@ impl Engine {
             );
         }
         let gpu_limit_fix = ignored.and(if cfg!(target_os = "linux") {
-            (!crate::gpu_power::allowed()).then_some("allow")
+            (self.power_needs_allow)(&self.gpu_names).then_some("allow")
         } else if cfg!(windows) {
             Some("admin")
         } else {
@@ -366,10 +381,6 @@ impl Engine {
     /// Measured draw of the hardware doing the mining: the GPUs (summed) for GPU
     /// coins, the CPU package for CPU coins. Never a user guess.
     pub(super) fn power(&self, device: Device) -> Option<f64> {
-        // A smart plug measures the whole computer: the honest figure, never lower.
-        if let Some(w) = self.plug_watts() {
-            return Some(w);
-        }
         match device {
             Device::Gpu => self
                 .mining_gpus()
@@ -408,7 +419,7 @@ impl Engine {
     }
 
     /// What a kWh costs for mining `coin` right now: the user's band (or base) price,
-    /// the share covered by solar surplus at the feed-in price, minus the heat credit.
+    /// the share covered by solar surplus at the feed-in price.
     pub(super) fn energy_price(&self, coin: &Coin, mining: bool) -> Option<f64> {
         use chrono::{Datelike, Local, Timelike};
         let e = &self.config.energy;
@@ -426,12 +437,7 @@ impl Engine {
                 e.solar.feed_in_price,
             )
         });
-        let credit = if e.heating_months[now.month0() as usize] {
-            e.heating_credit_percent
-        } else {
-            0
-        };
-        energy::effective_price(grid, solar, credit)
+        energy::effective_price(grid, solar)
     }
 
     /// Fresh meter reading (exported W), when solar is set up.
@@ -441,16 +447,6 @@ impl Engine {
             .solar
             .enabled
             .then(|| self.solar.fresh())
-            .flatten()
-    }
-
-    /// Fresh smart-plug reading (W), when the plug is set up.
-    pub(super) fn plug_watts(&self) -> Option<f64> {
-        self.config
-            .energy
-            .plug
-            .enabled
-            .then(|| self.plug.fresh())
             .flatten()
     }
 
@@ -485,10 +481,6 @@ impl Engine {
             Ok(_) => self.spot_error = Some("no_prices".into()),
             Err(e) => self.spot_error = Some(e),
         }
-    }
-
-    pub fn set_plug(&mut self, reading: Result<f64, String>) {
-        self.plug.set(reading);
     }
 
     pub fn set_solar(&mut self, reading: Result<f64, String>) {
@@ -566,6 +558,9 @@ impl Engine {
 
     /// Why mining should wait right now, if anything.
     pub(super) fn hold_reason(&self) -> Option<&'static str> {
+        if self.rules_off_until.is_some() {
+            return None;
+        }
         let in_use = self
             .config
             .performance

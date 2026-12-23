@@ -1,4 +1,4 @@
-//! Installation of official miner releases (XMRig, SRBMiner-MULTI) from pinned manifests.
+//! Installation of official miner releases (XMRig, SRBMiner-MULTI, lolMiner) from pinned manifests.
 //!
 //! Only URLs under each project's official GitHub release path are accepted, every
 //! archive is verified against the SHA-256 recorded in the manifest and only the miner
@@ -9,8 +9,6 @@
 //!   pinned (`scripts/update-srbminer-manifest.mjs`).
 //! - `lolminer-manifest.json`: SHA-256 published by GitHub for each release asset, checked
 //!   on download (`scripts/update-github-manifest.mjs`).
-//! - `cpuminer-manifest.json`: same, for cpuminer-opt (Windows builds only upstream). Its
-//!   archive holds one build per CPU feature level plus DLLs: all of it is extracted.
 
 use crate::miner::MinerKind;
 
@@ -25,7 +23,6 @@ fn official_prefix(kind: MinerKind) -> &'static str {
         MinerKind::Xmrig => "https://github.com/xmrig/xmrig/releases/download/",
         MinerKind::Srbminer => "https://github.com/doktor83/SRBMiner-Multi/releases/download/",
         MinerKind::Lolminer => "https://github.com/Lolliedieb/lolMiner-releases/releases/download/",
-        MinerKind::Cpuminer => "https://github.com/JayDDee/cpuminer-opt/releases/download/",
     }
 }
 const MAX_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
@@ -58,7 +55,6 @@ pub fn manifest_for(kind: MinerKind) -> Manifest {
         MinerKind::Xmrig => include_str!("../xmrig-manifest.json"),
         MinerKind::Srbminer => include_str!("../srbminer-manifest.json"),
         MinerKind::Lolminer => include_str!("../lolminer-manifest.json"),
-        MinerKind::Cpuminer => include_str!("../cpuminer-manifest.json"),
     };
     let mut m: Manifest = serde_json::from_str(raw).expect("valid embedded manifest");
     m.kind = kind;
@@ -196,24 +192,6 @@ fn write_miner(dest: &Path, bytes: &[u8]) -> Result<(), String> {
     })
 }
 
-/// Extract every regular file of a .zip into `dest_dir`, flat (names only, never paths:
-/// nothing can land outside the folder).
-fn extract_zip_files(archive: &[u8], dest_dir: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(archive)).map_err(|e| e.to_string())?;
-    for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
-        let entry = f.name().map_err(|e| e.to_string())?.into_owned();
-        let Some(name) = Path::new(&entry).file_name().filter(|_| f.is_file()) else {
-            continue;
-        };
-        let mut bytes = Vec::new();
-        f.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-        write_miner(&dest_dir.join(name), &bytes)?;
-    }
-    Ok(())
-}
-
 pub struct Installed {
     pub path: PathBuf,
     pub version: String,
@@ -232,12 +210,7 @@ pub fn install_pinned(
     let data = download(&asset.url, progress)?;
     verify_sha256(&data, &asset.sha256)?;
     let dir = miners_dir.join(format!("{}-{}", kind.dir_prefix(), m.version));
-    let path = if kind == MinerKind::Cpuminer {
-        extract_zip_files(&data, &dir)?;
-        dir.join(kind.binary_name())
-    } else {
-        extract_binary(&data, &asset.url, &dir, kind.binary_name())?
-    };
+    let path = extract_binary(&data, &asset.url, &dir, kind.binary_name())?;
     // Defender quarantines a miner as soon as it is written or read.
     let sha256 = crate::xmrig::sha256_file(&path).map_err(|e| {
         if cfg!(windows) {
@@ -251,6 +224,31 @@ pub fn install_pinned(
         version: m.version,
         sha256,
     })
+}
+
+/// Display names of the antivirus products Windows Security Center lists (Defender,
+/// Avast, Norton…): a third-party one ignores Defender exclusions, so the app guides
+/// the user through its own settings instead. Empty elsewhere or when Windows doesn't say.
+pub fn antivirus_products() -> Vec<String> {
+    if !cfg!(windows) {
+        return vec![];
+    }
+    let script = "Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct \
+                  | ForEach-Object { $_.displayName }";
+    let Ok(out) = crate::command("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+    else {
+        return vec![];
+    };
+    let mut names: Vec<String> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(String::from)
+        .collect();
+    names.dedup();
+    names
 }
 
 /// Windows Defender reports every crypto miner (XMRig, SRBMiner) as "CoinMiner" and

@@ -11,9 +11,14 @@
 3. Run the installer. SmartScreen may warn because the binary is not code-signed yet.
 4. WebView2 is required (built into Windows 11; the installer fetches it on Windows 10).
 
-Windows Defender flags every mining program as "CoinMiner". Erebor explains this and, only if
-you agree, excludes its own miners folder (Windows asks for administrator approval). Erebor
-never tries to get around an antivirus: the decision is yours.
+Antivirus software flags every mining program as "CoinMiner", official releases included,
+because cryptojacking malware uses the same programs. Erebor explains this before the first
+download and, only if you agree, excludes its own miners folder from Windows Defender (Windows
+asks for administrator approval). If an antivirus removes a miner later, Erebor notifies you and
+the Dashboard offers "Unblock and resume": the Defender exclusion, a fresh verified download and
+mining again. With another antivirus (Avast, Norton, Kaspersky…) it shows where to add the
+folder in that product. Erebor never switches an antivirus off or hides from it: the decision is
+yours.
 
 ## Linux (Ubuntu 22.04+ x64)
 
@@ -65,5 +70,5 @@ local data" (or delete the data folder shown there). CLI: `erebor service off`, 
 |---|---|
 | "Install or select a miner" | Let the setup install it, or `erebor miner install <miner>` |
 | "The miner binary changed after verification" | Reinstall or select it again: the file was modified |
-| "Blocked by the antivirus" | Allow Erebor's miners folder (the app offers to do it on Windows) |
+| "Blocked by the antivirus" | Use the Antivirus card on the Dashboard (one click with Defender, steps for other antivirus) |
 | Pool unreachable | Check firewall, network or company proxy |

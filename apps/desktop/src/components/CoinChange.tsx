@@ -1,6 +1,6 @@
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type CoinOption, type Preset } from "../lib/api";
+import { api, type CoinOption } from "../lib/api";
 import { toastError, useT } from "../lib/i18n";
 import { useApp, useAppPick } from "../lib/store";
 import { CoinIcon } from "./CoinIcon";
@@ -19,13 +19,7 @@ export function useCoinOptions() {
         .catch(() => {});
     load();
     return everyVisible(load, 10_000);
-  }, [
-    config?.wallet,
-    config?.srbminer.path,
-    config?.lolminer.path,
-    config?.cpuminer.path,
-    config?.miner.path,
-  ]);
+  }, [config?.wallet, config?.srbminer.path, config?.lolminer.path, config?.miner.path]);
   return options;
 }
 
@@ -77,23 +71,4 @@ export function useCoinChange() {
     />
   );
   return { ask, dialog };
-}
-
-/**
- * Performance mode: applied at once, also while mining (the miner restarts and the
- * status bar says so). Returns the setter to pass to the selector.
- */
-export function usePresetChange() {
-  const { config, saveConfig } = useAppPick("config", "saveConfig");
-  return async (preset: Preset) => {
-    if (!config || preset === config.performance.preset) return;
-    try {
-      await saveConfig({
-        ...config,
-        performance: { ...config.performance, preset },
-      });
-    } catch (e) {
-      toastError(e);
-    }
-  };
 }

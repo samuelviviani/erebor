@@ -1,32 +1,37 @@
 //! Erebor terminal dashboard. Reads and controls the engine through the local socket
 //! (`erebor_core::ipc`): the same state the desktop app and the CLI see.
 //!
-//! Keys: S start · P pause/resume · X stop · R restart · ↑↓/PgUp/PgDn log · ? help ·
-//! Q/Esc quit. Quitting never stops mining; stopping is always an explicit X.
+//! Three views, `1` `2` `3` or Tab: this computer (live numbers, hashrate chart, coin and
+//! power without leaving), Devices (every managed machine, problems first, bulk actions)
+//! and the full Log. Quitting never stops mining; stopping is always an explicit key.
 
+pub mod devices;
 pub mod fmt;
 
-use erebor_core::config::AppConfig;
+use devices::Devices;
+use erebor_core::config::{AppConfig, Preset, AUTO_COIN};
 use erebor_core::fleet::Snapshot;
 use erebor_core::ipc::{self, Action};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Cell, Clear, Paragraph, Row, Table, Wrap};
+use ratatui::widgets::{Block, Cell, Clear, Paragraph, Row, Sparkline, Table, Wrap};
 use ratatui::Frame;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 const REFRESH: Duration = Duration::from_secs(1);
+/// The device list changes slower and may cost a poll of every device.
+const FLEET_REFRESH: Duration = Duration::from_secs(3);
 const BG: Color = Color::Black;
 const FG: Color = Color::Gray;
 const DIM: Color = Color::DarkGray;
 const ACCENT: Color = Color::Rgb(230, 169, 60); // Erebor gold
 const OK: Color = Color::Green;
 /// The logo, shown only at launch.
-const SPLASH: Duration = Duration::from_millis(1200);
+const SPLASH: Duration = Duration::from_millis(600);
 
 /// The Erebor mark: a mountain with a mine entrance and circuit traces.
 const MOUNTAIN: [&str; 7] = [
@@ -47,17 +52,37 @@ const WORDMARK: [&str; 5] = [
 ];
 const TAGLINE: &str = "Mining, under your control.";
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum View {
+    Computer,
+    Devices,
+    Log,
+}
+
+/// The coin chooser (`c`): Auto first, then what this computer can mine, best first.
+struct Picker {
+    /// (coin id, label, why it cannot be mined here).
+    items: Vec<(String, String, Option<String>)>,
+    cursor: usize,
+}
+
 pub struct App {
     dir: PathBuf,
+    view: View,
     snap: Option<Snapshot>,
     cfg: Option<AppConfig>,
     /// Why the agent could not be read (error code).
     unreachable: Option<String>,
     logs: Vec<String>,
+    /// Hashrate of the last 5 minutes (engine `readings`), oldest first.
+    hash: Vec<Option<f64>>,
     /// Lines scrolled up from the newest log line.
     scroll: usize,
     msg: Option<(String, bool)>,
     help: bool,
+    picker: Option<Picker>,
+    devices: Devices,
+    fleet_at: Option<Instant>,
 }
 
 enum Flow {
@@ -69,13 +94,18 @@ impl App {
     pub fn new(dir: PathBuf) -> Self {
         Self {
             dir,
+            view: View::Computer,
             snap: None,
             cfg: None,
             unreachable: None,
             logs: vec![],
+            hash: vec![],
             scroll: 0,
             msg: None,
             help: false,
+            picker: None,
+            devices: Devices::default(),
+            fleet_at: None,
         }
     }
 
@@ -84,20 +114,28 @@ impl App {
             Ok(s) => {
                 self.snap = Some(s);
                 self.unreachable = None;
-                if let Ok(Value::Array(l)) = ipc::call(&self.dir, "get_logs", &Value::Null) {
+                let get = |c| ipc::call(&self.dir, c, &Value::Null).ok();
+                if let Some(Value::Array(l)) = get("get_logs") {
                     self.logs = l
                         .into_iter()
                         .filter_map(|v| v.as_str().map(str::to_string))
                         .collect();
                 }
-                self.cfg = ipc::call(&self.dir, "get_config", &Value::Null)
-                    .ok()
-                    .and_then(|v| serde_json::from_value(v).ok());
+                if let Some(Value::Array(r)) = get("readings").map(|v| v["readings"].clone()) {
+                    self.hash = r.iter().map(|s| s["hash"].as_f64()).collect();
+                }
+                self.cfg = get("get_config").and_then(|v| serde_json::from_value(v).ok());
             }
             Err(e) => {
                 self.snap = None;
                 self.unreachable = Some(e.as_str().unwrap_or("agent_error").to_string());
             }
+        }
+        // Devices: read on first sight of the view, then every few seconds while shown.
+        let due = self.fleet_at.is_none_or(|t| t.elapsed() >= FLEET_REFRESH);
+        if self.view == View::Devices && self.unreachable.is_none() && due {
+            self.devices.refresh(&self.dir);
+            self.fleet_at = Some(Instant::now());
         }
     }
 
@@ -112,23 +150,193 @@ impl App {
         self.msg = Some(match ipc::control(&self.dir, a) {
             Ok(o) if o.changed => (done.to_string(), false),
             Ok(_) => (format!("Mining is already {already}"), false),
-            Err(e) => {
-                let (m, h) = fmt::explain(e.as_str().unwrap_or("error"));
-                let h = h.map(|h| format!(" → {h}")).unwrap_or_default();
-                (format!("Could not {verb}: {m}{h}"), true)
-            }
+            Err(e) => (failed(verb, &e), true),
         });
         self.refresh();
     }
 
+    /// Save a changed configuration through the engine (it validates it).
+    fn save(&mut self, c: &AppConfig, done: String) {
+        self.msg = Some(
+            match ipc::call(&self.dir, "update_config", &json!({ "config": c })) {
+                Ok(_) => (done, false),
+                Err(e) => (failed("save", &e), true),
+            },
+        );
+        self.refresh();
+    }
+
+    /// `e`: eco → balanced → max → eco, on the processor and the graphics card alike.
+    fn cycle_power(&mut self) {
+        let Some(mut c) = self.cfg.clone() else {
+            return;
+        };
+        let gpu = self.mines_on_gpu();
+        let p = &mut c.performance;
+        // The level shown is the one of the part that mines.
+        p.set_level(match if gpu { p.gpu_preset } else { p.preset } {
+            Preset::Eco => Preset::Balanced,
+            Preset::Balanced => Preset::Performance,
+            Preset::Performance | Preset::Custom => Preset::Eco,
+        });
+        let done = format!("Power: {}", fmt::preset(p.preset));
+        self.save(&c, done);
+    }
+
+    /// Whether the coin mining now (or next) runs on the graphics card.
+    fn mines_on_gpu(&self) -> bool {
+        self.snap
+            .as_ref()
+            .and_then(|s| erebor_core::coins::find(&s.coin))
+            .is_some_and(|c| c.device == erebor_core::coins::Device::Gpu)
+    }
+
+    fn open_picker(&mut self) {
+        let opts = match ipc::call(&self.dir, "coin_options", &Value::Null) {
+            Ok(Value::Array(o)) => o,
+            Ok(_) => vec![],
+            Err(e) => {
+                self.msg = Some((failed("list coins", &e), true));
+                return;
+            }
+        };
+        let cur = self.currency();
+        let mut opts: Vec<&Value> = opts.iter().collect();
+        let value = |o: &Value| fmt::day_value(o).unwrap_or(f64::MIN);
+        opts.sort_by(|a, b| {
+            a["blocker"]
+                .is_string()
+                .cmp(&b["blocker"].is_string())
+                .then(value(b).total_cmp(&value(a)))
+        });
+        let mut items = vec![(
+            AUTO_COIN.to_string(),
+            format!("{:<11} the most profitable, switching by itself", "Auto"),
+            None,
+        )];
+        items.extend(opts.iter().map(|o| {
+            let c = &o["coin"];
+            let est = fmt::day_value(o).map_or(String::new(), |v| format!("{v:.2} {cur}/day"));
+            (
+                c["id"].as_str().unwrap_or("").to_string(),
+                format!(
+                    "{:<11} {:<18} {:<11} {:<4} {:>11} {:>14}",
+                    c["id"].as_str().unwrap_or(""),
+                    c["name"].as_str().unwrap_or(""),
+                    c["algo"].as_str().unwrap_or(""),
+                    c["device"].as_str().unwrap_or("").to_uppercase(),
+                    o["hashrate"]
+                        .as_f64()
+                        .map_or(String::new(), |h| fmt::hashrate(Some(h))),
+                    est
+                ),
+                o["blocker"].as_str().map(|b| fmt::explain(b).0),
+            )
+        }));
+        let now = self.cfg.as_ref().map_or(AUTO_COIN, |c| c.coin.as_str());
+        let cursor = items.iter().position(|i| i.0 == now).unwrap_or(0);
+        self.picker = Some(Picker { items, cursor });
+    }
+
+    fn pick(&mut self) {
+        let Some(p) = self.picker.take() else { return };
+        let (id, _, blocker) = &p.items[p.cursor];
+        if let Some(b) = blocker {
+            self.msg = Some((format!("{id}: {b}"), true));
+            self.picker = Some(p);
+            return;
+        }
+        let Some(mut c) = self.cfg.clone() else {
+            return;
+        };
+        c.coin = id.clone();
+        let label = if id == AUTO_COIN { "auto" } else { id };
+        self.save(&c, format!("Coin: {label} (running mining switches now)"));
+    }
+
+    fn currency(&self) -> String {
+        self.cfg
+            .as_ref()
+            .map_or("EUR".into(), |c| c.energy.currency.clone())
+    }
+
+    fn switch(&mut self, v: View) {
+        self.view = v;
+        self.msg = None;
+        if v == View::Devices {
+            self.fleet_at = None;
+            self.refresh();
+        }
+    }
+
     fn on_key(&mut self, code: KeyCode, mods: KeyModifiers) -> Flow {
-        if self.help && code != KeyCode::Char('q') {
+        if code == KeyCode::Char('c') && mods.contains(KeyModifiers::CONTROL) {
+            return Flow::Quit;
+        }
+        if self.help {
             self.help = false;
             return Flow::Continue;
         }
+        if let Some(p) = &mut self.picker {
+            match code {
+                KeyCode::Up | KeyCode::Char('k') => p.cursor = p.cursor.saturating_sub(1),
+                KeyCode::Down | KeyCode::Char('j') => {
+                    p.cursor = (p.cursor + 1).min(p.items.len() - 1)
+                }
+                KeyCode::Enter => self.pick(),
+                _ => self.picker = None,
+            }
+            return Flow::Continue;
+        }
+        let d = &mut self.devices;
+        if let Some((action, ids)) = d.confirm.take() {
+            if matches!(code, KeyCode::Char('y' | 'Y')) {
+                self.msg = Some(d.run(&self.dir, action, ids));
+            } else {
+                self.msg = Some(("Cancelled: nothing was changed".into(), false));
+            }
+            return Flow::Continue;
+        }
+        if d.filtering {
+            match code {
+                KeyCode::Enter => d.filtering = false,
+                KeyCode::Esc => {
+                    d.filtering = false;
+                    d.filter.clear();
+                }
+                KeyCode::Backspace => {
+                    d.filter.pop();
+                }
+                KeyCode::Char(ch) => d.filter.push(ch),
+                _ => {}
+            }
+            d.cursor = 0;
+            return Flow::Continue;
+        }
         match code {
+            KeyCode::Esc if self.view == View::Devices && !self.devices.filter.is_empty() => {
+                self.devices.filter.clear()
+            }
             KeyCode::Char('q' | 'Q') | KeyCode::Esc => return Flow::Quit,
-            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return Flow::Quit,
+            KeyCode::Char('?' | 'h') => self.help = true,
+            KeyCode::Char('1') => self.switch(View::Computer),
+            KeyCode::Char('2') => self.switch(View::Devices),
+            KeyCode::Char('3') => self.switch(View::Log),
+            KeyCode::Tab => self.switch(match self.view {
+                View::Computer => View::Devices,
+                View::Devices => View::Log,
+                View::Log => View::Computer,
+            }),
+            _ => match self.view {
+                View::Devices => self.devices_key(code),
+                _ => self.computer_key(code),
+            },
+        }
+        Flow::Continue
+    }
+
+    fn computer_key(&mut self, code: KeyCode) {
+        match code {
             KeyCode::Char('s' | 'S') => self.act(Action::Start),
             KeyCode::Char('x' | 'X') => self.act(Action::Stop),
             KeyCode::Char('r' | 'R') => self.act(Action::Restart),
@@ -140,7 +348,8 @@ impl App {
                     Action::Pause
                 })
             }
-            KeyCode::Char('?' | 'h') => self.help = true,
+            KeyCode::Char('c') => self.open_picker(),
+            KeyCode::Char('e') => self.cycle_power(),
             KeyCode::Up => self.scroll = self.scroll.saturating_add(1),
             KeyCode::Down => self.scroll = self.scroll.saturating_sub(1),
             KeyCode::PageUp => self.scroll = self.scroll.saturating_add(10),
@@ -149,8 +358,38 @@ impl App {
             KeyCode::End => self.scroll = 0,
             _ => {}
         }
-        Flow::Continue
     }
+
+    fn devices_key(&mut self, code: KeyCode) {
+        let d = &mut self.devices;
+        match code {
+            KeyCode::Up | KeyCode::Char('k') => d.move_by(-1),
+            KeyCode::Down | KeyCode::Char('j') => d.move_by(1),
+            KeyCode::PageUp => d.move_by(-10),
+            KeyCode::PageDown => d.move_by(10),
+            KeyCode::Home => d.cursor = 0,
+            KeyCode::End => d.move_by(isize::MAX / 2),
+            KeyCode::Char(' ') => d.toggle_mark(),
+            KeyCode::Char('a') => d.mark_all(),
+            KeyCode::Char('o') => d.cycle_sort(),
+            KeyCode::Char('/') => d.filtering = true,
+            KeyCode::Char(c @ ('s' | 'x' | 'r')) => {
+                let action = match c {
+                    's' => "start",
+                    'x' => "stop",
+                    _ => "restart",
+                };
+                self.msg = d.request(&self.dir, action);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn failed(verb: &str, e: &Value) -> String {
+    let (m, h) = fmt::explain(e.as_str().unwrap_or("error"));
+    let h = h.map(|h| format!(" → {h}")).unwrap_or_default();
+    format!("Could not {verb}: {m}{h}")
 }
 
 /// Open the dashboard; returns when the user quits (mining keeps its state).
@@ -177,7 +416,6 @@ pub fn run(dir: PathBuf) -> Result<(), String> {
                         if let Flow::Quit = app.on_key(k.code, k.modifiers) {
                             return Ok(());
                         }
-                        last = Instant::now();
                     }
                 }
             }
@@ -273,7 +511,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     let area = f.area();
     f.render_widget(Block::new().style(Style::new().bg(BG).fg(FG)), area);
     let [header, body, notice, keys] = Layout::vertical([
-        Constraint::Length(1),
+        Constraint::Length(2),
         Constraint::Min(0),
         Constraint::Length(1),
         Constraint::Length(1),
@@ -281,13 +519,11 @@ pub fn draw(f: &mut Frame, app: &App) {
     .areas(area);
 
     draw_header(f, header, app);
-    match &app.snap {
-        Some(s) => draw_body(f, body, s, app),
-        None => {
+    match (&app.snap, app.view) {
+        (None, _) => {
             let code = app.unreachable.as_deref().unwrap_or("connecting");
             let (m, h) = fmt::explain(code);
             let lines = vec![
-                rule("", area.width),
                 Line::raw(""),
                 Line::styled(format!(" {m}."), Style::new().fg(Color::Red)),
                 Line::raw(""),
@@ -299,17 +535,42 @@ pub fn draw(f: &mut Frame, app: &App) {
             ];
             f.render_widget(Paragraph::new(lines), body);
         }
+        (Some(s), View::Computer) => draw_computer(f, body, s, app),
+        (Some(_), View::Devices) => devices::draw(f, body, &app.devices),
+        (Some(_), View::Log) => draw_log(f, body, app, "Log"),
     }
 
-    // Notice line: the last action's result, else what is wrong, else nothing.
+    f.render_widget(Paragraph::new(notice_line(app)), notice);
+    draw_keys(f, keys, app);
+
+    if let Some(p) = &app.picker {
+        draw_picker(f, area, p, &app.currency());
+    }
+    if app.help {
+        draw_help(f, area);
+    }
+}
+
+/// The last action's result, else what is wrong, else nothing.
+fn notice_line(app: &App) -> Line<'static> {
     let s = app.snap.as_ref();
     let hint = |h: Option<&str>| h.map(|h| format!(" → {h}")).unwrap_or_default();
-    let line = if let Some((m, err)) = &app.msg {
-        Line::styled(
+    if let Some((action, ids)) = &app.devices.confirm {
+        return Line::styled(
+            format!(
+                " ? {action} {} devices: y to confirm, any key cancels",
+                ids.len()
+            ),
+            Style::new().fg(ACCENT).add_modifier(Modifier::BOLD),
+        );
+    }
+    if let Some((m, err)) = &app.msg {
+        return Line::styled(
             format!(" {} {m}", if *err { "✗" } else { "✓" }),
             Style::new().fg(if *err { Color::Red } else { OK }),
-        )
-    } else if let Some(e) = s.and_then(|s| s.error.as_deref()) {
+        );
+    }
+    if let Some(e) = s.and_then(|s| s.error.as_deref()) {
         let (m, h) = fmt::explain(e);
         Line::styled(format!(" ✗ {m}{}", hint(h)), Style::new().fg(Color::Red))
     } else if let Some(r) = s.and_then(|s| s.restart_in_secs) {
@@ -328,21 +589,68 @@ pub fn draw(f: &mut Frame, app: &App) {
         )
     } else if let Some(j) = s.and_then(|s| s.job.as_ref()).filter(|j| !j.done) {
         Line::styled(
-            format!(" … {} {:.0}%", j.kind, j.progress * 100.0),
+            format!(" … {} {:.0}%", fmt::job(&j.kind), j.progress * 100.0),
             Style::new().fg(FG),
         )
+    } else if let Some(r) = s.and_then(|s| s.held.as_deref()) {
+        Line::styled(
+            format!(" … Mining is {}", fmt::held(r)),
+            Style::new().fg(FG),
+        )
+    } else if let Some((m, h)) = s.and_then(fmt::slowed) {
+        Line::styled(format!(" ! {m}{}", hint(h)), Style::new().fg(Color::Yellow))
     } else {
         Line::default()
-    };
-    f.render_widget(Paragraph::new(line), notice);
-    draw_keys(f, keys, app);
-
-    if app.help {
-        draw_help(f, area);
     }
 }
 
+/// Brand and the three views on top, this computer's state under them.
 fn draw_header(f: &mut Frame, area: Rect, app: &App) {
+    let [tabs, status] =
+        Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(area);
+    let d = &app.devices;
+    let problems = d.rows.iter().filter(|r| r.issue.is_some()).count();
+    let mut spans = vec![Span::styled(
+        " ▲ EREBOR ",
+        Style::new().fg(ACCENT).add_modifier(Modifier::BOLD),
+    )];
+    let others = if d.rows.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", d.rows.len())
+    };
+    for (v, key, name) in [
+        (View::Computer, "1", "This computer".to_string()),
+        (View::Devices, "2", format!("Devices{others}")),
+        (View::Log, "3", "Log".to_string()),
+    ] {
+        let on = app.view == v;
+        spans.push(dim(format!("  {key} ")));
+        spans.push(Span::styled(
+            name,
+            if on {
+                Style::new()
+                    .fg(Color::Black)
+                    .bg(ACCENT)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::new().fg(FG)
+            },
+        ));
+        if v == View::Devices && problems > 0 {
+            spans.push(plain(format!(" ⚠{problems}"), Color::Yellow));
+        }
+    }
+    let line = Line::from(spans);
+    let version = format!("v{} ", env!("CARGO_PKG_VERSION"));
+    if line.width() + version.len() + 2 <= area.width as usize {
+        f.render_widget(
+            Paragraph::new(Line::from(dim(version)).right_aligned()),
+            tabs,
+        );
+    }
+    f.render_widget(Paragraph::new(line), tabs);
+
     let mut left = vec![Span::raw(" ")];
     match &app.snap {
         Some(s) => {
@@ -361,11 +669,17 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
                 s.algo,
                 if s.auto_coin { " · auto" } else { "" }
             )));
+            if s.demo {
+                left.push(plain("   DEMO (simulated)", Color::Yellow));
+            }
             if let Some(x) = fmt::dev_fee_session(s) {
                 left.push(plain(format!("   {x}"), Color::Yellow));
             }
-            if s.demo {
-                left.push(plain("   DEMO (simulated)", Color::Yellow));
+            if s.is_active() {
+                left.push(Span::styled(
+                    format!("   {}", fmt::hashrate(s.hashrate)),
+                    Style::new().fg(ACCENT).add_modifier(Modifier::BOLD),
+                ));
             }
         }
         None => left.push(Span::styled(
@@ -373,32 +687,56 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
             Style::new().fg(Color::Red).add_modifier(Modifier::BOLD),
         )),
     }
-    let left = Line::from(left);
-    let version = format!("erebor {} ", env!("CARGO_PKG_VERSION"));
-    if left.width() + version.len() + 2 <= area.width as usize {
-        f.render_widget(
-            Paragraph::new(Line::from(dim(version)).right_aligned()),
-            area,
-        );
-    }
-    f.render_widget(Paragraph::new(left), area);
+    f.render_widget(Paragraph::new(Line::from(left)), status);
 }
 
 fn draw_keys(f: &mut Frame, area: Rect, app: &App) {
-    let state = app.snap.as_ref().map_or("offline", |s| s.state.as_str());
-    let pause = app
-        .snap
-        .as_ref()
-        .and_then(|s| s.miner.as_ref())
-        .is_some_and(|m| m.supports_pause);
-    let mut keys: Vec<(&str, &str)> = match state {
-        "running" if pause => vec![("P", "pause"), ("X", "stop"), ("R", "restart")],
-        "running" => vec![("X", "stop"), ("R", "restart")],
-        "paused" => vec![("P", "resume"), ("X", "stop")],
-        "offline" => vec![],
-        _ => vec![("S", "start")],
+    let mut keys: Vec<(&str, &str)> = match app.view {
+        _ if app.picker.is_some() => vec![("↑↓", "choose"), ("Enter", "mine it"), ("Esc", "back")],
+        _ if app.devices.filtering => vec![("Enter", "keep filter"), ("Esc", "clear")],
+        View::Devices => vec![
+            ("↑↓", "move"),
+            ("Space", "mark"),
+            ("a", "all"),
+            ("S", "start"),
+            ("X", "stop"),
+            ("R", "restart"),
+            ("/", "filter"),
+            ("o", "sort"),
+        ],
+        View::Log => vec![("↑↓", "scroll"), ("Home/End", "oldest/newest")],
+        View::Computer => {
+            let state = app.snap.as_ref().map_or("offline", |s| s.state.as_str());
+            let pause = app
+                .snap
+                .as_ref()
+                .and_then(|s| s.miner.as_ref())
+                .is_some_and(|m| m.supports_pause);
+            let mut k = match state {
+                "running" if pause => vec![("P", "pause"), ("X", "stop"), ("R", "restart")],
+                "running" => vec![("X", "stop"), ("R", "restart")],
+                "paused" => vec![("P", "resume"), ("X", "stop")],
+                "offline" => vec![],
+                _ => vec![("S", "start")],
+            };
+            if state != "offline" {
+                k.extend([("C", "coin"), ("E", "power")]);
+            }
+            k
+        }
     };
-    keys.extend([("↑↓", "log"), ("?", "help"), ("Q", "quit")]);
+    if app.picker.is_none() && !app.devices.filtering {
+        keys.extend([("Tab", "view"), ("?", "help"), ("Q", "quit")]);
+    }
+    // Narrow terminal: drop the least needed keys (just before help and quit) until it fits.
+    let width = |k: &[(&str, &str)]| -> usize {
+        k.iter()
+            .map(|(a, b)| a.chars().count() + b.chars().count() + 4)
+            .sum()
+    };
+    while width(&keys) > area.width as usize && keys.len() > 3 {
+        keys.remove(keys.len() - 3);
+    }
     let mut spans = vec![];
     for (k, l) in keys {
         spans.push(Span::styled(
@@ -410,7 +748,7 @@ fn draw_keys(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
-fn draw_body(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
+fn draw_computer(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
     let cfg = app.cfg.clone().unwrap_or_default();
     let active = s.is_active();
 
@@ -434,10 +772,7 @@ fn draw_body(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
         (Some(p), false) => vec![plain("◌ ", Color::Yellow), plain(p.clone(), FG)],
         (None, _) => vec![plain(format!("{}:{}", cfg.pool.host, cfg.pool.port), FG)],
     };
-    let worker = match cfg.pool.worker.as_str() {
-        "" => erebor_core::config::default_worker(),
-        w => w.to_string(),
-    };
+    let worker = erebor_core::fleet::pool_name(&app.dir);
     let miner = s.miner.as_ref().map_or(fmt::NA.to_string(), |m| {
         format!("{} {}", m.name, m.version.clone().unwrap_or_default())
             .trim()
@@ -487,22 +822,29 @@ fn draw_body(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
             "Power",
             vec![plain(fmt::power(s.power_w, &s.power_source), FG)],
         ),
-        kv(
-            "CPU use",
-            vec![plain(fmt::performance(&cfg.performance), FG)],
-        ),
+        if app.mines_on_gpu() {
+            kv(
+                "GPU use",
+                vec![plain(fmt::gpu_performance(&cfg.performance), FG)],
+            )
+        } else {
+            kv(
+                "CPU use",
+                vec![plain(fmt::performance(&cfg.performance), FG)],
+            )
+        },
     ];
 
-    // Devices: one row each.
+    // Hardware: one row each.
     let limit = cfg.safety.max_temp_c;
-    let mut devices = vec![Row::new(vec![
+    let mut hw = vec![Row::new(vec![
         Cell::from(" CPU"),
         Cell::from(temp_span(s.cpu_temp_c, limit)),
         Cell::from(dim("")),
         Cell::from(dim("")),
     ])];
     for (i, g) in s.gpus.iter().enumerate() {
-        devices.push(Row::new(vec![
+        hw.push(Row::new(vec![
             Cell::from(format!(" GPU {i}  {}", g.name)),
             Cell::from(temp_span(g.temp_c, limit)),
             Cell::from(plain(
@@ -519,13 +861,15 @@ fn draw_body(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
 
     let two_cols = area.width >= 76;
     let stats_h = if two_cols { 5 } else { 10 };
-    let [r1, stats, _, r2, table, _, r3, logs] = Layout::vertical([
+    let [r1, stats, _, r_chart, chart, _, r2, table, _, logs] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(stats_h),
         Constraint::Length(1),
         Constraint::Length(1),
-        Constraint::Length(1 + devices.len() as u16),
+        Constraint::Length(3),
         Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(1 + hw.len() as u16),
         Constraint::Length(1),
         Constraint::Min(0),
     ])
@@ -540,9 +884,45 @@ fn draw_body(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
         f.render_widget(Paragraph::new([left, right].concat()), stats);
     }
 
+    // The last 5 minutes: is it steady, did it drop?
+    let known: Vec<f64> = app.hash.iter().flatten().copied().collect();
+    let title = if known.is_empty() {
+        "Hashrate · 5 min".to_string()
+    } else {
+        let (lo, hi) = known
+            .iter()
+            .fold((f64::MAX, 0f64), |(a, b), &h| (a.min(h), b.max(h)));
+        let avg = known.iter().sum::<f64>() / known.len() as f64;
+        format!(
+            "Hashrate · 5 min · avg {} · min {} · max {}",
+            fmt::hashrate(Some(avg)),
+            fmt::hashrate(Some(lo)),
+            fmt::hashrate(Some(hi))
+        )
+    };
+    f.render_widget(Paragraph::new(rule(&title, area.width)), r_chart);
+    let w = chart.width as usize;
+    let data: Vec<u64> = app.hash[app.hash.len().saturating_sub(w)..]
+        .iter()
+        .map(|h| h.unwrap_or(0.0) as u64)
+        .collect();
+    if data.iter().any(|&v| v > 0) {
+        f.render_widget(
+            Sparkline::default()
+                .data(&data)
+                .style(Style::new().fg(ACCENT)),
+            chart,
+        );
+    } else {
+        f.render_widget(
+            Paragraph::new(Line::styled(" not mining", Style::new().fg(DIM))),
+            chart,
+        );
+    }
+
     f.render_widget(
         Paragraph::new(rule(
-            &format!("Devices · stop above {limit:.0} °C"),
+            &format!("Hardware · stop above {limit:.0} °C"),
             area.width,
         )),
         r2,
@@ -550,7 +930,7 @@ fn draw_body(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
     let head = Row::new(["", "TEMP", "POWER", "LOAD"]).style(Style::new().fg(DIM));
     f.render_widget(
         Table::new(
-            devices,
+            hw,
             [
                 Constraint::Length(30),
                 Constraint::Length(8),
@@ -562,7 +942,11 @@ fn draw_body(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
         .header(head),
         table,
     );
+    draw_log(f, logs, app, "Log · 3 for full screen");
+}
 
+fn draw_log(f: &mut Frame, area: Rect, app: &App, title: &str) {
+    let [r, logs] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let h = logs.height as usize;
     let max_scroll = app.logs.len().saturating_sub(h);
     let end = app.logs.len() - app.scroll.min(max_scroll);
@@ -570,230 +954,112 @@ fn draw_body(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
         .iter()
         .map(|l| Line::styled(format!(" {l}"), Style::new().fg(DIM)))
         .collect();
-    let title = if app.scroll > 0 { "Log ↑" } else { "Log" };
-    f.render_widget(Paragraph::new(rule(title, area.width)), r3);
+    let title = if app.scroll > 0 {
+        format!("{title} · ↑ {} lines back", app.scroll.min(max_scroll))
+    } else {
+        title.to_string()
+    };
+    f.render_widget(Paragraph::new(rule(&title, area.width)), r);
     f.render_widget(Paragraph::new(lines), logs);
 }
 
-fn draw_help(f: &mut Frame, area: Rect) {
-    let w = area.width.min(64);
-    let h = area.height.min(18);
-    let r = Rect::new(
+fn centered(area: Rect, w: u16, h: u16) -> Rect {
+    let (w, h) = (area.width.min(w), area.height.min(h));
+    Rect::new(
         area.x + (area.width - w) / 2,
         area.y + (area.height - h) / 2,
         w,
         h,
-    );
-    let text = [
-        ("S", "start mining"),
-        ("P", "pause / resume (if the miner supports it)"),
-        ("X", "stop mining"),
-        ("R", "restart mining"),
-        ("↑ ↓ PgUp PgDn", "scroll the log (Home/End: oldest/newest)"),
-        ("Q / Esc", "close the dashboard: mining keeps running"),
-    ];
-    let mut lines: Vec<Line> = text
-        .iter()
-        .map(|(k, v)| {
-            Line::from(vec![
-                Span::styled(format!(" {k:<15}"), Style::new().fg(ACCENT)),
-                Span::styled(*v, Style::new().fg(FG)),
-            ])
-        })
-        .collect();
-    lines.extend([
-        Line::raw(""),
-        Line::styled(" From the shell:", Style::new().fg(DIM)),
-        Line::styled(" erebor config      every setting", Style::new().fg(FG)),
-        Line::styled(
-            " erebor coins       coins and estimates",
-            Style::new().fg(FG),
+    )
+}
+
+fn popup(title: &str) -> Block<'_> {
+    Block::bordered()
+        .border_type(ratatui::widgets::BorderType::Rounded)
+        .border_style(Style::new().fg(DIM))
+        .title(format!(" {title} "))
+}
+
+fn draw_picker(f: &mut Frame, area: Rect, p: &Picker, currency: &str) {
+    let r = centered(area, 78, (p.items.len() as u16 + 4).max(8));
+    let inner = (r.height as usize).saturating_sub(3);
+    let first = p.cursor.saturating_sub(inner.saturating_sub(1));
+    let mut lines = vec![Line::styled(
+        format!(
+            " {:<11} {:<18} {:<11} {:<4} {:>11} {:>14}",
+            "COIN",
+            "NAME",
+            "ALGO",
+            "DEV",
+            "HASHRATE",
+            format!("{currency}/DAY")
         ),
-        Line::styled(" erebor logs -f     follow the log", Style::new().fg(FG)),
+        Style::new().fg(DIM),
+    )];
+    for (i, (_, label, blocker)) in p.items.iter().enumerate().skip(first).take(inner) {
+        let style = match (i == p.cursor, blocker.is_some()) {
+            (true, _) => Style::new()
+                .fg(Color::Black)
+                .bg(ACCENT)
+                .add_modifier(Modifier::BOLD),
+            (false, true) => Style::new().fg(DIM),
+            (false, false) => Style::new().fg(FG),
+        };
+        let note = blocker
+            .as_ref()
+            .filter(|_| i == p.cursor)
+            .map(|b| format!("  {b}"))
+            .unwrap_or_default();
+        lines.push(Line::styled(format!(" {label}{note}"), style));
+    }
+    f.render_widget(Clear, r);
+    f.render_widget(
+        Paragraph::new(lines)
+            .style(Style::new().bg(BG))
+            .block(popup("Coin to mine")),
+        r,
+    );
+}
+
+fn draw_help(f: &mut Frame, area: Rect) {
+    let r = centered(area, 72, 26);
+    let section = |t: &str| Line::styled(format!(" {t}"), Style::new().fg(DIM));
+    let key = |k: &str, v: &str| {
+        Line::from(vec![
+            Span::styled(format!("   {k:<14}"), Style::new().fg(ACCENT)),
+            Span::styled(v.to_string(), Style::new().fg(FG)),
+        ])
+    };
+    let lines = vec![
+        section("Everywhere"),
+        key("1 2 3 / Tab", "this computer · devices · log"),
+        key("Q / Esc", "close the dashboard: mining keeps running"),
+        section("This computer"),
+        key("S X R", "start · stop · restart mining"),
+        key("P", "pause / resume (if the miner supports it)"),
+        key("C", "choose the coin (Auto: most profitable)"),
+        key("E", "power: eco → balanced → max"),
+        key("↑↓ PgUp PgDn", "scroll the log"),
+        section("Devices"),
+        key("↑↓ j k", "move · PgUp PgDn Home End"),
+        key("Space / a", "mark one / all shown (again: none)"),
+        key("S X R", "start · stop · restart marked, else current"),
+        key("/", "filter by name, algo, coin"),
+        key("o", "sort: problems, name, hashrate, temp, net"),
         Line::raw(""),
-        Line::styled(" Any key closes this help.", Style::new().fg(DIM)),
-    ]);
+        section("From the shell: erebor status --all · erebor devices · erebor logs -f"),
+        Line::raw(""),
+        section("Any key closes this help."),
+    ];
     f.render_widget(Clear, r);
     f.render_widget(
         Paragraph::new(lines)
             .wrap(Wrap { trim: false })
             .style(Style::new().bg(BG))
-            .block(
-                Block::bordered()
-                    .border_type(ratatui::widgets::BorderType::Rounded)
-                    .border_style(Style::new().fg(DIM))
-                    .title(" Help "),
-            ),
+            .block(popup("Help")),
         r,
     );
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use erebor_core::fleet::{EarningsSummary, GpuSummary, MinerSummary};
-    use ratatui::backend::TestBackend;
-    use ratatui::Terminal;
-
-    fn render(app: &App, w: u16, h: u16) -> String {
-        let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
-        t.draw(|f| draw(f, app)).unwrap();
-        let buf = t.backend().buffer().clone();
-        (0..h)
-            .map(|y| {
-                (0..w)
-                    .map(|x| buf[(x, y)].symbol().to_string())
-                    .collect::<String>()
-                    + "\n"
-            })
-            .collect()
-    }
-
-    fn app_with(s: Snapshot) -> App {
-        let mut a = App::new("/nonexistent".into());
-        a.snap = Some(s);
-        a.logs = (0..50).map(|i| format!("log line {i}")).collect();
-        a
-    }
-
-    fn running() -> Snapshot {
-        Snapshot {
-            schema: 1,
-            state: "running".into(),
-            demo: true,
-            miner: Some(MinerSummary {
-                name: "XMRig".into(),
-                version: Some("6.26.0".into()),
-                supports_pause: true,
-                ..Default::default()
-            }),
-            coin: "XMR".into(),
-            coin_name: "Monero".into(),
-            algo: "rx/0".into(),
-            pool: Some("xmr.kryptex.network:7029".into()),
-            pool_connected: true,
-            hashrate: Some(4250.0),
-            uptime_secs: 3723,
-            accepted: 148,
-            rejected: 2,
-            power_source: "unavailable".into(),
-            earnings: Some(EarningsSummary {
-                value_per_day: Some(0.82),
-                currency: "EUR".into(),
-                ..Default::default()
-            }),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn renders_live_metrics_and_unavailable_values() {
-        for (w, h) in [(80, 24), (120, 30), (60, 30)] {
-            let out = render(&app_with(running()), w, h);
-            for s in [
-                "● Running",
-                "Monero (XMR)",
-                "DEMO",
-                "4.25 kH/s",
-                "0.82 EUR/day",
-                "24.60 EUR/month",
-                "1h 02m 03s",
-                "XMRig 6.26.0",
-                "148 ✓",
-                "1.3% rejected",
-                "log line 49",
-                "P pause",
-                "Q quit",
-            ] {
-                assert!(out.contains(s), "{w}x{h}: missing {s:?}\n{out}");
-            }
-            // No sensor: shown as unavailable, never a made-up number.
-            assert!(out.contains(" CPU") && out.contains("n/a"), "{out}");
-            assert!(out.contains("Power     n/a"), "{out}");
-            assert!(!out.contains("S start"), "{out}");
-        }
-    }
-
-    #[test]
-    fn stopped_shows_start_and_explains_the_blocker() {
-        let mut s = running();
-        s.state = "stopped".into();
-        s.start_blocker = Some("wallet_missing".into());
-        s.cpu_temp_c = Some(85.0);
-        s.gpus = vec![GpuSummary {
-            name: "RTX".into(),
-            temp_c: Some(55.0),
-            power_w: Some(120.0),
-            util_percent: Some(98.0),
-        }];
-        s.earnings.as_mut().unwrap().energy_cost_per_day = Some(0.32);
-        s.earnings.as_mut().unwrap().net_per_day = Some(0.5);
-        let out = render(&app_with(s), 100, 30);
-        for want in [
-            "● Stopped",
-            "S start",
-            "no payout wallet configured → erebor wallet set",
-            "85 °C",
-            "GPU 0  RTX",
-            "120 W",
-            "98%",
-            "0.50 EUR/day",
-            "power 0.32 EUR/day",
-        ] {
-            assert!(out.contains(want), "missing {want:?}\n{out}");
-        }
-    }
-
-    #[test]
-    fn logo_only_on_the_splash() {
-        let tall = render(&app_with(running()), 100, 50);
-        assert!(!tall.contains("███") && !tall.contains(TAGLINE), "{tall}");
-        for (w, h) in [(80, 24), (20, 5), (1, 1)] {
-            let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
-            t.draw(draw_splash).unwrap();
-        }
-    }
-
-    #[test]
-    fn offline_tiny_and_help_screens_do_not_panic() {
-        let mut a = App::new("/nonexistent".into());
-        a.unreachable = Some("agent_unreachable".into());
-        let out = render(&a, 80, 24);
-        assert!(out.contains("erebor start"), "{out}");
-        assert!(out.contains("Offline"), "{out}");
-        render(&a, 10, 4);
-        render(&a, 1, 1);
-        let mut a = app_with(running());
-        a.help = true;
-        a.scroll = 1000;
-        assert!(render(&a, 80, 24).contains("mining keeps running"));
-        render(&a, 20, 6);
-        render(&a, 1, 1);
-    }
-
-    #[test]
-    fn keys_quit_without_stopping_and_scroll_logs() {
-        let mut a = app_with(running());
-        a.on_key(KeyCode::Up, KeyModifiers::NONE);
-        a.on_key(KeyCode::PageUp, KeyModifiers::NONE);
-        assert_eq!(a.scroll, 11);
-        a.on_key(KeyCode::End, KeyModifiers::NONE);
-        assert_eq!(a.scroll, 0);
-        // Quitting sends nothing to the agent (the dir does not even exist).
-        assert!(matches!(
-            a.on_key(KeyCode::Char('q'), KeyModifiers::NONE),
-            Flow::Quit
-        ));
-        assert!(a.msg.is_none());
-    }
-
-    #[test]
-    fn formats() {
-        assert_eq!(fmt::hashrate(Some(950.0)), "950.00 H/s");
-        assert_eq!(fmt::hashrate(Some(1.5e6)), "1.50 MH/s");
-        assert_eq!(fmt::hashrate(None), "n/a");
-        assert_eq!(fmt::duration(59), "0m 59s");
-        assert_eq!(fmt::power(Some(85.4), "measured"), "85 W");
-        assert_eq!(fmt::explain("weird").0, "weird");
-    }
-}
+mod tests;

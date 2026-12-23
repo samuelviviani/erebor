@@ -276,7 +276,6 @@ fn agent_setup_starts_a_stopped_agent_and_returns_a_code() {
         listen: "127.0.0.1:0".into(),
         discovery: false,
         p2p: false,
-        asics: vec![],
     };
     cfg.save(dir).unwrap();
     let (code, setup) = json(dir, &["agent", "setup"]);
@@ -289,7 +288,7 @@ fn agent_setup_starts_a_stopped_agent_and_returns_a_code() {
 
 /// Two real processes: an agent with remote control on (its own data folder, demo
 /// miner) and the CLI as controller (another folder). Pairing through the agent's own
-/// command, remote mining, groups and profiles, revocation; exit codes along the way.
+/// command, remote mining, revocation; exit codes along the way.
 #[test]
 fn cli_manages_a_remote_agent() {
     let (a, c) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -339,12 +338,7 @@ fn cli_manages_a_remote_agent() {
     let pair_code = setup["code"].as_str().unwrap().to_string();
     let (code, v) = json(cdir, &["devices", "add", &addr, "--code", "0000-0000-0000"]);
     assert_eq!((code, v["error"].as_str()), (1, Some("pairing_failed")));
-    let (code, v) = json(
-        cdir,
-        &[
-            "devices", "add", &addr, "--code", &pair_code, "--kind", "gpu-rig",
-        ],
-    );
+    let (code, v) = json(cdir, &["devices", "add", &addr, "--code", &pair_code]);
     assert_eq!(code, 0, "{v}");
     let id = v["id"].as_str().unwrap().to_string();
     assert_eq!(
@@ -367,40 +361,6 @@ fn cli_manages_a_remote_agent() {
         (0, Some("mining"), Some(true))
     );
     assert_eq!(json(cdir, &["mining", "stop", "--device", "nope"]).0, 1);
-
-    // Groups and a profile applied to the group.
-    assert_eq!(
-        erebor(
-            cdir,
-            &["groups", "create", "GPU rigs", "--energy-price", "0.3"]
-        )
-        .status
-        .code(),
-        Some(0)
-    );
-    assert_eq!(
-        erebor(cdir, &["groups", "assign", "GPU rigs", "rig-01"])
-            .status
-            .code(),
-        Some(0)
-    );
-    assert_eq!(
-        erebor(
-            cdir,
-            &["profiles", "create", "eco", "--preset", "eco", "--worker", "{device}"]
-        )
-        .status
-        .code(),
-        Some(0)
-    );
-    let (code, v) = json(cdir, &["profiles", "apply", "eco", "--group", "GPU rigs"]);
-    assert_eq!(
-        (code, v[0]["state"].as_str()),
-        (0, Some("completed")),
-        "{v}"
-    );
-    let (_, v) = json(adir, &["config", "get", "pool.worker"]);
-    assert_eq!(v["value"].as_str().or(v.as_str()), Some("rig01"), "{v}");
 
     // The controller is just a CLI: nothing keeps running, the agent keeps mining.
     let (_, s) = json(adir, &["status"]);

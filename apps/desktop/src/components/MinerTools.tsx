@@ -1,9 +1,9 @@
-import { ShieldAlert, ShieldCheck, Timer } from "lucide-react";
+import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { ScrollArea } from "./shadcn/scroll-area";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./shadcn/collapsible";
 import { useEffect, useRef, useState } from "react";
 import { Group, Item, Sub } from "./rows";
-import { DefenderConsent, JobProgress, PoolForm, useMiner } from "./shared";
+import { AntivirusCard, JobProgress, PoolForm, useMiner } from "./shared";
 import { Badge, Button, ConfirmDialog, Explain, Tip } from "./ui";
 import { api, type AppConfig, type MinerKind } from "../lib/api";
 import { dateTime, hashrate } from "../lib/format";
@@ -11,15 +11,15 @@ import { LOCALES, toastError, useT } from "../lib/i18n";
 import { useApp, useAppPick } from "../lib/store";
 import { everyVisible } from "../lib/visible";
 
-/** For people who already mine (Settings › Advanced): miners, the Monero pool, benchmark, log. */
+/** For people who already mine (Settings, Advanced): miners, the Monero pool, benchmark, log. */
 export function MinerTools() {
   const t = useT();
   return (
     <>
       <div className="space-y-3">
-        <DefenderConsent />
+        <AntivirusCard before />
         <Group title={t("mining.installed")} help="miner">
-          {(["xmrig", "cpuminer", "srbminer", "lolminer"] as const).map((k) => (
+          {(["xmrig", "srbminer", "lolminer"] as const).map((k) => (
             <MinerRow key={k} kind={k} />
           ))}
         </Group>
@@ -41,7 +41,7 @@ function MinerRow({ kind }: { kind: MinerKind }) {
   const installing = job?.kind === "install" && !job.done;
   return (
     <>
-      <div className="flex min-h-13 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
+      <div className="flex min-h-13 flex-wrap items-center gap-x-4 gap-y-2 py-3">
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium">{label}</span>
@@ -123,8 +123,8 @@ function PoolGroup() {
   };
   return (
     <section aria-labelledby="pool">
-      <div className="mb-2.5 flex min-h-7 items-center justify-between gap-3 px-1">
-        <h2 id="pool" className="flex items-center gap-1.5 text-sm font-semibold">
+      <div className="mb-2 flex min-h-8 items-center justify-between gap-3">
+        <h2 id="pool" className="flex items-center gap-1.5 text-[15px] font-semibold">
           {t("mining.pool")}
           <Explain term="pool" align="left" />
         </h2>
@@ -168,8 +168,6 @@ function BenchmarkGroup() {
   return (
     <Group title={t("mining.benchmark")}>
       <Item
-        icon={<Timer />}
-        tone="blue"
         label={
           c.benchmark
             ? `${hashrate(c.benchmark.hashrate)} · ${c.benchmark.threadsPercent}%`

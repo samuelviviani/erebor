@@ -10,13 +10,14 @@ import {
   type Requirement,
   type WalletError,
 } from "../lib/api";
+import { hashrate } from "../lib/format";
 import { toastError, useT } from "../lib/i18n";
 import { useApp, useAppPick } from "../lib/store";
 import { Checkbox } from "./shadcn/checkbox";
 import { CoinIcon } from "./CoinIcon";
 import { payoutMode } from "./PayoutChoice";
 import { MINER_LABEL } from "./shared";
-import { Button, cx, Explain, Field, Input, Modal, Segmented, Select, Toggle } from "./ui";
+import { Button, cx, Explain, Field, Input, Modal, Notice, Segmented, Select, Toggle } from "./ui";
 
 const NO_CHOICE: CoinPoolChoice = {
   pool: "",
@@ -112,6 +113,15 @@ export function CoinSheet({
   const customOk = !custom || (ch.host.trim() !== "" && ch.port > 0);
   const ready = !own || (!!state?.ok && customOk);
 
+  const remeasure = async () => {
+    try {
+      await api.remeasureCoin(coin.id);
+      toast("info", t("sheet.remeasured", { c: coin.name }));
+      onClose();
+    } catch (e) {
+      toastError(e);
+    }
+  };
   const save = async () => {
     const wallets = { ...c.coinWallets };
     const choices = { ...c.coinPools };
@@ -179,16 +189,24 @@ export function CoinSheet({
       </p>
       <div className="mt-5 space-y-6">
         <Checklist option={option} />
-        {!coin.asic && (
-          <div className="rounded-xl border border-line px-3.5 py-1.5">
-            <Toggle
-              checked={inAuto}
-              onChange={setInAuto}
-              label={t("sheet.auto")}
-              description={t("sheet.auto.desc")}
-            />
-          </div>
+        {option.doubtfulHashrate != null && (
+          <Notice tone="warn" icon={<CircleAlert />}>
+            <div className="space-y-2">
+              <p>{t("sheet.doubtful", { h: hashrate(option.doubtfulHashrate) })}</p>
+              <Button size="sm" onClick={remeasure}>
+                {t("sheet.remeasure")}
+              </Button>
+            </div>
+          </Notice>
         )}
+        <div className="rounded-xl border border-line px-3.5 py-1.5">
+          <Toggle
+            checked={inAuto}
+            onChange={setInAuto}
+            label={t("sheet.auto")}
+            description={t("sheet.auto.desc")}
+          />
+        </div>
 
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">

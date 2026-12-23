@@ -1,18 +1,15 @@
-//! The controller: every device this installation manages (this PC, paired agents, ASICs
-//! reached directly or through a gateway agent), in one model.
+//! The controller: every device this installation manages (this PC and paired agents), in
+//! one model.
 //!
-//! - Registry, groups, tags, profiles, samples and events in SQLite
-//!   (`<data dir>/controller.db`, versioned migrations). Secrets aren't stored there: the
-//!   only credential is this installation's TLS key (`remote/key.der`, 0600) and the
-//!   pinned fingerprint of each agent's certificate.
+//! - Registry, samples and events in SQLite (`<data dir>/controller.db`, versioned
+//!   migrations). Secrets aren't stored there: the only credential is this installation's
+//!   TLS key (`remote/key.der`, 0600) and the pinned fingerprint of each agent's certificate.
 //! - Live state: one persistent connection per agent (`subscribe` stream), reconnecting
-//!   with exponential backoff and jitter; direct ASICs polled every 15 s; this PC read
-//!   in-process. Mining never depends on these connections.
+//!   with exponential backoff and jitter; this PC read in-process. Mining never depends on
+//!   these connections.
 //! - Alerts with thresholds, deduplication and a cooldown; bulk operations with a
-//!   concurrency limit and a result per device; profiles checked for compatibility before
-//!   they are applied, rolled back when the miner won't start with them.
+//!   concurrency limit and a result per device.
 
-use crate::asic::{self, AsicAction, AsicEntry, AsicStatus, Capability};
 use crate::fleet::Telemetry;
 use crate::remote::client::{self, Link};
 use crate::remote::{self, Identity};
@@ -26,8 +23,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 mod commands;
-mod curtail;
-pub use curtail::Curtail;
 mod history;
 mod live;
 mod ops;
@@ -43,8 +38,6 @@ pub const LOCAL_ID: &str = "local";
 /// `error` of an agent that said goodbye (its app quit, the agent stopped, the computer
 /// shut down): offline on purpose, not a problem.
 pub const AGENT_LEFT: &str = "agent_left";
-/// How long an ASIC may be asleep or rebooting after a command without an alert.
-const QUIET_AFTER_COMMAND: i64 = 600;
 /// How long a device that was answering may be silent before "offline" is reported.
 const OFFLINE_GRACE: i64 = 30;
 /// Devices anyone may use Erebor on for free (LICENSE.md, Additional Use Grant).
@@ -63,7 +56,6 @@ pub enum DeviceKind {
     Server,
     GpuRig,
     CpuRig,
-    Asic,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -97,15 +89,6 @@ pub struct DeviceRec {
     pub name: String,
     pub address: String,
     pub fingerprint: Option<String>,
-    /// ASICs reached through an agent: that agent's device id.
-    pub gateway: Option<String>,
-    pub group: Option<i64>,
-    pub tags: Vec<String>,
-    /// Price per kWh for this device (overrides the group's and the global one).
-    pub energy_price: Option<f64>,
-    /// An ASIC's alert thresholds (a computer keeps its own in its config).
-    #[serde(default)]
-    pub alerts: Option<crate::config::Alerts>,
     pub added_at: i64,
     pub last_seen: Option<i64>,
 }
@@ -115,13 +98,30 @@ struct Live {
     conn: Conn,
     error: Option<String>,
     telemetry: Option<Telemetry>,
-    asic: Option<AsicStatus>,
-    gateway_asics: Vec<AsicStatus>,
     updated: i64,
     /// When it last answered (unix s): a shorter silence than `OFFLINE_GRACE` is a
     /// reconnect or a moment of network trouble, not yet an outage.
     seen: i64,
     pending: Option<(Mining, i64)>,
+}
+
+/// Whether an action is possible on a device now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Capability {
+    pub supported: bool,
+    /// Why not, as an error code the UI explains.
+    pub reason: Option<String>,
+}
+
+impl Capability {
+    /// Possible, unless there is a reason why not.
+    fn unless(reason: Option<&str>) -> Self {
+        Self {
+            supported: reason.is_none(),
+            reason: reason.map(Into::into),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -131,7 +131,6 @@ pub struct Actions {
     pub stop: Capability,
     pub restart: Capability,
     pub configure: Capability,
-    pub set_pool: Capability,
     pub remove: Capability,
     pub rename: Capability,
 }
@@ -144,9 +143,6 @@ pub struct DeviceRow {
     pub kind: DeviceKind,
     pub name: String,
     pub address: String,
-    pub group: Option<i64>,
-    pub group_name: Option<String>,
-    pub tags: Vec<String>,
     pub conn: Conn,
     pub mining: Mining,
     pub error: Option<String>,
@@ -168,16 +164,12 @@ pub struct DeviceRow {
     pub cost_day: Option<f64>,
     /// Revenue minus energy cost; just the revenue while `cost_day` is unknown.
     pub net_day: Option<f64>,
-    /// Electricity price per kWh behind `cost_day`, and where it is set: "computer" (its own
-    /// Energy settings, the only price a computer has), or for an ASIC "device", "group",
-    /// "fleet". `null`: none set.
+    /// Electricity price per kWh behind `cost_day`, from its own Energy settings. `null`: none set.
     pub energy_price: Option<f64>,
-    pub price_from: Option<String>,
     pub currency: String,
     pub accepted: u64,
     pub rejected: u64,
     pub last_seen: Option<i64>,
-    pub gateway: Option<String>,
     pub actions: Actions,
     /// What needs looking at, the most serious first (`history::issue`); `None`: fine.
     #[serde(default)]
@@ -198,82 +190,26 @@ pub struct Issue {
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub currency: String,
-    /// Price per kWh for every ASIC without its own or its group's (computers have theirs).
-    pub energy_price: Option<f64>,
     pub retention_days: i64,
     pub discovery: bool,
-    /// Sleep or slow the ASICs when energy costs too much.
-    pub curtail: Curtail,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             currency: "EUR".into(),
-            energy_price: None,
             retention_days: 30,
             discovery: true,
-            curtail: Curtail::default(),
         }
     }
 }
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Group {
-    pub id: i64,
-    pub name: String,
-    pub energy_price: Option<f64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct AsicPoolSpec {
-    /// stratum+tcp://host:port
-    pub url: String,
-    /// `wallet.worker` or `account.worker`; `{device}` becomes the device name.
-    pub user: String,
-    pub password: String,
-}
-
-/// A reusable mining setup. `config` is a partial Erebor configuration (same keys as
-/// `config.json`) merged into each computer's; `asic` is the pool for ASICs.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Profile {
-    pub id: i64,
-    pub name: String,
-    pub config: Value,
-    pub asic: Option<AsicPoolSpec>,
-    /// ASICs: apply only to models of this algorithm ("sha256d", …).
-    pub algo: Option<String>,
-    /// Start (or restart) mining once applied.
-    pub start: bool,
-}
-
-/// Configuration keys a profile may set on a computer. Paths, notification channels,
-/// demo mode and the like stay local to each computer.
-const PROFILE_KEYS: &[&str] = &[
-    "coin",
-    "wallet",
-    "pool",
-    "coinWallets",
-    "coinPools",
-    "autoExclude",
-    "performance",
-    "safety",
-    "schedule",
-    "startOnLaunch",
-    "autoUpdateMiners",
-    "donationPercent",
-];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpResult {
     pub id: String,
     pub name: String,
-    /// "completed" | "failed" | "skipped" | "rolled_back"
+    /// "completed" | "failed"
     pub state: String,
     pub error: Option<String>,
     pub detail: Value,
@@ -318,6 +254,14 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE devices ADD COLUMN p2p TEXT;",
     // An ASIC's alert thresholds (JSON `config::Alerts`).
     "ALTER TABLE devices ADD COLUMN alerts TEXT;",
+    // ASICs, groups, tags and profiles are gone. `groups` stays, empty: SQLite can't drop
+    // `devices.group_id` while it references it.
+    "DELETE FROM devices WHERE kind = 'asic';
+     UPDATE devices SET group_id = NULL;
+     DELETE FROM groups;
+     DROP TABLE device_tags;
+     DROP TABLE profiles;
+     DELETE FROM settings WHERE k = 'curtailed' OR k LIKE 'quiet:%';",
 ];
 
 fn open_db(path: &Path) -> rusqlite::Result<Connection> {
@@ -350,41 +294,6 @@ fn valid_name(n: &str) -> bool {
     !n.trim().is_empty() && n.chars().count() <= 64 && !n.chars().any(char::is_control)
 }
 
-fn valid_tag(t: &str) -> bool {
-    !t.is_empty() && t.len() <= 32 && t.chars().all(|c| c.is_alphanumeric() || "-_ .".contains(c))
-}
-
-/// Deep merge: objects merge key by key, anything else replaces.
-fn merge(base: &mut Value, patch: &Value) {
-    match (base, patch) {
-        (Value::Object(b), Value::Object(p)) => {
-            for (k, v) in p {
-                merge(b.entry(k.clone()).or_insert(Value::Null), v);
-            }
-        }
-        (b, p) => *b = p.clone(),
-    }
-}
-
-/// `{device}` in worker names and ASIC users becomes the device name (letters and digits).
-fn templated(v: &Value, device: &str) -> Value {
-    let clean: String = device
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .take(32)
-        .collect();
-    match v {
-        Value::String(s) => Value::String(s.replace("{device}", &clean)),
-        Value::Object(m) => Value::Object(
-            m.iter()
-                .map(|(k, v)| (k.clone(), templated(v, device)))
-                .collect(),
-        ),
-        Value::Array(a) => Value::Array(a.iter().map(|v| templated(v, device)).collect()),
-        v => v.clone(),
-    }
-}
-
 fn newer(a: &str, b: &str) -> bool {
     let p = |s: &str| -> Vec<u64> { s.split('.').map(|x| x.parse().unwrap_or(0)).collect() };
     p(a) > p(b)
@@ -400,7 +309,6 @@ pub struct Fleet {
     local: Option<LocalCall>,
     live: Mutex<HashMap<String, Live>>,
     watchers: Mutex<HashMap<String, Arc<AtomicBool>>>,
-    market: Mutex<Option<(Instant, Value)>>,
     alerted: Mutex<HashMap<(String, String), i64>>,
     prev: Mutex<HashMap<String, (Conn, Mining, f64, f64)>>,
     outbox: Mutex<Vec<Queued>>,
@@ -420,6 +328,8 @@ impl Fleet {
     pub fn open(data_dir: &Path, local: Option<LocalCall>) -> Result<Arc<Self>, String> {
         std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
         let db = open_db(&data_dir.join("controller.db")).map_err(db_err)?;
+        // ASIC logins an older version kept: nothing reads them any more.
+        let _ = std::fs::remove_file(data_dir.join("asic-login.json"));
         let f = Arc::new(Self {
             data_dir: data_dir.to_path_buf(),
             identity: Identity::load_or_create(data_dir)?,
@@ -427,7 +337,6 @@ impl Fleet {
             local,
             live: Mutex::new(HashMap::new()),
             watchers: Mutex::new(HashMap::new()),
-            market: Mutex::new(None),
             alerted: Mutex::new(HashMap::new()),
             prev: Mutex::new(HashMap::new()),
             outbox: Mutex::new(vec![]),
@@ -460,37 +369,6 @@ impl Fleet {
 
     // ---------- settings ----------
 
-    /// Mark `id` as acted on (told to stop, sleep, restart, reboot…): a stop or a
-    /// disconnection in the next `QUIET_AFTER_COMMAND` seconds is the command's, not a
-    /// problem. In the database, so the process watching the farm (the app or the agent)
-    /// knows it whichever process sent the command (the CLI, a remote controller).
-    pub(super) fn quiet(&self, id: &str) {
-        let _ = self.db().execute(
-            "INSERT OR REPLACE INTO settings (k, v) VALUES (?1, ?2)",
-            params![
-                format!("quiet:{id}"),
-                (crate::now_unix() + QUIET_AFTER_COMMAND).to_string()
-            ],
-        );
-    }
-
-    /// Devices inside their quiet window; expired windows are dropped.
-    pub(super) fn quiet_ids(&self) -> Vec<String> {
-        let db = self.db();
-        let now = crate::now_unix();
-        let _ = db.execute(
-            "DELETE FROM settings WHERE k LIKE 'quiet:%' AND CAST(v AS INTEGER) <= ?1",
-            params![now],
-        );
-        let ids = db
-            .prepare("SELECT substr(k, 7) FROM settings WHERE k LIKE 'quiet:%'")
-            .and_then(|mut st| {
-                st.query_map([], |r| r.get::<_, String>(0))?
-                    .collect::<rusqlite::Result<Vec<_>>>()
-            });
-        ids.unwrap_or_default()
-    }
-
     pub fn settings(&self) -> Settings {
         self.db()
             .query_row("SELECT v FROM settings WHERE k = 'settings'", [], |r| {
@@ -502,10 +380,7 @@ impl Fleet {
     }
 
     pub fn set_settings(&self, s: &Settings) -> Result<(), String> {
-        if s.retention_days < 1
-            || s.energy_price.is_some_and(|p| !(0.0..100.0).contains(&p))
-            || !(0.0..100.0).contains(&s.curtail.above)
-        {
+        if s.retention_days < 1 {
             return Err("invalid_settings".into());
         }
         let v = serde_json::to_string(s).map_err(|e| e.to_string())?;

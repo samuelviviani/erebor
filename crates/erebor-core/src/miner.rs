@@ -10,23 +10,16 @@ pub enum MinerKind {
     Xmrig,
     Srbminer,
     Lolminer,
-    Cpuminer,
 }
 
 impl MinerKind {
-    pub const ALL: [MinerKind; 4] = [
-        MinerKind::Xmrig,
-        MinerKind::Srbminer,
-        MinerKind::Lolminer,
-        MinerKind::Cpuminer,
-    ];
+    pub const ALL: [MinerKind; 3] = [MinerKind::Xmrig, MinerKind::Srbminer, MinerKind::Lolminer];
 
     pub fn label(self) -> &'static str {
         match self {
             MinerKind::Xmrig => "XMRig",
             MinerKind::Srbminer => "SRBMiner-MULTI",
             MinerKind::Lolminer => "lolMiner",
-            MinerKind::Cpuminer => "cpuminer-opt",
         }
     }
 
@@ -38,7 +31,6 @@ impl MinerKind {
             (MinerKind::Srbminer, true) => "SRBMiner-MULTI.exe",
             (MinerKind::Lolminer, false) => "lolMiner",
             (MinerKind::Lolminer, true) => "lolMiner.exe",
-            (MinerKind::Cpuminer, _) => crate::cpuminer::best_binary(),
         }
     }
 
@@ -48,7 +40,6 @@ impl MinerKind {
             MinerKind::Xmrig => "xmrig",
             MinerKind::Srbminer => "srbminer",
             MinerKind::Lolminer => "lolminer",
-            MinerKind::Cpuminer => "cpuminer",
         }
     }
 }

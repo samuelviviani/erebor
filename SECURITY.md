@@ -45,12 +45,12 @@ The following describes the project's documented implementation and intended sec
 
 - Erebor is non-custodial: it only needs a public address and never holds funds.
 - Only public payout addresses are accepted; anything that isn't a valid address format is rejected.
-- Remote management uses separate authentication credentials. ASIC pool credentials may also be handled where required. These are distinct from wallet secrets.
+- Remote management uses separate authentication credentials. These are distinct from wallet secrets.
 - Public payout addresses can still reveal financial activity and should be treated as potentially privacy-sensitive.
 
 ### Miner integrity and execution
 
-- Supported miners (XMRig, SRBMiner-MULTI, lolMiner and cpuminer-opt) are installed by default using manifests containing pinned SHA-256 hashes and download URLs restricted to the respective upstream projects' GitHub releases.
+- Supported miners (XMRig, SRBMiner-MULTI and lolMiner) are installed by default using manifests containing pinned SHA-256 hashes and download URLs restricted to the respective upstream projects' GitHub releases.
 - Manually selected binaries are marked as unverified. Miner hashes are checked again at startup.
 - Hash verification establishes integrity relative to the expected hash. Authenticity depends on the trustworthiness of the manifest and upstream release process.
 - Miner processes are launched without shell interpretation, using validated configuration fields and structured arguments.
@@ -87,17 +87,17 @@ Remote management is disabled until explicitly configured using `erebor-agent in
 ### Command authorization
 
 - Remote operations are restricted to an explicit command list. Arbitrary shell commands, executable selection and arbitrary file paths are not exposed as supported remote operations.
-- Remote configuration passes through engine validation. Miner paths and local-only settings cannot be changed through the documented remote interface. Remote profiles are limited to mining-related keys.
-- The ASIC gateway is restricted to user-configured devices and private addresses. Network discovery is user-initiated and limited to a private `/22`. Operations are restricted to supported device capabilities.
+- Remote configuration passes through engine validation. Miner paths and local-only settings cannot be changed through the documented remote interface.
+- Network discovery is user-initiated and answers private addresses only. Operations are restricted to supported device capabilities.
 - Pairing, refusals, revocations and configuration changes are recorded in `remote/audit.log`. Local audit logs are not claimed to be tamper-proof.
 
 ### Credential storage and deployment
 
 - On Unix-like systems, TLS private keys are stored in `0600` files inside `0700` directories. System services use a dedicated account according to the documented deployment design.
 - OS keychain integration is not implemented. Equivalent restrictive Windows ACLs should be verified before production deployment.
-- The controller database is intended to exclude secret key material. Exports omit keys and ASIC pool passwords by default; explicitly including them creates sensitive files that must be protected.
+- The controller database is intended to exclude secret key material. Exports omit keys.
 - Remote management requires network reachability between the controller and agent. Port forwarding is not required on an appropriately configured LAN or private VPN, but may be necessary in other network configurations.
-- Bind the agent only to the intended interface, restrict inbound access with a firewall and prefer a trusted private network or VPN. Do not expose the agent or ASIC management interfaces directly to the public internet.
+- Bind the agent only to the intended interface, restrict inbound access with a firewall and prefer a trusted private network or VPN. Do not expose the agent directly to the public internet.
 
 ## Known limitations and outstanding verification
 
@@ -107,7 +107,6 @@ Remote management is disabled until explicitly configured using `erebor-agent in
 - Application-level replay prevention using unique request identifiers and duplicate detection has not been established by the current documentation. TLS 0-RTT handling should also be verified before relying on replay-sensitive remote operations.
 - OS keychain integration is not currently implemented. Windows credential-file ACL enforcement requires verification.
 - The agent's systemd unit and Windows scheduled task have not yet been verified on real machines, according to the current project documentation.
-- WhatsMiner encrypted write commands are not implemented. Physical ASIC devices have not yet been tested.
 - Local administrators, compromised operating systems and compromised upstream dependencies remain outside the guarantees of the documented security model.
 
 ## Security advisories

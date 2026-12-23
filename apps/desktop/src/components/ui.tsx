@@ -1,4 +1,3 @@
-import NumberFlow from "@number-flow/react";
 import { CircleHelp, X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useT } from "../lib/i18n";
@@ -318,7 +317,7 @@ export function Segmented<T extends string>({
   options: { value: T; label: string; icon?: ReactNode; title?: string }[];
   onChange: (v: T) => void;
   label: string;
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "lg";
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
@@ -340,12 +339,12 @@ export function Segmented<T extends string>({
       // Clicking the chosen option again would clear it: a segmented control always has one.
       onValueChange={(v) => v && onChange(v as T)}
       aria-label={label}
-      className="relative max-w-full rounded-full bg-surface-2 p-[3px]"
+      className="relative max-w-full rounded-full bg-fill p-[3px]"
     >
       {thumb && thumb.w > 0 && (
         <span
           aria-hidden
-          className="absolute top-[3px] bottom-[3px] left-0 rounded-full bg-nav-active transition-[transform,width] duration-300 ease-[var(--ease)]"
+          className="absolute top-[3px] bottom-[3px] left-0 rounded-full bg-nav-active shadow-[0_1px_3px_rgb(0_0_0/0.15)] transition-[transform,width] duration-300 ease-[var(--ease)]"
           style={{ width: thumb.w, transform: `translateX(${thumb.x}px)` }}
         />
       )}
@@ -359,8 +358,12 @@ export function Segmented<T extends string>({
             aria-label={o.title}
             className={cx(
               "press relative z-10 min-w-0 gap-1.5 rounded-full! font-medium whitespace-nowrap hover:bg-transparent data-[state=on]:bg-transparent [&>svg]:size-3.5",
-              size === "sm" ? "h-7 px-3 text-xs" : "h-8 px-3.5 text-sm",
-              value === o.value ? "text-fg" : "text-muted hover:text-fg",
+              size === "sm"
+                ? "h-7 px-3 text-xs"
+                : size === "lg"
+                  ? "h-[34px] px-5 text-base"
+                  : "h-8 px-3.5 text-sm",
+              value === o.value ? "font-semibold text-fg" : "text-muted hover:text-fg",
             )}
           >
             {o.icon}
@@ -440,7 +443,11 @@ export function Notice({
     <Alert
       // Only problems interrupt a screen reader; the rest is plain text on the page.
       role={tone === "err" ? "alert" : "note"}
-      className={cx("rounded-2xl leading-relaxed has-[>svg]:gap-x-3", NOTICE[tone][0])}
+      className={cx(
+        "rounded-2xl leading-relaxed",
+        icon != null && "grid-cols-[1rem_1fr] gap-x-3",
+        NOTICE[tone][0],
+      )}
     >
       {icon && <span className={cx("mt-0.5 [&>svg]:size-4", NOTICE[tone][1])}>{icon}</span>}
       <div className={cx("min-w-0", icon ? "col-start-2" : "col-span-2")}>{children}</div>
@@ -593,39 +600,5 @@ export function ConfirmDialog({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  );
-}
-
-/**
- * A figure whose digits roll to each new value (NumberFlow). Same formatting as
- * `money()`/`btcFull()`; respects reduced motion.
- */
-export function Ticker({
-  value,
-  locale,
-  currency,
-  decimals,
-  suffix,
-}: {
-  value: number;
-  locale: string;
-  /** ISO code ("EUR"): formats as money, 4 decimals below 1 like `money()`. */
-  currency?: string;
-  /** Fixed decimals (e.g. 8 for BTC). */
-  decimals?: number;
-  suffix?: string;
-}) {
-  const digits = decimals ?? (currency ? (Math.abs(value) < 1 ? 4 : 2) : undefined);
-  return (
-    <NumberFlow
-      value={value}
-      locales={locale}
-      suffix={suffix}
-      format={{
-        ...(currency ? { style: "currency" as const, currency } : {}),
-        minimumFractionDigits: currency ? 2 : digits,
-        maximumFractionDigits: digits,
-      }}
-    />
   );
 }

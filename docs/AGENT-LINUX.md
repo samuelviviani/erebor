@@ -42,7 +42,6 @@ sudo -u erebor-agent erebor-agent pair             # one-time code for a control
 sudo -u erebor-agent erebor-agent status           # remote setup, controllers, running?
 sudo -u erebor-agent erebor-agent controllers
 sudo -u erebor-agent erebor-agent revoke Laptop
-sudo -u erebor-agent erebor-agent asic add 10.0.10.21 --name S19-A   # gateway
 sudo systemctl restart erebor-agent                # after init/disable/--listen changes
 ```
 
@@ -52,8 +51,7 @@ refuse, because files written by root would be unreadable by the service.
 Firewall (if enabled): allow TCP and UDP 7420 from your LAN/VPN only, e.g.
 `sudo ufw allow from 192.168.1.0/24 to any port 7420`.
 
-Start mining with the computer: set `startOnLaunch` from a controller (device page → Edit
-as JSON, or a profile) or `sudo -u erebor-agent erebor --data-dir /var/lib/erebor-agent config set startOnLaunch true`.
+Start mining with the computer: set `startOnLaunch` from a controller (pick the computer → Alerts, name, removal) or `sudo -u erebor-agent erebor --data-dir /var/lib/erebor-agent config set startOnLaunch true`.
 
 ## Without systemd
 

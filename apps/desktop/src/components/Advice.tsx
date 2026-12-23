@@ -46,14 +46,16 @@ export function CoinAdvice({
   const mode = payoutMode(config.wallet);
   const mine = mode === "convert" ? "bitcoin" : mode;
   const gain =
-    a.btcPerDay != null && a.currentBtcPerDay
-      ? Math.round((a.btcPerDay / a.currentBtcPerDay - 1) * 100)
-      : null;
+    a.gainPercent != null
+      ? Math.round(a.gainPercent)
+      : a.btcPerDay != null && a.currentBtcPerDay
+        ? Math.round((a.btcPerDay / a.currentBtcPerDay - 1) * 100) // older agents
+        : null;
   const better = gain != null && gain >= MIN_GAIN;
   const device = t(a.device === "gpu" ? "advice.device.gpu" : "advice.device.cpu");
   const toWallet = {
     label: t("advice.changePayout"),
-    run: () => setPage("coins"),
+    run: () => setPage("payouts"),
   };
 
   let tip: {

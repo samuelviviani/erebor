@@ -7,10 +7,13 @@ local socket, so the CLI, the TUI and the app always see the same state.
 ## In short
 
 ```bash
-erebor               # live dashboard (first run: guided setup)
+erebor               # live console: this computer, every device, the log (first run: guided setup)
 erebor start         # start mining; Erebor keeps running in the background after the terminal closes
 erebor stop          # stop mining
 erebor status        # summary
+erebor status --all  # every managed device, one row each, problems included
+erebor restart -d rig-01           # the same commands act on other devices: -d NAME, --all
+erebor logs rig-07   # the miner log of another device (this computer: erebor logs -f)
 erebor power max     # full CPU and GPU (eco 25% · balanced 50%, default · max 100%); `erebor power` shows the level
 erebor service on    # always mine: Erebor and mining start with the computer (`off` to undo)
 erebor update        # install the latest signed release (it also does this by itself, see below)
@@ -75,14 +78,19 @@ cargo test -p erebor-core -p erebor-agent -p erebor-tui -p erebor-cli
 
 ## `erebor onboard`
 
-Runs by itself the first time you launch `erebor` with no arguments. It shows **every**
-option, in sections, each with a default (Enter accepts it):
+Runs by itself the first time you launch `erebor` with no arguments. First it asks **Quick**
+or **Full**:
+
+- **Quick**: just the payout. Auto coin, balanced power, the miners this computer needs,
+  Erebor in the background; then start mining now and open the console. Everything else
+  keeps its default and can be changed later.
+- **Full**: **every** option, in sections, each with a default (Enter accepts it):
 
 1. **Mode**: real mining or demo (simulated miner).
 2. **Payout**: your Kryptex ID, validated on the spot. Erebor only needs a public address
    and never holds funds.
 3. **Mining**: coin (auto, or one this computer can mine), CPU threads (eco 25%, balanced
-   50%, max 100%, custom %), worker name.
+   50%, max 100%, custom %), name of this computer (also on the pool).
 4. **Electricity**: currency and price per kWh (optional), stop when mining costs more than it
    earns.
 5. **Safety**: maximum temperature, automatic miner restart.
@@ -138,61 +146,65 @@ Shared with the desktop app: `~/.local/share/org.erebor.desktop` (Linux),
 
 ## Commands
 
-| Command | What it does | `--json` |
-|---|---|---|
-| `erebor` | Dashboard; the guided setup on first run | |
-| `erebor start` / `stop` | Start / stop mining | ✓ |
-| `erebor status` | State, miner, coin/algorithm, pool, hashrate, uptime, shares, temperature, power, estimated earnings | ✓ |
-| `erebor power [eco\|balanced\|max]` | How hard mining works, on the CPU and the GPU alike (`max` also drops a GPU power limit); a running miner restarts with the new level | ✓ |
-| `erebor service [on\|off]` | Always mine, also after a reboot | ✓ |
-| `erebor gpu allow` | Linux: let Erebor set the NVIDIA power limit itself (asks the administrator password once; installs `/usr/local/libexec/erebor-gpu-power`, which can only set that limit, and a sudoers rule for it). Remove both files to take it back | ✓ |
-| `erebor update` | Install the latest signed release | ✓ |
-| `erebor advanced` | Every command not in `erebor --help`, by topic | |
-| `erebor onboard` | Guided setup (see above) | ✓ |
-| `erebor config` | Every setting as `key = value` (`config.json`, camelCase names) | ✓ |
-| `erebor config get <KEY>` | One value, or all keys of a section (`config get energy`) | ✓ |
-| `erebor config set <KEY> <VALUE>` | Change a setting; VALUE is JSON (`true`, `0.25`, `null`, `[…]`) or text. The engine validates it like the app does; keys managed by Erebor (miner paths, versions) stay unchanged and the CLI says so | ✓ |
-| `erebor coins` | Coins: algorithm, CPU/GPU, hashrate measured here, estimated earnings per day, why a coin can't be mined (`*` = chosen) | ✓ |
-| `erebor coins set <COIN\|auto>` | Mine that coin (a missing miner installs itself) or go back to automatic | ✓ |
-| `erebor logs [-f]` | Engine log; `-f` keeps printing new lines | ✓ |
-| `erebor export [--days N]` | Mining history as CSV on stdout (default 30 days); works without the agent | ✓ |
-| `erebor doctor [--offline]` | OS, CPU/GPU, sensors, user/permissions, data folder, agent, config, wallet, miners, pool connectivity | ✓ |
-| `erebor mining start\|stop\|pause\|resume\|restart` | Verified control: success only if the state actually changed | ✓ |
-| `erebor hardware list` | CPU and GPUs | ✓ |
-| `erebor hardware info` | Details, live sensors, capabilities | ✓ |
-| `erebor wallet show` | Payout address | ✓ |
-| `erebor wallet set <ADDR>` | Set and validate the payout (public address only) | ✓ |
-| `erebor pools list` | Pool catalog (`*` = in use) | ✓ |
-| `erebor pools test [--all]` | Wallet compatibility and reachability (TCP latency) | ✓ |
-| `erebor pools set <POOL_ID>` | Use a pool from the catalog | ✓ |
-| `erebor monitor` | The TUI ([TUI.md](TUI.md)) | |
-| `erebor agent start [--foreground]` | Start the agent ([AGENT.md](AGENT.md)) | ✓ |
-| `erebor agent stop\|status` | Stop (with mining) / agent state | ✓ |
-| `erebor agent install-service\|uninstall-service` | Start at login only, without `startOnLaunch` | |
-| `erebor demo on\|off` | Demo mode | ✓ |
-| `erebor miner install [xmrig\|srbminer\|lolminer\|cpuminer]` | Download and verify the pinned miner | ✓ |
-| `erebor device show` / `device name <NAME>` | This computer's name and id | ✓ |
-| `erebor devices [list\|status\|inspect\|logs\|discover\|add\|remove\|rename\|tag\|events\|export\|import]` | Other computers, servers, rigs and ASICs ([DEVICES.md](DEVICES.md)) | ✓ |
-| `erebor mining start\|stop\|restart\|status --device D \| --group G \| --all` | Mining on managed devices, one result per device | ✓ |
-| `erebor groups [list\|create\|delete\|assign]` | Device groups | ✓ |
-| `erebor profiles [list\|show\|create\|apply\|delete]` | Mining profiles | ✓ |
-| `erebor agent setup\|init\|pair\|controllers\|revoke\|disable` | Remote control of this computer's agent | ✓ |
-| `erebor sim [--pair]` | Simulated infrastructure for testing ([SIMULATION.md](SIMULATION.md)) | ✓ |
+| Command                                                                                               | What it does                                                                                                                                                                                                                            | `--json` |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `erebor`                                                                                              | Live console ([TUI.md](TUI.md)); the guided setup on first run                                                                                                                                                                          |          |
+| `erebor start\|stop\|restart [-d D \| --all]`                                                         | Verified control: success only if the state actually changed. With a target: those devices, one result per device (exit code 4 if any failed)                                                                                           | ✓        |
+| `erebor pause\|resume`                                                                                | Pause / resume this computer's miner (if it supports it)                                                                                                                                                                                | ✓        |
+| `erebor status [-d D \| --all]`                                                                       | State, miner, coin/algorithm, pool, hashrate, uptime, shares, temperature, power, estimated earnings; with a target, a table of those devices                                                                                           | ✓        |
+| `erebor power [eco\|balanced\|max]`                                                                   | How hard mining works, on the CPU and the GPU alike (`max` also drops a GPU power limit); a running miner restarts with the new level                                                                                                   | ✓        |
+| `erebor service [on\|off]`                                                                            | Always mine, also after a reboot                                                                                                                                                                                                        | ✓        |
+| `erebor gpu`                                                                                          | The graphics cards: temperature, draw, power limit                                                                                                                                                                                      | ✓        |
+| `erebor gpu limit <WATTS\|off>`                                                                       | Power limit of every card while mining; `off` is stock power                                                                                                                                                                            | ✓        |
+| `erebor gpu tune [--stop]`                                                                            | Find the limit that earns most: 5 limits in about 15 minutes, while mining. `--stop` goes back to the previous one                                                                                                                      | ✓        |
+| `erebor gpu allow`                                                                                    | Linux: let Erebor set the NVIDIA power limit itself (asks the administrator password once; installs `/usr/local/libexec/erebor-gpu-power`, which can only set that limit, and a sudoers rule for it). Remove both files to take it back | ✓        |
+| `erebor update`                                                                                       | Install the latest signed release                                                                                                                                                                                                       | ✓        |
+| `erebor advanced`                                                                                     | Every command not in `erebor --help`, by topic                                                                                                                                                                                          |          |
+| `erebor onboard`                                                                                      | Guided setup (see above)                                                                                                                                                                                                                | ✓        |
+| `erebor config`                                                                                       | Every setting as `key = value` (`config.json`, camelCase names)                                                                                                                                                                         | ✓        |
+| `erebor config get <KEY>`                                                                             | One value, or all keys of a section (`config get energy`)                                                                                                                                                                               | ✓        |
+| `erebor config set <KEY> <VALUE>`                                                                     | Change a setting; VALUE is JSON (`true`, `0.25`, `null`, `[…]`) or text. The engine validates it like the app does; keys managed by Erebor (miner paths, versions) stay unchanged and the CLI says so                                   | ✓        |
+| `erebor coins [--all]`                                                                                | What this computer can mine, best first: algorithm, CPU/GPU, hashrate, earnings per day (after electricity when its price and the draw are known), then how many coins it can't mine and why (`--all` names them; `*` = chosen)         | ✓        |
+| `erebor coins remeasure <COIN>`                                                                       | Forget a coin's measured speed, after changing clocks or cooling: it is measured again the next time it is mined                                                                                                                        | ✓        |
+| `erebor coins set <COIN\|auto>`                                                                       | Mine that coin (a missing miner installs itself) or go back to automatic                                                                                                                                                                | ✓        |
+| `erebor logs [-f]` / `logs <DEVICE>`                                                                  | Engine log (`-f` keeps printing new lines) / another device's miner log                                                                                                                                                                 | ✓        |
+| `erebor export [--days N]`                                                                            | Mining history as CSV on stdout (default 30 days); works without the agent                                                                                                                                                              | ✓        |
+| `erebor doctor [--offline]`                                                                           | OS, CPU/GPU, sensors, user/permissions, data folder, agent, config, wallet, miners, pool connectivity                                                                                                                                   | ✓        |
+| `erebor hardware list`                                                                                | CPU and GPUs                                                                                                                                                                                                                            | ✓        |
+| `erebor hardware info`                                                                                | Details, live sensors, capabilities                                                                                                                                                                                                     | ✓        |
+| `erebor wallet show`                                                                                  | Payout address                                                                                                                                                                                                                          | ✓        |
+| `erebor wallet set <ADDR>`                                                                            | Set and validate the payout (public address only)                                                                                                                                                                                       | ✓        |
+| `erebor pools list`                                                                                   | Pool catalog (`*` = in use)                                                                                                                                                                                                             | ✓        |
+| `erebor pools test [--all]`                                                                           | Wallet compatibility and reachability (TCP latency)                                                                                                                                                                                     | ✓        |
+| `erebor pools set <POOL_ID>`                                                                          | Use a pool from the catalog                                                                                                                                                                                                             | ✓        |
+| `erebor monitor`                                                                                      | The TUI ([TUI.md](TUI.md))                                                                                                                                                                                                              |          |
+| `erebor agent start [--foreground]`                                                                   | Start the agent ([AGENT.md](AGENT.md))                                                                                                                                                                                                  | ✓        |
+| `erebor agent stop\|status`                                                                           | Stop (with mining) / agent state                                                                                                                                                                                                        | ✓        |
+| `erebor agent install-service\|uninstall-service`                                                     | Start at login only, without `startOnLaunch`                                                                                                                                                                                            |          |
+| `erebor demo on\|off`                                                                                 | Demo mode                                                                                                                                                                                                                               | ✓        |
+| `erebor miner install [xmrig\|srbminer\|lolminer]`                                                    | Download and verify the pinned miner                                                                                                                                                                                                    | ✓        |
+| `erebor device show` / `device name <NAME>`                                                           | This computer's name and id                                                                                                                                                                                                             | ✓        |
+| `erebor devices [list\|status\|inspect\|logs\|discover\|add\|remove\|rename\|events\|export\|import]` | Other computers, servers and rigs ([DEVICES.md](DEVICES.md))                                                                                                                                                                            | ✓        |
+| `erebor sim [--pair]`                                                                                 | Simulated infrastructure for testing ([SIMULATION.md](SIMULATION.md))                                                                                                                                                                   | ✓        |
 
-`erebor --help` lists only the everyday commands (state, start/stop, coin, power, wallet,
-pairing with the app, service, doctor, update). `erebor advanced` lists the rest by topic:
-other devices (`devices`, `mining … --all`, `groups`, `profiles`, `sim`) and this computer's
-finer settings. None is hidden from `erebor help <command>`; the two lists live in
+**Administrator rights** are asked for when a step needs them (a power limit on Linux with NVIDIA,
+starting at boot): Erebor says what for, then sudo asks the password. With `--json` or without a
+terminal it never stops to ask: it goes on and prints the command to run.
+
+`erebor --help` lists only the everyday commands (state, start/stop/restart for this computer
+or any device, the console, devices, coin, power, wallet, pairing, service, doctor, update).
+`erebor advanced` lists the rest by topic: many devices (`agent`,
+`sim`) and this computer's finer settings. `erebor mining start|stop|…` still works (hidden)
+for existing scripts. None is hidden from `erebor help <command>`; the two lists live in
 `crates/erebor-cli/src/ui.rs` (`MAIN`, `ADVANCED`) and a test keeps every command in one.
 
 Useful settings: `performance.preset` (`eco`, `balanced`, `performance`, `custom`) and
 `performance.customThreadsPercent`, `performance.idleMinutes` (mine only after N minutes
 without input; `null` = always), `performance.gpuPowerLimitW` (W per GPU, needs admin rights;
 `null` = untouched), `performance.gpuPreset` (same values, graphics card only; default
-`performance`) and `performance.customGpuPercent`; `pool.worker`; `safety.maxTempC`, `safety.autoRestart`;
+`performance`) and `performance.customGpuPercent`; `pool.worker` (renames this computer); `safety.maxTempC`, `safety.autoRestart`;
 `energy.pricePerKwh` (outside the bands), `energy.bands` (JSON list of
-`{"startMinute","endMinute","days","price"}` from your bill), `energy.heatingMonths` (12
-booleans, January first), `energy.heatingCreditPercent`, `energy.solar.*` (`enabled`, `url`,
+`{"startMinute","endMinute","days","price"}` from your bill), `energy.solar.*` (`enabled`, `url`,
 `token`, `field`, `exportPositive`, `feedInPrice`), `energy.currency`,
 `energy.stopIfUnprofitable` (mining waits while it loses money and resumes when it pays),
 `energy.minProfitPerDay`; `notify.telegramToken`, `notify.telegramChat`, `notify.webhook`
@@ -205,20 +217,24 @@ and `--data-dir` are global: they go before or after the subcommand.
 
 ## Exit codes
 
-| Code | Meaning |
-|---|---|
-| 0 | Success (also "nothing to do", e.g. `start` while already mining: `changed: false`) |
-| 1 | Command failed (engine error, validation, `doctor` with blocking problems) |
-| 2 | Wrong usage (invalid arguments) |
-| 3 | Agent unreachable |
-| 4 | An operation on several devices failed on some of them (results per device) |
+| Code | Meaning                                                                             |
+| ---- | ----------------------------------------------------------------------------------- |
+| 0    | Success (also "nothing to do", e.g. `start` while already mining: `changed: false`) |
+| 1    | Command failed (engine error, validation, `doctor` with blocking problems)          |
+| 2    | Wrong usage (invalid arguments)                                                     |
+| 3    | Agent unreachable                                                                   |
+| 4    | An operation on several devices failed on some of them (results per device)         |
 
 ## JSON output
 
 Stable and versioned. On error, with `--json`, on stdout:
 
 ```json
-{"error": "wallet_missing", "message": "…", "hint": "erebor wallet set <ADDRESS>   (or try first: erebor demo on)"}
+{
+  "error": "wallet_missing",
+  "message": "…",
+  "hint": "erebor wallet set <ADDRESS>   (or try first: erebor demo on)"
+}
 ```
 
 `erebor status --json` prints the **Snapshot** (schema 1, defined in
@@ -227,27 +243,37 @@ Stable and versioned. On error, with `--json`, on stdout:
 ```jsonc
 {
   "schema": 1,
-  "state": "running",            // stopped | running | paused | error
+  "state": "running", // stopped | running | paused | error
   "demo": false,
   "error": null,
-  "startBlocker": null,          // why mining can't start (code), if so
-  "miner": {"id": "xmrig", "name": "XMRig", "version": "6.27.0", "supportsPause": true},
-  "coin": "XMR", "coinName": "Monero", "algo": "rx/0", "autoCoin": true,
+  "startBlocker": null, // why mining can't start (code), if so
+  "miner": { "id": "xmrig", "name": "XMRig", "version": "6.27.0", "supportsPause": true },
+  "coin": "XMR",
+  "coinName": "Monero",
+  "algo": "rx/0",
+  "autoCoin": true,
   "poolId": "kryptex",
   "pool": "xmr.kryptex.network:7029",
   "poolConnected": true,
-  "hashrate": 4250.0,            // H/s, null when unavailable
+  "hashrate": 4250.0, // H/s, null when unavailable
   "uptimeSecs": 3723,
-  "accepted": 148, "rejected": 2,
-  "cpuTempC": 64.0,              // null when the system doesn't expose it
-  "gpus": [{"name": "…", "tempC": null, "powerW": null, "utilPercent": null}],
+  "accepted": 148,
+  "rejected": 2,
+  "cpuTempC": 64.0, // null when the system doesn't expose it
+  "gpus": [{ "name": "…", "tempC": null, "powerW": null, "utilPercent": null }],
   "powerW": null,
-  "powerSource": "unavailable",  // measured | estimated | unavailable
-  "devFee": {"enabled": true, "percent": 1.0, "active": "user", "remainingSecs": null},
-  "earnings": {"valuePerDay": 0.82, "currency": "EUR", "btcPerDay": 0.0000141, "live": true,
-               "energyCostPerDay": 0.32, "netPerDay": 0.50},  // null without a price per kWh
+  "powerSource": "unavailable", // measured | estimated | unavailable
+  "devFee": { "enabled": true, "percent": 1.0, "active": "user", "remainingSecs": null },
+  "earnings": {
+    "valuePerDay": 0.82,
+    "currency": "EUR",
+    "btcPerDay": 0.0000141,
+    "live": true,
+    "energyCostPerDay": 0.32,
+    "netPerDay": 0.5,
+  }, // null without a price per kWh
   "restartInSecs": null,
-  "job": null                    // install/benchmark in progress
+  "job": null, // install/benchmark in progress
 }
 ```
 
@@ -259,13 +285,13 @@ a field is removed or changes meaning. Unavailable values are `null`, never inve
 
 ## Troubleshooting
 
-| Message / code | Fix |
-|---|---|
-| `agent_unreachable` (exit 3) | `erebor agent start`; if it fails, read `<data dir>/agent.log` |
-| `engine_busy` | Another Erebor (desktop app or agent) already owns the data folder: the CLI talks to it directly, no second agent needed |
-| `wallet_missing` | `erebor wallet set <KRYPTEX_ID>`, or try `erebor demo on` first |
-| `miner_not_configured` / `miner_binary_changed` | `erebor miner install xmrig` |
-| `protocol_version` | CLI and agent versions differ: `erebor agent stop && erebor agent start` |
-| `not_agent` on `agent stop` | The desktop app owns the engine: quit the app (mining stops with it) |
-| Temperature/power `n/a` | The system doesn't expose the sensor: on Ubuntu `sudo apt install lm-sensors`; RAPL counters are often root-only (Erebor never asks for root) |
-| Pool unreachable | Firewall/network; try `erebor pools test --all` and `erebor pools set <id>` |
+| Message / code                                  | Fix                                                                                                                                           |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_unreachable` (exit 3)                    | `erebor agent start`; if it fails, read `<data dir>/agent.log`                                                                                |
+| `engine_busy`                                   | Another Erebor (desktop app or agent) already owns the data folder: the CLI talks to it directly, no second agent needed                      |
+| `wallet_missing`                                | `erebor wallet set <KRYPTEX_ID>`, or try `erebor demo on` first                                                                               |
+| `miner_not_configured` / `miner_binary_changed` | `erebor miner install xmrig`                                                                                                                  |
+| `protocol_version`                              | CLI and agent versions differ: `erebor agent stop && erebor agent start`                                                                      |
+| `not_agent` on `agent stop`                     | The desktop app owns the engine: quit the app (mining stops with it)                                                                          |
+| Temperature/power `n/a`                         | The system doesn't expose the sensor: on Ubuntu `sudo apt install lm-sensors`; RAPL counters are often root-only (Erebor never asks for root) |
+| Pool unreachable                                | Firewall/network; try `erebor pools test --all` and `erebor pools set <id>`                                                                   |

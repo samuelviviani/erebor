@@ -12,18 +12,8 @@ import { writeFileSync } from "node:fs";
 // WhatToMine algorithm -> Erebor coin id (crates/erebor-core/src/coins.rs).
 const ALGOS = {
   Pearl: ["PRL"],
-  Ethash: ["ETC", "ETHW", "OCTA"], // etchash runs at ethash speed
-  Autolykos: ["ERG"],
-  KawPow: ["RVN", "QUAI"],
-  Xelishashv3: ["XEL"],
   QPoW: ["QUANTUS"],
-  BeamHashIII: ["BEAM"],
-  Blake3: ["ALPH"],
   Octopus: ["CFX"],
-  NexaPow: ["NEXA"],
-  kHeavyHash: ["KAS"],
-  SHA3x: ["XTM-SHA3X"],
-  Cuckaroo29: ["XTM-C29"],
 };
 const UNITS = { "": 1, k: 1e3, M: 1e6, G: 1e9, T: 1e12, P: 1e15 };
 const BASE = "https://whattomine.com";

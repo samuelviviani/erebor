@@ -1,9 +1,8 @@
-//! The agent side: TLS listener, pairing, the allowed commands, the event stream, the
-//! ASIC gateway and LAN discovery. Mining itself stays in the engine: controllers only
+//! The agent side: TLS listener, pairing, the allowed commands, the event stream
+//! and LAN discovery. Mining itself stays in the engine: controllers only
 //! watch and send commands, so mining goes on when they disconnect.
 
 use super::*;
-use crate::asic::{self, AsicAction, AsicEntry, AsicStatus};
 use crate::fleet::{self, Telemetry};
 use crate::hardware::HardwareInfo;
 use crate::ipc::{self, Action};
@@ -18,7 +17,6 @@ use std::time::{Duration, Instant};
 
 const MAX_CONNECTIONS: usize = 32;
 const IDLE: Duration = Duration::from_secs(300);
-const ASIC_POLL: Duration = Duration::from_secs(15);
 /// After this many failed pairings or unauthorized requests from one address in
 /// `LOCKOUT`, that address is ignored until the window ends.
 const MAX_FAILURES: u32 = 10;
@@ -30,7 +28,6 @@ pub struct Ctx {
     pub data_dir: PathBuf,
     pub identity: Identity,
     started: i64,
-    asics: Mutex<Vec<AsicStatus>>,
     pairing: Mutex<()>,
     failures: Mutex<HashMap<IpAddr, (u32, Instant)>>,
     conns: AtomicUsize,
@@ -46,7 +43,6 @@ impl Ctx {
             engine,
             data_dir,
             started: crate::now_unix(),
-            asics: Mutex::new(Vec::new()),
             pairing: Mutex::new(()),
             failures: Mutex::new(HashMap::new()),
             conns: AtomicUsize::new(0),
@@ -108,8 +104,7 @@ impl Drop for Server {
     }
 }
 
-/// Listen on `cfg.listen` (TLS), answer discovery when `cfg.discovery`, and watch the
-/// configured ASICs.
+/// Listen on `cfg.listen` (TLS) and answer discovery when `cfg.discovery`.
 pub fn serve(engine: Shared, cfg: &RemoteConfig) -> Result<Server, String> {
     let ctx = Ctx::new(engine)?;
     let tls = server_config(&ctx.identity)?;
@@ -150,19 +145,6 @@ pub fn serve(engine: Shared, cfg: &RemoteConfig) -> Result<Server, String> {
         let port = addr.port();
         std::thread::spawn(move || discovery(&c, port, &s));
     }
-    let (c, s) = (ctx.clone(), stop.clone());
-    std::thread::spawn(move || loop {
-        let list = RemoteConfig::load(&c.data_dir).asics;
-        let read = read_asics(&list);
-        *crate::lock(&c.asics) = read;
-        let t = Instant::now();
-        while t.elapsed() < ASIC_POLL {
-            if s.load(Ordering::SeqCst) {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(500));
-        }
-    });
     Ok(Server {
         addr,
         ctx,
@@ -227,16 +209,6 @@ pub fn setup(engine: &Shared, server: &Mutex<Option<Server>>) -> Result<Value, S
     )
 }
 
-fn read_asics(list: &[AsicEntry]) -> Vec<AsicStatus> {
-    std::thread::scope(|s| {
-        let hs: Vec<_> = list
-            .iter()
-            .map(|e| s.spawn(move || asic::read(e)))
-            .collect();
-        hs.into_iter().filter_map(|h| h.join().ok()).collect()
-    })
-}
-
 fn discovery(ctx: &Ctx, port: u16, stop: &AtomicBool) {
     let Ok(sock) = UdpSocket::bind(("0.0.0.0", port)) else {
         eprintln!("discovery: UDP port {port} busy, LAN discovery off");
@@ -249,7 +221,7 @@ fn discovery(ctx: &Ctx, port: u16, stop: &AtomicBool) {
             continue;
         };
         // Only probes from the local/private networks: no amplification towards the Internet.
-        if &buf[..n] != DISCOVER_PROBE || !asic::is_private(from.ip()) {
+        if &buf[..n] != DISCOVER_PROBE || !is_private(from.ip()) {
             continue;
         }
         let dev = fleet::device(&ctx.data_dir).unwrap_or_default();
@@ -431,7 +403,6 @@ const READ: &[&str] = &[
     "coins",
     "logs",
     "stats",
-    "asics",
     "controllers",
     "audit",
 ];
@@ -441,7 +412,6 @@ const CONTROLLER_READ: &[&str] = &[
     "fleet_list",
     "fleet_refresh",
     "fleet_discover",
-    "fleet_profiles",
     "fleet_config",
     "fleet_query",
     "fleet_history",
@@ -459,6 +429,7 @@ const REMOTE_ENGINE: &[&str] = &[
     "get_config",
     "update_config",
     "coin_options",
+    "remeasure_coin",
     "coin_pools",
     "pool_catalog",
     "check_pool",
@@ -475,6 +446,7 @@ const REMOTE_ENGINE: &[&str] = &[
     "pause_mining",
     "resume_mining",
     "stop_for",
+    "mine_now",
     "tune_power",
     "get_logs",
     "get_stats",
@@ -574,7 +546,6 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
             "protocol": PROTOCOL,
             "fingerprint": ctx.identity.fingerprint,
             "hardware": ctx.hardware(false),
-            "gateway": !RemoteConfig::load(&ctx.data_dir).asics.is_empty(),
         })),
         "health" => Ok(json!({
             "status": "ok",
@@ -672,54 +643,6 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
                 .map(|d| json!(d))
                 .map_err(Value::from)
         }
-        "asics" => Ok(json!(*crate::lock(&ctx.asics))),
-        "asics.add" => {
-            let e: AsicEntry = arg(args, "asic")?;
-            let e = AsicEntry {
-                port: if e.port == 0 { asic::API_PORT } else { e.port },
-                ..e
-            };
-            asic::validate_entry(&e).map_err(Value::from)?;
-            let mut cfg = RemoteConfig::load(&ctx.data_dir);
-            if cfg.asics.iter().any(|x| x.id() == e.id()) {
-                return Err("asic_exists".into());
-            }
-            cfg.asics.push(e.clone());
-            cfg.save(&ctx.data_dir).map_err(Value::from)?;
-            let st = asic::read(&e);
-            crate::lock(&ctx.asics).push(st.clone());
-            Ok(json!(st))
-        }
-        "asics.remove" => {
-            let id: String = arg(args, "id")?;
-            let mut cfg = RemoteConfig::load(&ctx.data_dir);
-            let n = cfg.asics.len();
-            cfg.asics.retain(|x| x.id() != id);
-            if cfg.asics.len() == n {
-                return Err("asic_not_found".into());
-            }
-            cfg.save(&ctx.data_dir).map_err(Value::from)?;
-            crate::lock(&ctx.asics).retain(|s| s.id != id);
-            Ok(Value::Null)
-        }
-        // Only ASICs configured on this gateway can be reached through it.
-        "asics.action" => {
-            let id: String = arg(args, "id")?;
-            let action: AsicAction = arg(args, "action")?;
-            let e = RemoteConfig::load(&ctx.data_dir)
-                .asics
-                .into_iter()
-                .find(|x| x.id() == id)
-                .ok_or_else(|| Value::from("asic_not_found"))?;
-            // The controller's farm logins when it sends them, else this agent's own.
-            let logins = serde_json::from_value(args["login"].clone())
-                .unwrap_or_else(|_| crate::asic_write::Logins::load(&ctx.data_dir));
-            asic::act(&e, &action, &logins).map_err(Value::from)
-        }
-        // No cidr: this computer's own network. Each found ASIC comes back read.
-        "asics.scan" => asic::find(args["cidr"].as_str().unwrap_or(""))
-            .map(|v| json!(v))
-            .map_err(Value::from),
         "controllers" => Ok(json!(controllers(&ctx.data_dir)
             .iter()
             .map(
@@ -735,12 +658,10 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
     }
 }
 
-/// Telemetry every `every`, state changes and new alerts as they happen, ASIC readings
-/// when this agent is a gateway. Ends when the client goes away or is revoked.
+/// Telemetry every `every`, state changes and new alerts as they happen. Ends when the client goes away or is revoked.
 fn stream(ctx: &Ctx, w: &mut impl Write, fp: &str, every: Duration) {
     let mut last_state = String::new();
     let mut last_alert = u64::MAX;
-    let mut last_asics = Instant::now() - ASIC_POLL;
     loop {
         if ctx.trusted(fp).is_none() {
             let _ = write_line(w, &json!({"event": "revoked"}));
@@ -765,13 +686,6 @@ fn stream(ctx: &Ctx, w: &mut impl Write, fp: &str, every: Duration) {
         }
         last_alert = max;
         events.push(json!({"event": "telemetry", "ts": ts, "device": device, "data": t}));
-        if last_asics.elapsed() >= ASIC_POLL {
-            last_asics = Instant::now();
-            let a = crate::lock(&ctx.asics).clone();
-            if !a.is_empty() {
-                events.push(json!({"event": "asics", "ts": ts, "device": device, "data": a}));
-            }
-        }
         for e in &events {
             if write_line(w, e).is_err() {
                 return;
@@ -839,6 +753,7 @@ mod tests {
             "pause_mining",
             "resume_mining",
             "stop_for",
+            "mine_now",
             "tune_power",
             "run_benchmark",
             "cancel_job",
@@ -853,7 +768,6 @@ mod tests {
         let svg = super::super::pairing_qr("ABCDEFGHJKMN").unwrap();
         assert!(svg.contains("<svg") && svg.contains("#000000"));
     }
-    use crate::asic_sim::{SimAsic, SimKind};
     use crate::engine::{self, Engine};
 
     fn demo_agent(dir: &Path) -> Server {
@@ -864,7 +778,6 @@ mod tests {
             listen: "127.0.0.1:0".into(),
             discovery: false,
             p2p: false,
-            asics: vec![],
         };
         serve(Arc::new(Mutex::new(e)), &cfg).unwrap()
     }
@@ -970,7 +883,12 @@ mod tests {
         let saved = l
             .call("mining.config.set", &json!({"config": cfg}))
             .unwrap();
-        assert_eq!(saved["config"]["pool"]["worker"], "rig01");
+        // An older app still sets the pool name: that is the computer's name now.
+        assert_eq!(saved["config"]["pool"]["worker"], "");
+        assert_eq!(
+            l.call("device", &Value::Null).unwrap()["device"]["name"],
+            "rig01"
+        );
         assert!(
             saved["config"]["miner"]["path"].is_null(),
             "remote can't choose an executable"
@@ -988,9 +906,9 @@ mod tests {
             );
         }
         let mut cfg = engine(&mut l, "get_config", Value::Null).unwrap();
-        cfg["pool"]["worker"] = json!("rig02");
+        cfg["safety"]["maxTempC"] = json!(80.0);
         let saved = engine(&mut l, "update_config", json!({"config": cfg})).unwrap();
-        assert_eq!(saved["pool"]["worker"], "rig02");
+        assert_eq!(saved["safety"]["maxTempC"], 80.0);
 
         // A stale request (recorded and replayed later) is refused.
         let old = json!({"v": 1, "id": "x", "ts": 1, "cmd": "mining.start", "args": {}});
@@ -1046,61 +964,5 @@ mod tests {
             }
         }
         assert!(Link::connect(&me, &addr, None).is_err(), "locked out");
-    }
-
-    #[test]
-    fn gateway_reads_and_controls_only_configured_asics() {
-        let (a, c) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let srv = demo_agent(a.path());
-        let me = Identity::load_or_create(c.path()).unwrap();
-        let addr = srv.addr.to_string();
-        let code = start_pairing(a.path()).unwrap().code;
-        let p = client::pair(&me, &addr, &code, "ctl").unwrap();
-        let mut l = Link::connect(&me, &addr, Some(&p.fingerprint)).unwrap();
-
-        let sim = SimAsic::start(SimKind::Antminer { privileged: true }).unwrap();
-        let st = l
-            .call("asics.add", &json!({"asic": sim.entry("s19-a")}))
-            .unwrap();
-        assert_eq!(
-            (st["online"].as_bool(), st["simulated"].as_bool()),
-            (Some(true), Some(true))
-        );
-        assert_eq!(
-            l.call("asics.add", &json!({"asic": sim.entry("dup")})),
-            Err("asic_exists".into())
-        );
-        assert_eq!(
-            l.call(
-                "asics.add",
-                &json!({"asic": {"host": "8.8.8.8", "port": 4028}})
-            ),
-            Err("asic_address_not_private".into())
-        );
-        assert_eq!(
-            l.call("asics", &Value::Null)
-                .unwrap()
-                .as_array()
-                .unwrap()
-                .len(),
-            1
-        );
-        let id = st["id"].as_str().unwrap();
-        let r = l
-            .call(
-                "asics.action",
-                &json!({"id": id, "action": {"action": "restart"}}),
-            )
-            .unwrap();
-        assert_eq!(r["state"], "accepted");
-        assert_eq!(
-            l.call(
-                "asics.action",
-                &json!({"id": "asic:10.9.9.9:4028", "action": {"action": "restart"}})
-            ),
-            Err("asic_not_found".into())
-        );
-        l.call("asics.remove", &json!({"id": id})).unwrap();
-        assert!(RemoteConfig::load(a.path()).asics.is_empty());
     }
 }

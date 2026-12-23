@@ -2,11 +2,30 @@
 
 use super::*;
 
+/// What a computer is, from what it reports: two or more mining cards make a rig (the
+/// processor's own graphics don't count), a system without a desktop a server.
+pub(super) fn kind_of(t: &crate::fleet::Telemetry) -> DeviceKind {
+    let cards = t
+        .gpus
+        .iter()
+        .filter(|g| {
+            g.vram_mb
+                .map_or(g.vendor.eq_ignore_ascii_case("nvidia"), |m| m >= 3000)
+        })
+        .count();
+    if cards >= 2 {
+        DeviceKind::GpuRig
+    } else if t.headless || t.os.to_lowercase().contains("server") {
+        DeviceKind::Server
+    } else {
+        DeviceKind::RemotePc
+    }
+}
+
 impl Fleet {
     /// Every device with its live state, ready to show.
     pub fn rows(&self) -> Vec<DeviceRow> {
         let devs = self.devices();
-        let groups: HashMap<i64, Group> = self.groups().into_iter().map(|g| (g.id, g)).collect();
         let settings = self.settings();
         let live = self.live().clone();
         let offline = Live::default();
@@ -16,24 +35,11 @@ impl Fleet {
             .filter(|d| d.id != LOCAL_ID || local_mining)
             .map(|d| {
                 let l = live.get(&d.id).unwrap_or(&offline);
-                let group = d.group.and_then(|g| groups.get(&g));
-                // ASICs have no settings of their own: their price is set here. A computer's
-                // comes from its own Energy settings (with it, its Home and this row agree).
-                let asic_price = [
-                    (d.energy_price, "device"),
-                    (group.and_then(|g| g.energy_price), "group"),
-                    (settings.energy_price, "fleet"),
-                ]
-                .into_iter()
-                .find_map(|(p, from)| p.map(|p| (p, from)));
                 let mut row = DeviceRow {
                     id: d.id.clone(),
                     kind: d.kind,
                     name: d.name.clone(),
                     address: d.address.clone(),
-                    group: d.group,
-                    group_name: group.map(|g| g.name.clone()),
-                    tags: d.tags.clone(),
                     conn: l.conn,
                     mining: Mining::Idle,
                     error: l.error.clone(),
@@ -54,7 +60,6 @@ impl Fleet {
                     cost_day: None,
                     net_day: None,
                     energy_price: None,
-                    price_from: None,
                     currency: settings.currency.clone(),
                     accepted: 0,
                     rejected: 0,
@@ -63,114 +68,24 @@ impl Fleet {
                     } else {
                         d.last_seen
                     },
-                    gateway: d.gateway.clone(),
                     actions: Actions::default(),
                     issue: None,
                 };
-                if d.kind == DeviceKind::Asic {
-                    let st = match &d.gateway {
-                        Some(g) => {
-                            let gl = live.get(g);
-                            let st = gl.and_then(|gl| {
-                                gl.gateway_asics.iter().find(|a| a.id == d.id).cloned()
-                            });
-                            row.conn = match (gl.map(|g| g.conn), &st) {
-                                (Some(Conn::Online), Some(s)) if s.online => Conn::Online,
-                                (Some(Conn::Online), Some(_)) => Conn::Offline,
-                                (Some(Conn::Online), None) => Conn::Connecting,
-                                _ => Conn::Offline,
-                            };
-                            if row.conn == Conn::Offline
-                                && gl.is_none_or(|g| g.conn != Conn::Online)
-                            {
-                                row.error = Some("gateway_offline".into());
-                            } else {
-                                row.error = st.as_ref().and_then(|s| s.error.clone());
-                            }
-                            st
-                        }
-                        None => l.asic.clone(),
-                    };
-                    if let Some(s) = st {
-                        row.simulated = s.simulated;
-                        row.hardware = s.model.clone().unwrap_or_else(|| "ASIC".into());
-                        row.version = s.firmware.clone();
-                        row.algo = s.algo.clone();
-                        row.hashrate = s.hashrate;
-                        row.temp_c = s.temp_max_c;
-                        row.power_w = s.power_w;
-                        row.power_measured = s.power_w.is_some();
-                        row.accepted = s.accepted;
-                        row.rejected = s.rejected;
-                        row.pool = s.pools.iter().find(|p| p.active).map(|p| p.url.clone());
-                        row.mining = if !s.online {
-                            if s.error.is_some() && row.conn == Conn::Online {
-                                Mining::Error
-                            } else {
-                                Mining::Idle
-                            }
-                        } else if s.hashrate.unwrap_or(0.0) > 0.0 {
-                            Mining::Mining
-                        } else {
-                            Mining::Idle
-                        };
-                        if s.checked_at > 0 && row.conn == Conn::Online {
-                            row.last_seen = Some(s.checked_at);
-                        }
-                        if let (Some(a), Some(h)) = (&s.algo, s.hashrate) {
-                            row.revenue_day = self.asic_revenue(a, h, &settings.currency);
-                        }
-                        let off = |c: &Capability| {
-                            if row.conn != Conn::Online {
-                                Capability {
-                                    supported: false,
-                                    reason: Some("device_offline".into()),
-                                }
-                            } else {
-                                c.clone()
-                            }
-                        };
-                        row.actions = Actions {
-                            start: off(&s.capabilities.start_stop),
-                            stop: off(&s.capabilities.start_stop),
-                            restart: off(&s.capabilities.restart),
-                            configure: Capability {
-                                supported: false,
-                                reason: Some("asic_configure_via_pool".into()),
-                            },
-                            set_pool: off(&s.capabilities.set_pool),
-                            remove: Capability {
-                                supported: true,
-                                reason: None,
-                            },
-                            rename: Capability {
-                                supported: true,
-                                reason: None,
-                            },
-                        };
-                    } else {
-                        let off = Capability {
-                            supported: false,
-                            reason: Some("device_offline".into()),
-                        };
-                        row.actions = Actions {
-                            start: off.clone(),
-                            stop: off.clone(),
-                            restart: off.clone(),
-                            configure: off.clone(),
-                            set_pool: off,
-                            remove: Capability {
-                                supported: true,
-                                reason: None,
-                            },
-                            rename: Capability {
-                                supported: true,
-                                reason: None,
-                            },
-                        };
-                    }
-                } else if let Some(t) = &l.telemetry {
+                let local = d.id == LOCAL_ID;
+                let (remove, rename) = (
+                    Capability::unless(local.then_some("cannot_remove_local")),
+                    Capability::unless(None),
+                );
+                if let Some(t) = &l.telemetry {
                     let s = &t.snapshot;
+                    if !t.simulated {
+                        if !local {
+                            row.kind = kind_of(t);
+                        }
+                        if valid_name(&t.device.name) {
+                            row.name = t.device.name.clone();
+                        }
+                    }
                     row.simulated = t.simulated;
                     row.os = Some(t.os.clone());
                     row.version = Some(t.agent_version.clone());
@@ -210,74 +125,29 @@ impl Fleet {
                     row.energy_price = s.energy_price;
                     row.max_temp_c = s.max_temp_c;
                     row.alerts = s.alerts.clone();
-                    row.price_from = row.energy_price.map(|_| "computer".into());
-                    let online = row.conn == Conn::Online;
-                    let cap = |ok: bool, reason: &str| Capability {
-                        supported: ok && online,
-                        reason: (!online)
-                            .then(|| "device_offline".to_string())
-                            .or_else(|| (!ok).then(|| reason.to_string())),
-                    };
+                    let offline = (row.conn != Conn::Online).then_some("device_offline");
+                    let blocker = offline.or(s.start_blocker.as_deref());
                     row.actions = Actions {
-                        start: cap(
-                            s.start_blocker.is_none() || s.is_active(),
-                            s.start_blocker.as_deref().unwrap_or(""),
-                        ),
-                        stop: cap(true, ""),
-                        restart: cap(
-                            s.start_blocker.is_none(),
-                            s.start_blocker.as_deref().unwrap_or(""),
-                        ),
-                        configure: cap(true, ""),
-                        set_pool: cap(true, ""),
-                        remove: Capability {
-                            supported: d.id != LOCAL_ID,
-                            reason: (d.id == LOCAL_ID).then(|| "cannot_remove_local".into()),
-                        },
-                        rename: Capability {
-                            supported: true,
-                            reason: None,
-                        },
+                        start: Capability::unless(if s.is_active() { offline } else { blocker }),
+                        stop: Capability::unless(offline),
+                        restart: Capability::unless(blocker),
+                        configure: Capability::unless(offline),
+                        remove,
+                        rename,
                     };
                 } else {
-                    let off = Capability {
-                        supported: false,
-                        reason: Some(
-                            match l.conn {
-                                Conn::Unauthorized => "unauthorized",
-                                _ => "device_offline",
-                            }
-                            .into(),
-                        ),
-                    };
+                    let off = Capability::unless(Some(match l.conn {
+                        Conn::Unauthorized => "unauthorized",
+                        _ => "device_offline",
+                    }));
                     row.actions = Actions {
                         start: off.clone(),
                         stop: off.clone(),
                         restart: off.clone(),
-                        configure: off.clone(),
-                        set_pool: off,
-                        remove: Capability {
-                            supported: d.id != LOCAL_ID,
-                            reason: (d.id == LOCAL_ID).then(|| "cannot_remove_local".into()),
-                        },
-                        rename: Capability {
-                            supported: true,
-                            reason: None,
-                        },
+                        configure: off,
+                        remove,
+                        rename,
                     };
-                }
-                if d.kind == DeviceKind::Asic {
-                    let a = d.alerts.clone().unwrap_or_default();
-                    row.max_temp_c = Some(a.max_temp_c.unwrap_or(90.0));
-                    row.alerts = Some(a);
-                    if let Some((p, from)) = asic_price {
-                        row.energy_price = Some(p);
-                        row.price_from = Some(from.into());
-                        if let (Some(w), Mining::Mining) = (row.power_w, row.mining) {
-                            row.cost_day = Some(w * 24.0 / 1000.0 * p);
-                            row.currency = settings.currency.clone();
-                        }
-                    }
                 }
                 // No energy cost known (no price set, or no power reading): the revenue,
                 // marked in the table as "energy not counted". Watts alone are not a cost.

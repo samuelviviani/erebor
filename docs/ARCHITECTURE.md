@@ -12,16 +12,16 @@
         │      └─ Arc<Mutex<Engine>>  (lock on <data dir>/engine.lock)    │
         └──────────────────────────────┬──────────────────────────────────┘
                                        │ child processes
-                    XMRig · SRBMiner-MULTI · lolMiner · cpuminer-opt  (or the demo miner)
+                    XMRig · SRBMiner-MULTI · lolMiner  (or the demo miner)
 ```
 
-| Path | Role |
-|---|---|
-| `crates/erebor-core` | The engine and everything it needs: miners, coin choice, earnings, pools, hardware, SQLite, config. Also `rpc` (the single command dispatcher), `ipc` (local socket and verified control) and `fleet` (device identity and the versioned status snapshot) |
-| `crates/erebor-agent` | Library + `erebor-agent` binary: owns the engine, serves the socket, handles signals and self-update |
-| `crates/erebor-cli` | The `erebor` binary (clap): commands, guided setup, `doctor`; embeds the agent and the TUI |
-| `crates/erebor-tui` | Terminal dashboard (ratatui/crossterm) |
-| `apps/desktop` | Tauri 2 app; owns the engine and serves the socket, or connects to a running agent; runs the device controller |
+| Path                  | Role                                                                                                                                                                                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `crates/erebor-core`  | The engine and everything it needs: miners, coin choice, earnings, pools, hardware, SQLite, config. Also `rpc` (the single command dispatcher), `ipc` (local socket and verified control) and `fleet` (device identity and the versioned status snapshot) |
+| `crates/erebor-agent` | Library + `erebor-agent` binary: owns the engine, serves the socket, handles signals and self-update                                                                                                                                                      |
+| `crates/erebor-cli`   | The `erebor` binary (clap): commands, guided setup, `doctor`; embeds the agent and the TUI                                                                                                                                                                |
+| `crates/erebor-tui`   | Terminal dashboard (ratatui/crossterm)                                                                                                                                                                                                                    |
+| `apps/desktop`        | Tauri 2 app; owns the engine and serves the socket, or connects to a running agent; runs the device controller                                                                                                                                            |
 
 Principles:
 
@@ -52,7 +52,7 @@ More: [CLI](CLI.md) · [Agent](AGENT.md) · [TUI](TUI.md)
 │ engine/   mod (state, types) · lifecycle · coin_choice · tick  │
 │           (sampling, safety, holds) · settings · views · jobs  │
 │ miner     MinerKind, MinerAdapter trait, DemoMiner            │
-│ xmrig · srbminer · lolminer · cpuminer   one adapter per miner│
+│ xmrig · srbminer · lolminer   one adapter per miner           │
 │ coins     catalog, market data, benchmarks, profitability     │
 │ devfee    DevFeeManager (state machine, persisted ledger)     │
 │ earnings  estimates: gross → fees → net → electricity         │
@@ -92,11 +92,18 @@ More: [CLI](CLI.md) · [Agent](AGENT.md) · [TUI](TUI.md)
 ### Coin choice
 
 In automatic mode the engine ranks the coins this computer can mine by hashrate × network
-reward per hash × price, net of pool and miner fees, and mines the best one. Hashrates are
+reward per hash × price, net of pool and miner fees and, when a kWh has a price, of the
+electricity the coin takes (its own measured draw, else that of a coin with the same algorithm,
+else the highest seen on that device), and mines the best one. Hashrates are
 measured on this PC once a coin has run; before that, GPU coins use the expected hashrate of
 the GPU model from `crates/erebor-core/gpu-hashrates.json` (refreshed by
 `scripts/update-gpu-hashrates.mjs`). It re-checks every 30 minutes and switches only with a
-clear margin. Market data comes from WhatToMine, Kryptex pool stats and CoinGecko.
+clear margin (10% of what the current coin brings in). Market data comes from WhatToMine, Kryptex pool stats and CoinGecko.
+
+The normal speed of a coin moves slowly and never learns from a slowdown: below 90% it is
+frozen, below 70% for 5 minutes the miner restarts once, and after half an hour an alert says so.
+It starts over with another miner version, power limit or intensity. A measured speed under half
+of the model's expected one is flagged and not used to rule the coin out: it is measured again.
 
 ### Earnings
 
@@ -129,27 +136,25 @@ configs), `miner.pid`, `engine.lock`, `agent.sock`, `agent.log`.
 ```text
  Desktop app ─┐                                     ┌─ erebor-agent (PC/server/rig) ── engine ── miners
  erebor CLI  ─┼─ controller (Fleet) ── TLS 7420 ────┤
-              │   controller.db, remote/ identity    └─ erebor-agent (gateway) ── CGMiner API ── ASICs
-              └─ this PC (in-process engine / local agent)      direct ── CGMiner API 4028 ── ASICs
+              │   controller.db, remote/ identity
+              └─ this PC (in-process engine / local agent)
 ```
 
-| Module | Role |
-|---|---|
-| `remote` | Protocol v1: identity (self-signed cert), pinned TLS 1.3 both ways, pairing proofs, trust list, audit log, line framing |
-| `remote::server` | Agent side: allowed commands (dispatches to `rpc::call` and `ipc::control_via`), event stream, ASIC gateway, discovery, rate limiting |
-| `remote::client` | Controller side: `Link` (pinned connection), `pair`, `discover` |
-| `controller/` | `Fleet` (`mod.rs`), split by job: `registry` (devices, groups, tags, profiles, export/import), `live` (connections, streams, ASIC polling), `rows` (table and totals), `ops` (bulk operations, profiles), `history` (samples, events, alerts), `commands` (`fleet_*` dispatcher). SQLite `controller.db` with versioned migrations and foreign keys |
-| `asic` / `asic_sim` | CGMiner/BMMiner/btminer adapters with capability detection; simulators |
-| `fleet` | Shared models: device identity, `Snapshot`, `Telemetry` |
+| Module           | Role                                                                                                                                                                                                                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `remote`         | Protocol v1: identity (self-signed cert), pinned TLS 1.3 both ways, pairing proofs, trust list, audit log, line framing                                                                                                                                                                             |
+| `remote::server` | Agent side: allowed commands (dispatches to `rpc::call` and `ipc::control_via`), event stream, discovery, rate limiting                                                                                                                                                                             |
+| `remote::client` | Controller side: `Link` (pinned connection), `pair`, `discover`                                                                                                                                                                                                                                     |
+| `controller/`    | `Fleet` (`mod.rs`), split by job: `registry` (devices, export/import), `live` (connections, streams), `rows` (table and totals), `ops` (bulk operations), `history` (samples, events, alerts), `commands` (`fleet_*` dispatcher). SQLite `controller.db` with versioned migrations and foreign keys |
+| `fleet`          | Shared models: device identity, `Snapshot`, `Telemetry`                                                                                                                                                                                                                                             |
 
 Choices: std threads like the rest of the core (no async runtime): one stream thread per
-agent (256 KiB stack), bulk operations with 8 workers, ASIC reads in parallel. JSON lines
+agent (256 KiB stack), bulk operations with 8 workers. JSON lines
 over TLS instead of HTTP/WebSocket: one framing for requests and events, documented in
 [PROTOCOL.md](PROTOCOL.md) with the REST equivalents. The controller lives in whichever
 process asks (desktop app with background work; the CLI one-shot), sharing the same
 database and certificate.
 
-Measured (`load_many_devices`, release build, Apple M-series): 200 simulated ASICs polled
-over TCP in ~55 ms, table + totals for 200 devices in ~1 ms; 720 000 samples (500 devices ×
+Measured (`load_many_devices`, release build, Apple M-series): table + totals for 200 devices in ~1 ms; 720 000 samples (500 devices ×
 24 h) compacted to ~24 000 rows / 3.5 MB; a 30-day fleet history query ~2 s on that raw data.
 Agent idle: ~10 MB RSS, ~0% CPU.

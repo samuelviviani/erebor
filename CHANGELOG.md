@@ -4,6 +4,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+- A new desktop interface. Three places instead of eight menu entries: Computers shows today on one line per computer (what it mined, what it will by its own rules, the electricity price and what the day leaves), with the picked computer's controls beside it; Earnings has a bar for each day of the month, with every computer's revenue and electricity; Coins compares what each coin leaves on each computer. All settings are in one place, in four tabs.
+- Antivirus: the app explains calmly why every miner gets flagged, and when an antivirus blocks one (also long after setup) it notifies you and the Dashboard unblocks it: Defender exclusion, verified download again, mining resumes. Other antivirus products get their own steps and the folder to allow.
+- The automatic coin choice counts electricity: it ranks coins by what is left after the energy they take, and switches when the gain is worth 10% of what the current coin brings in. Without an energy price nothing changes.
+- A slowdown no longer becomes the normal speed: the reference stays, the miner restarts once, and a drop that lasts half an hour is reported, also above 70%.
+- A speed far below what the card usually does (clocks locked for another coin) is flagged and no longer rules the coin out; `erebor coins remeasure` or the coin's sheet measures it again.
+- Cancelling the power search puts the previous limit back at once.
+- Administrator rights are asked for when needed: setting a power limit, starting the search or starting to mine with a limit asks for the permission there and then (Linux), and a limit allowed later applies without a restart.
+- `erebor gpu`, `gpu limit` and `gpu tune`; `erebor coins` shows the coins this computer can mine, best first, and sums up the others by reason; `erebor status` and the console say when mining is slow, waiting or ignoring the limit. Every error is a sentence with its fix, never a bare code.
+- `E` in the console changes the graphics card's level too.
+- SRBMiner 3.9.9.
+- One name per computer: the one in the list is also its name on the pool (letters and digits). A pool name chosen before becomes the computer's name if that was never changed.
+- What a computer is (PC, server, rig) is worked out from its hardware: the type to choose and `devices add --kind` are gone.
+- "Mine now" when a rule makes mining wait: it ignores the rules for 1 to 24 hours, then they count again. Computers with an older Erebor need the update first.
+
+Simpler, with less that was never tried on real hardware:
+
+- Four coins, the ones that earn the most on current hardware: Pearl, Quantus and Conflux on the graphics card, Monero on the processor. The others and cpuminer-opt are gone; a saved choice of one returns to automatic, its wallet and pool are dropped from the settings.
+- ASIC support is removed: it was never tested on a real machine. ASICs already in the device list disappear with their history, and their saved logins are deleted.
+- Device groups, tags and mining profiles are removed (`erebor groups`, `erebor profiles`, `--group`, `devices tag`, CSV import, "Change settings" on a selection). Pick a computer to change its settings; all of them can be started or stopped at once.
+- Smart plug readings and the winter heating credit are removed. Time-of-use prices, dynamic tariffs and solar stay.
+
 ## [0.3.0] - 2026-12-05
 
 - One field for payouts: a Kryptex ID or any address. Erebor works out whether it is the main payout (BTC, or LTC/DOGE/USDT via unMineable) or the wallet of the coin to mine, and asks which coin when a format fits several.
@@ -79,6 +100,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 ## [0.1.8] - 2026-11-27
 
 ### Added
+
 - System notifications (macOS, Windows, Linux) for problems: miner crashed or not responding, overheating, hashrate drops, pool failover, and on other devices offline, not authorized, miner stopped, high temperature or power, rejected shares. Also while Erebor sits in the tray; not while its window is in front (the app shows them) or in demo mode.
 - Device management: Erebor Desktop and the CLI manage other computers, servers, GPU/CPU rigs and ASICs next to this one. First start asks "Start mining" or "Manage devices" (both stay available; Settings → Devices switches the main screen).
 - Remote control for `erebor-agent` (opt-in, `erebor-agent init`): TLS 1.3 with mutually pinned certificates, pairing with a one-time 10-minute code (`erebor-agent pair`), revocation, key rotation, audit log, rate limiting, timestamped requests, LAN discovery that can be turned off. Mining stays on each device when the controller is closed.
@@ -96,6 +118,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 - Notifications page in the sidebar (with an unread badge): this computer's problems and the other devices' alerts in one list, plus where they are sent (desktop notifications, quiet hours, monthly summary, Telegram, with a test that sends a real system notification) and, with devices, when they are raised.
 
 ### Changed
+
 - Sidebar order: Home, Coins & wallets, This computer (was "Computer"), Energy, Devices, Earnings. Groups and mining profiles are tabs of Devices instead of separate sections.
 - Devices: one chart with axes and a hover readout, driven by tabs that show the current power, net, revenue, electricity, temperature and hashrate per algorithm (replaces the tiles and small charts); online/offline/mining/problem counts sit in the list filters.
 - Earnings: the period written as a sum (mined − electricity = net), running totals in the chart, sessions as a table.
@@ -103,11 +126,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 - The top bar moves the window from any empty spot (double click zooms), also on the first-start screens.
 
 ### Fixed
+
 - Device history no longer drops at the end of every chart: the bucket still filling is left out.
 
 ## [0.1.7] - 2026-11-25
 
 ### Added
+
 - Main payout in Litecoin, Dogecoin or USDT (TRC20) through unMineable, for experienced miners (Coins & wallets › change payout; CLI: `erebor wallet set LTC:…`). Their payout thresholds are far lower than BTC's 0.00075 BTC, so the first payout comes in days.
 - Optional donation in Settings › Support Erebor: 1–3% of mining time on top of the 2%, off by default and never charged on past time.
 - Tips can be hidden with ×; a hidden tip comes back only when the advice changes.
@@ -132,6 +157,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 - Visible updates: at launch an available update installs behind a progress screen; while running, a card with the release notes and "Update now" plus a system notification. Mining interrupted by an update resumes in the new version. Release notes come from this changelog.
 
 ### Changed
+
 - Home figures (month estimate, per day, BTC collected) roll digit by digit to each new value (NumberFlow).
 - Power use is the measured draw of the hardware that mines (summed GPUs for GPU coins); the manual "estimated watts" setting is gone and the static power tile left the Home page.
 - Updates download quietly and install only while not mining; during mining a small "ready · Restart" pill replaces the banner.
@@ -140,6 +166,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 - Code cleanup: unused functions, translations, help entries and a dependency removed.
 
 ### Fixed
+
 - Erebor's 2% on coins unMineable doesn't list (Zephyr, Tari RandomX, OctaSpace, ASIC coins) now goes through unMineable with the same algorithm instead of being skipped.
 - Coins & wallets: coins you can mine come first, then the ones that only need a wallet, then the ones this PC can't mine; the "add wallet" button no longer overflows its row.
 - Home: the BTC balance stays on the right and on one line, whatever its digits.
@@ -151,42 +178,50 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 ## [0.1.6] - 2026-11-24
 
 ### Added
+
 - CLI: `erebor config` (every setting: `get`, `set`), `erebor coins` (coins with hashrate and estimated earnings, `coins set`), `erebor logs [-f]`. No hidden commands in `erebor --help`.
 - One-command install: `curl -fsSL …/scripts/install.sh | sh` downloads the release binary and checks its SHA-256 (Rust no longer needed; `--from-source` to build).
 - Snapshot: `earnings.energyCostPerDay` and `earnings.netPerDay`.
 - Tidier releases: update signatures live in `latest.json` (the CLI's too) instead of a `.sig` file per download; release notes have a download table.
 
 ### Changed
+
 - Terminal dashboard: the logo shows only at start; compact screen with mining, net earnings, a device table (temperature, power, load) and the log.
 - Terminal setup: every option in sections (coin, CPU threads, worker, electricity price, safety, miners, startup), with a summary and a final confirmation.
 
 ## [0.1.5] - 2026-11-24
 
 ### Fixed
+
 - Erebor fee: time mined with a version without an active fee is no longer charged after updating (it caused a long block of mining for the project right after the update).
 
 ## [0.1.4] - 2026-11-24
 
 ### Fixed
+
 - Windows: when the antivirus blocks the miner during install, the app now says so and explains how to allow it, instead of showing "Access denied (os error 5)".
 - Initial setup stuck after a failed miner install: there is now a "Retry" button.
 
 ## [0.1.3] - 2026-11-24
 
 ### Added
+
 - New SHA-256-verified miners: lolMiner (GPU: Alephium, Conflux, Nexa, Kaspa, Tari) and cpuminer-opt (CPU, Windows only: SHA-256 and Scrypt). Every Kryptex pool coin a computer can mine, with icons.
 - Miners update themselves to the latest verified build (can be turned off).
 
 ### Changed
+
 - English is the default language; README rewritten.
 - Payouts through a Kryptex account only (other options to come).
 
 ### Removed
+
 - Remote access and `erebor-node`: Erebor works only on the local computer.
 
 ## [0.1.2] - 2026-11-23
 
 ### Added
+
 - `erebor power eco|balanced|max`: how much CPU mining uses; while mining, the miner restarts with the new level.
 - Coloured terminal output (help, status, doctor, setup); colours turn off outside a terminal or with `NO_COLOR`. Help reordered: main commands on top, the rest under "More commands".
 - Automatic updates: the desktop app (Tauri updater, with an "Update" banner if it fails) and the CLI (`erebor update`, and hourly from the agent, restarting into the new version and resuming mining). Signed CLI binaries in the releases.
@@ -195,14 +230,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 - Simpler CLI: `erebor` opens the dashboard, `erebor start` / `erebor stop`, the agent starts by itself when needed, help with examples.
 
 ### Changed
+
 - No more fee acceptance inside the software (engine, `erebor consent`, setup, app welcome screen): fees and terms are described on the website and in the README. Status and dashboard still show the dev fee live.
 
 ### Fixed
+
 - NVIDIA/AMD GPU never used by the CLI: `gpu_mining_supported` was always false, so the setup didn't install SRBMiner. The setup now installs it when a supported GPU is present, and `erebor doctor` reports an unused GPU.
 
 ## [0.1.0] - 2026-11-23
 
 ### Added
+
 - pnpm + Cargo monorepo: `erebor-core`, Tauri 2 app, Next.js website.
 - XMRig integration: JSON config, child process, loopback API, pause/resume, hot pool switch, offline benchmark, install from a SHA-256 manifest.
 - GPU mining (NVIDIA/AMD, Windows and Linux) with SRBMiner-MULTI 3.8.8 pinned by SHA-256: Pearl, Ethereum Classic, EthereumPoW, Ergo, Ravencoin, Xelis on Kryptex.
@@ -221,6 +259,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 - CI (lint, typecheck, tests, build, audit).
 
 ### Changed
+
 - Kryptex is the default pool: mine with a Kryptex ID (`krx…`, credited in BTC on the account).
 - Erebor fee: 2% of effective mining time, in 2-minute blocks, to the project's Kryptex account with a single `erebor` worker.
 - Three-step onboarding (where earnings go → automatic PC setup → ready); pool, miner and performance moved to Settings.

@@ -21,6 +21,12 @@ pub(super) fn mining(dir: &Path, cmd: MiningCmd, json: bool) -> Result<(), Fail>
         MiningCmd::Restart(_) => Action::Restart,
         MiningCmd::Status(_) => unreachable!(),
     };
+    // A limit set earlier but never allowed: asked now, when it would start to matter.
+    if matches!(action, Action::Start | Action::Restart)
+        && load_config(dir)?.performance.gpu_power_limit_w.is_some()
+    {
+        admin::gpu_power(json);
+    }
     let o = match ipc::control(dir, action) {
         // Nothing runs in the background, so nothing is mining.
         Err(e) if e == "agent_unreachable" && action == Action::Stop => {
@@ -89,22 +95,12 @@ pub(super) fn power(dir: &Path, level: Option<onboard::Perf>, json: bool) -> Res
         None => load_config(dir)?,
         Some(l) => {
             let mut c = load_config_live(dir)?;
-            c.performance.preset = l.into();
-            c.performance.gpu_preset = l.into();
-            // Max is full stock power: a limit left by the efficiency search would cap it.
-            if l == onboard::Perf::Performance {
-                c.performance.gpu_power_limit_w = None;
-            }
+            c.performance.set_level(l.into());
             save_config(dir, &c)?
         }
     };
     let p = &c.performance;
-    let name = match p.preset {
-        Preset::Eco => "eco",
-        Preset::Balanced => "balanced",
-        Preset::Performance => "max",
-        Preset::Custom => "custom",
-    };
+    let name = fmt::preset(p.preset);
     let (threads, _) = p.limits();
     let gpu = p.gpu_percent();
     let snap = ipc::snapshot(dir).ok();
@@ -199,7 +195,6 @@ pub(super) fn miner_install(dir: &Path, kind: Kind, json: bool) -> Result<(), Fa
         Kind::Xmrig => MinerKind::Xmrig,
         Kind::Srbminer => MinerKind::Srbminer,
         Kind::Lolminer => MinerKind::Lolminer,
-        Kind::Cpuminer => MinerKind::Cpuminer,
     };
     install_wait(dir, mk, !json)?;
     let c = load_config(dir)?;

@@ -31,7 +31,7 @@ import {
   PayoutChoice,
   type Destination,
 } from "../components/PayoutChoice";
-import { DefenderConsent, JobProgress, MinerSetup } from "../components/shared";
+import { AntivirusCard, JobProgress, MinerSetup } from "../components/shared";
 import { Button, cx, Field, IconTile, Input, Segmented } from "../components/ui";
 import { api, type AppConfig, type HardwareInfo } from "../lib/api";
 import { shortAddress } from "../lib/format";
@@ -79,6 +79,10 @@ export default function Onboarding() {
   // XMRig for the CPU, plus SRBMiner when there is a usable GPU and a Kryptex ID.
   const tried = useRef<Set<string>>(new Set());
   const [attempt, setAttempt] = useState(0); // "Retry" after a failed install
+  const retry = () => {
+    tried.current.clear();
+    setAttempt((n) => n + 1);
+  };
   // Windows: installing before the Defender choice would get the miner quarantined.
   const waitDefender =
     !!info?.platform.startsWith("windows") && !live.defenderAllowed && !skipDefender;
@@ -142,7 +146,7 @@ export default function Onboarding() {
     try {
       await saveConfig({ ...draft, defaultView: "devices", mineHere: false });
       setSetupLocal(false);
-      setPage("devices");
+      setPage("dashboard");
     } catch (e) {
       toastError(e);
     } finally {
@@ -177,7 +181,7 @@ export default function Onboarding() {
     <div className="flex min-h-full">
       <aside
         onMouseDown={moveWindow}
-        className="relative hidden w-[340px] shrink-0 flex-col overflow-hidden border-r border-line bg-sidebar p-8 lg:flex"
+        className="sticky top-0 hidden h-dvh w-[340px] shrink-0 flex-col self-start overflow-hidden border-r border-line bg-surface p-8 lg:flex"
       >
         <div className="relative flex items-center gap-2.5">
           <Logo className="h-9 w-auto" />
@@ -290,10 +294,10 @@ export default function Onboarding() {
                     <ul className="divide-y divide-line border-y border-line">
                       {(
                         [
-                          [Compass, "text-[#0a84ff]", "onb.welcome.f1"],
-                          [ShieldCheck, "text-[#30d158]", "onb.welcome.f2"],
-                          [Receipt, "text-[#ff9f0a]", "onb.welcome.f3"],
-                          [Power, "text-[#ff453a]", "onb.welcome.f4"],
+                          [Compass, "text-muted", "onb.welcome.f1"],
+                          [ShieldCheck, "text-muted", "onb.welcome.f2"],
+                          [Receipt, "text-muted", "onb.welcome.f3"],
+                          [Power, "text-muted", "onb.welcome.f4"],
                         ] as const
                       ).map(([Icon, tone, key]) => (
                         <li key={key} className="flex items-start gap-4 py-4">
@@ -332,7 +336,7 @@ export default function Onboarding() {
                     {t("onb.ownLater")}
                   </button>
                 )}
-                <Field label={t("settings.worker")} hint={t("settings.worker.desc")}>
+                <Field label={t("day.name")} hint={t("day.name.hint")}>
                   <Input
                     value={draft.pool.worker}
                     maxLength={32}
@@ -359,7 +363,7 @@ export default function Onboarding() {
                 title={t("onb.pc.title")}
                 sub={pcReady ? t("onb.pc.ready") : t("onb.pc.desc")}
               >
-                <DefenderConsent onSkip={() => setSkipDefender(true)} />
+                <AntivirusCard before onSkip={() => setSkipDefender(true)} onRetry={retry} />
                 <ol className="space-y-2">
                   <Task
                     done={!!hw}
@@ -376,14 +380,8 @@ export default function Onboarding() {
                   />
                 </ol>
                 {!pcReady && <JobProgress />}
-                {!pcReady && job?.done && job.error && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      tried.current.clear();
-                      setAttempt((n) => n + 1);
-                    }}
-                  >
+                {!pcReady && job?.done && job.error && job.error !== "blocked_by_antivirus" && (
+                  <Button variant="ghost" onClick={retry}>
                     {t("computer.retry")}
                   </Button>
                 )}

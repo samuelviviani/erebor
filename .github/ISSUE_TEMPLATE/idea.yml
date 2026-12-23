@@ -19,4 +19,4 @@ body:
     id: setup
     attributes:
       label: Your setup
-      description: Optional. How many computers, rigs or ASICs, and which ones.
+      description: Optional. How many computers or rigs, and which ones.

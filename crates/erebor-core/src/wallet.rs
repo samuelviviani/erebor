@@ -94,12 +94,6 @@ pub fn payout_blocker(
     }
     let payout = payout_kind(main);
     let unmineable = via_unmineable(payout);
-    if coin.host.is_none() && !(unmineable && coin.unmineable_host.is_some()) {
-        return Some("own_wallet_required");
-    }
-    if unmineable && coin.unmineable_host.is_none() {
-        return Some("not_on_unmineable");
-    }
     if coin.own_endpoint() && payout != Some(AddressKind::Kryptex) && !unmineable {
         return Some("kryptex_or_btc_required");
     }
@@ -278,20 +272,9 @@ pub fn validate_coin_address(coin: &str, input: &str) -> Result<(), WalletError>
     if s.is_empty() {
         return Err(WalletError::Empty);
     }
-    let hex64 = s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
-    // Iron Fish public addresses are 64 hex characters.
-    if coin == "IRON" {
-        return if hex64 {
-            Ok(())
-        } else {
-            Err(WalletError::UnknownPrefix)
-        };
-    }
-    // 64-hex strings aren't addresses for these coins (the generic fallback would accept them).
-    if s.contains(char::is_whitespace) || hex64 {
+    if s.contains(char::is_whitespace) {
         return Err(WalletError::UnknownPrefix);
     }
-    let alnum = |t: &str| t.bytes().all(|b| b.is_ascii_alphanumeric());
     let ok = match coin {
         "XMR" => return validate_mainnet_address(s).map(|_| ()),
         "PRL" => {
@@ -301,25 +284,29 @@ pub fn validate_coin_address(coin: &str, input: &str) -> Result<(), WalletError>
                     .bytes()
                     .all(|b| b"023456789acdefghjklmnpqrstuvwxyz".contains(&b))
         }
-        "XEL" => {
-            s.len() > 4
-                && s.starts_with("xel:")
-                && s[4..]
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        // Kryptex's guide: "qz…", an SS58 (base58) address.
+        "QUANTUS" => {
+            (40..=64).contains(&s.len())
+                && s.starts_with("qz")
+                && s.bytes().all(|b| ALPHABET.contains(&b))
         }
-        "ERG" => s.len() == 51 && s.starts_with('9') && alnum(s),
-        "RVN" => (34..=35).contains(&s.len()) && s[..1].eq_ignore_ascii_case("r") && alnum(s),
-        "ETC" | "ETHW" => {
-            s.len() == 42 && s.starts_with("0x") && s[2..].bytes().all(|b| b.is_ascii_hexdigit())
+        // `cfx:…` (base32), or the older hex form of a user address (0x1…).
+        "CFX" => {
+            let low = s.to_ascii_lowercase();
+            match low.strip_prefix("cfx:") {
+                Some(a) => {
+                    a.len() >= 42
+                        && a.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b".:".contains(&b))
+                }
+                None => {
+                    low.len() == 42
+                        && low.starts_with("0x1")
+                        && low[2..].bytes().all(|b| b.is_ascii_hexdigit())
+                }
+            }
         }
-        // Other coins: a plausible public address (letters, digits, `:` prefixes like
-        // `kaspa:`); the pool rejects anything else on the first share.
-        _ => {
-            (20..=128).contains(&s.len())
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b':' || b == b'_')
-        }
+        _ => false,
     };
     if ok {
         Ok(())
@@ -328,13 +315,8 @@ pub fn validate_coin_address(coin: &str, input: &str) -> Result<(), WalletError>
     }
 }
 
-/// Coins whose address format `validate_coin_address` checks for real; the others share
-/// a loose fallback, so an address there only tells "one of them".
-const CHECKED_COINS: &[&str] = &["IRON", "XMR", "PRL", "XEL", "ERG", "RVN", "ETC", "ETHW"];
-
 /// What one pasted string is: the main payout (`payout` set, `wallet` normalised, e.g.
-/// `LTC:` added to a bare Litecoin address) or a wallet for the coins it fits (`coins`;
-/// more than one when the format can't tell them apart).
+/// `LTC:` added to a bare Litecoin address) or a wallet for the coins it fits (`coins`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Recognised {
     pub wallet: String,
@@ -369,25 +351,11 @@ pub fn recognise(input: &str) -> Result<Recognised, WalletError> {
     if lower.starts_with("krx") || lower.starts_with("bc1") {
         return validate_user_payout(s).map(|i| payout(s.to_string(), i.kind));
     }
-    let fits = |checked: bool| -> Vec<&'static str> {
-        crate::coins::COINS
-            .iter()
-            .filter(|c| !c.asic && CHECKED_COINS.contains(&c.id) == checked)
-            .filter(|c| validate_coin_address(c.id, s).is_ok())
-            .map(|c| c.id)
-            .collect()
-    };
-    let mut coins = fits(true);
-    if coins.is_empty() {
-        coins = fits(false);
-        // `kaspa:…`, `nexa:…`, `cfx:…`: the prefix names the coin.
-        if let Some((p, _)) = s.split_once(':') {
-            coins.retain(|id| {
-                crate::coins::find(id)
-                    .is_some_and(|c| c.id.eq_ignore_ascii_case(p) || c.name.eq_ignore_ascii_case(p))
-            });
-        }
-    }
+    let coins: Vec<&'static str> = crate::coins::COINS
+        .iter()
+        .filter(|c| validate_coin_address(c.id, s).is_ok())
+        .map(|c| c.id)
+        .collect();
     if coins.is_empty() {
         return Err(WalletError::UnknownPrefix);
     }
@@ -679,16 +647,16 @@ mod tests {
         let prl = format!("prl1p{}", "q".repeat(58));
         assert!(validate_coin_address("PRL", &prl).is_ok());
         assert!(validate_coin_address("PRL", "prl1pbad").is_err());
-        assert!(validate_coin_address("ETC", &format!("0x{}", "a1".repeat(20))).is_ok());
-        assert!(validate_coin_address("ETC", "0x123").is_err());
-        assert!(validate_coin_address("XEL", "xel:abc123").is_ok());
-        assert!(validate_coin_address("XEL", "XEL:ABC").is_err());
-        assert!(validate_coin_address("ERG", &format!("9{}", "f".repeat(50))).is_ok());
-        assert!(validate_coin_address("RVN", &format!("R{}", "a".repeat(33))).is_ok());
-        assert!(validate_coin_address("IRON", &"a1".repeat(32)).is_ok());
-        assert!(validate_coin_address("IRON", "not-hex").is_err());
+        let cfx = format!("cfx:aa{}", "k".repeat(40));
+        assert!(validate_coin_address("CFX", &cfx).is_ok());
+        assert!(validate_coin_address("CFX", &format!("0x1{}", "a1".repeat(19) + "b")).is_ok());
+        assert!(validate_coin_address("CFX", &format!("0x5{}", "a1".repeat(19) + "b")).is_err());
+        let qz = format!("qz{}", "k".repeat(46));
+        assert!(validate_coin_address("QUANTUS", &qz).is_ok());
+        assert!(
+            validate_coin_address("QUANTUS", "0x52908400098527886E0F7030069857D2E4169EE7").is_err()
+        );
         assert!(validate_coin_address("PRL", "not an address").is_err());
-        assert!(validate_coin_address("KAS", &"a".repeat(64)).is_err());
         assert!(validate_coin_address("BTC", "anything").is_err());
     }
 
@@ -704,13 +672,10 @@ mod tests {
         assert_eq!(ltc.payout, Some(AddressKind::Converted));
         // Coins paid in themselves: the wallet of the coin it fits.
         assert_eq!(r(XMRIG_DONATION).coins, ["XMR"]);
-        assert_eq!(r("RKvyqwMqN6vVdTUsc9C4VtA8e1y6XtTdqG").coins, ["RVN"]);
-        assert_eq!(
-            r("0x52908400098527886E0F7030069857D2E4169EE7").coins,
-            ["ETC", "ETHW"]
-        );
-        let kas = "kaspa:qr0lr4ml9fn3chekrqmjdkergxl93l4wrk3dankcgvjq776s9wn9jkdskewva";
-        assert_eq!(r(kas).coins, ["KAS"]);
+        assert_eq!(r(&format!("cfx:aa{}", "k".repeat(40))).coins, ["CFX"]);
+        assert_eq!(r(&format!("qz{}", "k".repeat(46))).coins, ["QUANTUS"]);
+        // A coin Erebor doesn't mine: refused, not guessed.
+        assert!(recognise("0x52908400098527886E0F7030069857D2E4169EE7").is_err());
         // Meant as Bitcoin but broken: the Bitcoin error, not a guess at another coin.
         assert!(recognise("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlX").is_err());
         assert_eq!(recognise("  "), Err(WalletError::Empty));

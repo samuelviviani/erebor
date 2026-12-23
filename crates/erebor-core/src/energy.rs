@@ -1,5 +1,5 @@
 //! What a kWh costs right now: the user's own price bands, the share covered by solar
-//! surplus (valued at the feed-in price) and the heat credit in the heating months.
+//! surplus (valued at the feed-in price).
 //! Only numbers the user entered or a meter measured: nothing is guessed.
 
 use crate::config::{Energy, Solar};
@@ -83,14 +83,12 @@ pub fn solar_share(export_w: f64, mining_w: Option<f64>, mining: bool) -> f64 {
 pub fn effective_price(
     grid: Option<f64>,
     solar: Option<(f64, f64)>, // (share covered, feed-in price)
-    heat_credit_percent: u8,
 ) -> Option<f64> {
-    let price = match solar {
+    Some(match solar {
         Some((share, feed_in)) if share >= 1.0 => feed_in,
         Some((share, feed_in)) => share * feed_in + (1.0 - share) * grid?,
         None => grid?,
-    };
-    Some(price * (1.0 - f64::from(heat_credit_percent.min(100)) / 100.0))
+    })
 }
 
 /// Exported watts from the configured meter (positive = exporting).
@@ -99,8 +97,8 @@ pub fn read_solar(s: &Solar) -> Result<f64, String> {
     Ok(if s.export_positive { w } else { -w })
 }
 
-/// One number from a JSON endpoint (meter, plug): Home Assistant, Shelly, …
-pub fn read_number(url: &str, token: &str, path: &str) -> Result<f64, String> {
+/// One number from a JSON endpoint: Home Assistant, Shelly, an inverter…
+fn read_number(url: &str, token: &str, path: &str) -> Result<f64, String> {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(4))
         .build();
@@ -164,18 +162,9 @@ mod tests {
         // Mining 200 W and importing 100 W: half covered.
         assert_eq!(solar_share(-100.0, Some(200.0), true), 0.5);
         assert_eq!(solar_share(-10.0, None, false), 0.0);
-        assert_eq!(
-            effective_price(Some(0.30), Some((0.5, 0.10)), 0),
-            Some(0.20)
-        );
-        assert_eq!(effective_price(None, Some((1.0, 0.10)), 0), Some(0.10));
-        assert_eq!(effective_price(None, Some((0.5, 0.10)), 0), None);
-    }
-
-    #[test]
-    fn heat_credit_lowers_the_price() {
-        assert_eq!(effective_price(Some(0.30), None, 100), Some(0.0));
-        assert!((effective_price(Some(0.30), None, 50).unwrap() - 0.15).abs() < 1e-12);
+        assert_eq!(effective_price(Some(0.30), Some((0.5, 0.10))), Some(0.20));
+        assert_eq!(effective_price(None, Some((1.0, 0.10))), Some(0.10));
+        assert_eq!(effective_price(None, Some((0.5, 0.10))), None);
     }
 
     #[test]

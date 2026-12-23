@@ -6,10 +6,10 @@ to the user's Kryptex account. Per-coin hosts and ports are in the coin catalog
 catalog is in `crates/erebor-core/src/pools.rs`. **Re-check every entry on the pool's website
 before each release.**
 
-| Id | Host | Port | TLS | Fee | API | Notes |
-|---|---|---|---|---|---|---|
+| Id                | Host                                               | Port | TLS                        | Fee                               | API                                                      | Notes                                                                                              |
+| ----------------- | -------------------------------------------------- | ---- | -------------------------- | --------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | kryptex (default) | xmr.kryptex.network (XMR; other coins per catalog) | 7029 | no (TLS port undocumented) | 1% PPS+ for most coins (Pearl 3%) | no public per-account API: the balance is on kryptex.com | Login `krxID/worker`. Pool fees per coin are read from `pool.kryptex.com/<coin>/api/v1/pool/stats` |
-| supportxmr | pool.supportxmr.com | 443 | yes | 0.6% | nodejs-pool `https://www.supportxmr.com/api` | Monero address only (min payout 0.3 XMR) |
+| supportxmr        | pool.supportxmr.com                                | 443  | yes                        | 0.6%                              | nodejs-pool `https://www.supportxmr.com/api`             | Monero address only (min payout 0.3 XMR)                                                           |
 
 ## nodejs-pool API
 

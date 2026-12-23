@@ -56,16 +56,71 @@ pub fn earnings(s: &erebor_core::fleet::Snapshot) -> String {
     earnings_over(s, 1.0).map_or(NA.into(), |v| format!("{v} / day (estimate)"))
 }
 
-/// "balanced · 50% of threads".
-pub fn performance(p: &erebor_core::config::Performance) -> String {
+pub fn preset(p: erebor_core::config::Preset) -> &'static str {
     use erebor_core::config::Preset;
-    let name = match p.preset {
+    match p {
         Preset::Eco => "eco",
         Preset::Balanced => "balanced",
         Preset::Performance => "max",
         Preset::Custom => "custom",
-    };
-    format!("{name} · {}% of threads", p.limits().0)
+    }
+}
+
+/// "balanced · 50% of threads".
+pub fn performance(p: &erebor_core::config::Performance) -> String {
+    format!("{} · {}% of threads", preset(p.preset), p.limits().0)
+}
+
+/// "eco · GPU at 25% · 160 W limit".
+pub fn gpu_performance(p: &erebor_core::config::Performance) -> String {
+    let limit = p
+        .gpu_power_limit_w
+        .map_or("stock power".into(), |w| format!("{w} W limit"));
+    format!(
+        "{} · GPU at {}% · {limit}",
+        preset(p.gpu_preset),
+        p.gpu_percent()
+    )
+}
+
+/// Per day after electricity when known, else before it (one `coin_options` entry).
+pub fn day_value(o: &serde_json::Value) -> Option<f64> {
+    o["netPerDay"]
+        .as_f64()
+        .or_else(|| o["valuePerDay"].as_f64())
+}
+
+/// A background job, as a person reads it.
+pub fn job(kind: &str) -> &'static str {
+    match kind {
+        "install" => "installing the miner",
+        "tune" => "finding the best power limit",
+        _ => "benchmark",
+    }
+}
+
+/// What makes this computer earn less than it could right now, and what to do about it.
+pub fn slowed(s: &erebor_core::fleet::Snapshot) -> Option<(String, Option<&'static str>)> {
+    if let Some((set, now)) = s.gpu_power_limit_w.zip(s.gpu_power_enforced_w) {
+        return Some((
+            format!("the card runs at {now:.0} W, not at the {set} W you set"),
+            Some("erebor gpu allow"),
+        ));
+    }
+    let p = s.slow_percent?;
+    Some((
+        format!("mining at {p:.0}% of its normal speed"),
+        Some("check heat, the screen and other programs using the card"),
+    ))
+}
+
+/// Why mining is on but waiting (`Snapshot::held`).
+pub fn held(reason: &str) -> &'static str {
+    match reason {
+        "in_use" => "waiting: the computer is in use",
+        "app" => "waiting: a program you listed is running",
+        _ => "waiting: it would lose money at the current electricity price",
+    }
 }
 
 pub fn state(state: &str) -> &'static str {
@@ -88,6 +143,7 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
             "the running agent needs to be updated before pairing",
             Some("restart the agent after updating (mining stops), then run: erebor agent setup"),
         ),
+        "not_saved_switched" => ("not saved: another computer was opened meanwhile", None),
         "mining_off_here" => (
             "this computer only manages the others, it does not mine",
             Some("to mine here too: erebor config set mineHere true"),
@@ -154,11 +210,6 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
         "no_gpu" => ("needs a supported GPU", None),
         "platform_unsupported" => ("no miner build for this system", None),
         "kryptex_or_btc_required" => ("needs a Kryptex ID payout", None),
-        "not_on_unmineable" => ("not minable with this payout", None),
-        "own_wallet_required" => (
-            "not on Kryptex: needs your own wallet for this coin",
-            Some("set one: erebor wallet set <ADDRESS> --coin <COIN>"),
-        ),
         "windows_only" => ("Windows only for now", None),
         "invalid_worker" => (
             "worker name: letters, digits, '_' and '-' only, max 32 (EREBOR is reserved)",
@@ -180,6 +231,152 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
             "cannot replace this program (no permission on its folder?)",
             Some("reinstall: sh scripts/install.sh, or run the update as its owner"),
         ),
+        "gpu_power_not_allowed" => (
+            "Erebor may not set the graphics card's power limit yet",
+            Some("allow it once (asks the administrator password): erebor gpu allow"),
+        ),
+        "gpu_power_allow_failed" => (
+            "the permission was not given: nothing was changed",
+            Some("check the password and that nvidia-smi works, then: erebor gpu allow"),
+        ),
+        "gpu_power_user" => (
+            "this user name cannot be used for the permission",
+            Some("run it from your own account, not with sudo"),
+        ),
+        "no_power_limit" => ("no power limit is set", Some("erebor gpu limit <WATTS>")),
+        "invalid_power_limit" => (
+            "the power limit is a number of watts from 30 to 1000, or off",
+            Some("erebor gpu limit 160"),
+        ),
+        "power_limit_not_applied" => (
+            "the card ignores the power limit",
+            Some("let Erebor set it: erebor gpu allow"),
+        ),
+        "tune_needs_gpu_mining" => (
+            "the search needs the graphics card to be mining",
+            Some("erebor start"),
+        ),
+        "tune_needs_power_reading" => (
+            "the card's power draw cannot be read: limits cannot be compared",
+            None,
+        ),
+        "tune_interrupted" => ("the search was stopped: the previous limit is back", None),
+        "linux_only" => ("only needed on Linux", None),
+        "cancelled" => ("cancelled: nothing was changed", None),
+        "blocked_by_antivirus" => (
+            "the antivirus blocked the miner",
+            Some("allow the miners folder in the antivirus, then: erebor miner install"),
+        ),
+        "nothing_to_repair" => ("no blocked miner to download again", None),
+        "pool_api_unavailable" | "no_pool_api" => (
+            "this pool has no public API: see balance and payouts on its website",
+            None,
+        ),
+        "invalid_host" => ("not a valid host name or port", None),
+        "worker_reserved" => (
+            "EREBOR is a reserved worker name",
+            Some("erebor config set pool.worker <NAME>"),
+        ),
+        "kryptex_required" => (
+            "needs a Kryptex ID (krx…)",
+            Some("erebor wallet set <KRYPTEX_ID>"),
+        ),
+        "hot_switch_unsupported" => ("this miner restarts to change pool", None),
+        "miner_unavailable_for_platform" => ("no miner for that coin on that system", None),
+        // Notifications.
+        "notify_not_configured" => (
+            "no notification channel is set",
+            Some("erebor config set notify.telegramToken <TOKEN>   (or notify.webhook <URL>)"),
+        ),
+        "notify_denied" => ("the system blocks Erebor's notifications", None),
+        "telegram_token" => (
+            "Telegram does not recognise the bot token",
+            Some("copy it again from @BotFather"),
+        ),
+        "telegram_chat" => (
+            "Telegram cannot find that chat",
+            Some("open your bot, send it /start, then check the chat id"),
+        ),
+        "telegram_unreachable" => ("Telegram cannot be reached", None),
+        "webhook_unreachable" => ("the webhook cannot be reached", None),
+        // Devices and pairing.
+        "device_not_found" => ("no device with that name", Some("see: erebor devices")),
+        "device_ambiguous" => (
+            "several devices have that name: use the id",
+            Some("see the ids: erebor devices --json"),
+        ),
+        "device_exists" => ("that device is already in the list", None),
+        "device_offline" => ("the device is offline", None),
+        "unauthorized" => (
+            "that computer no longer trusts this one",
+            Some("pair it again: erebor devices add --code <CODE>"),
+        ),
+        "not_paired" => ("not paired yet", Some("erebor devices add --code <CODE>")),
+        "unreachable" => (
+            "the device does not answer",
+            Some("is it on, online and running Erebor?"),
+        ),
+        "address_not_found" => ("that address cannot be found", None),
+        "timeout" => ("the device took too long to answer", None),
+        "connection_lost" => ("connection lost", None),
+        "tls_failed" => ("secure connection failed: is that an Erebor agent?", None),
+        "fingerprint_mismatch" => (
+            "the agent's identity changed since it was paired",
+            Some("if you reinstalled it, remove it and pair it again: erebor devices"),
+        ),
+        "protocol_incompatible" | "agent_update_required" => (
+            "that computer runs a different Erebor version",
+            Some("update it there: erebor update"),
+        ),
+        "clock_skew" => ("the two computers' clocks differ by over 10 minutes", None),
+        "pairing_not_active" => (
+            "no pairing code is active on that computer",
+            Some("on that computer: erebor agent setup"),
+        ),
+        "pairing_failed" => (
+            "wrong pairing code (it stops working after 5 attempts)",
+            Some("get a new one on that computer: erebor agent pair"),
+        ),
+        "pairing_not_found" => (
+            "no computer is showing this code",
+            Some("check the code, and that the other computer is on and online"),
+        ),
+        "pairing_code_invalid" => ("a pairing code has 12 letters and digits", None),
+        "pairing_agent_proof_invalid" => (
+            "that agent could not prove it knows the code, someone may be in between: not paired",
+            None,
+        ),
+        "remote_disabled" | "remote_agent_disabled" => (
+            "remote control is off on that computer",
+            Some("on that computer: erebor agent setup"),
+        ),
+        "cannot_remove_local" => ("this computer cannot be removed from its own list", None),
+        "agent_left" => ("Erebor was closed or the computer turned off", None),
+        "not_allowed_remotely" => ("only possible on that computer itself", None),
+        "no_controller" => (
+            "that computer does not manage devices",
+            Some("start it there: erebor agent start"),
+        ),
+        "local_unavailable" => (
+            "Erebor is not running on this computer",
+            Some("erebor start"),
+        ),
+        "fleet_unavailable" => (
+            "device management could not start (its database)",
+            Some("check the data folder: erebor doctor"),
+        ),
+        "no_local_network" => ("this computer is not on a local network", None),
+        "discovery_disabled" => ("network search is off", None),
+        "not_an_export" => ("that file is not an Erebor device export", None),
+        "invalid_price" => ("price not valid", None),
+        "invalid_settings" => ("settings not valid", None),
+        "invalid_alerts" => ("alert limits out of range", None),
+        "alerts_in_computer_settings" => (
+            "that is set on the computer itself",
+            Some("on that computer: erebor config"),
+        ),
+        "unsupported" => ("not supported by this device", None),
+        "invalid_pool" => ("pool not valid: stratum+tcp://host:port and a user", None),
         "invalid_device_name" => (
             "device name must be 1-64 characters, no control characters",
             None,

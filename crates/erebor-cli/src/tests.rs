@@ -9,7 +9,7 @@ fn command_line_parses() {
         p(&["status", "--json"]).unwrap(),
         Cli {
             json: true,
-            cmd: Some(Cmd::Status),
+            cmd: Some(Cmd::Status(_)),
             ..
         }
     ));
@@ -68,7 +68,32 @@ fn command_line_parses() {
         p(&["dashboard"]).unwrap().cmd.unwrap(),
         Cmd::Monitor
     ));
-    assert!(matches!(p(&["start"]).unwrap().cmd.unwrap(), Cmd::Start));
+    assert!(matches!(p(&["start"]).unwrap().cmd.unwrap(), Cmd::Start(t) if !t.is_set()));
+    // Other devices straight from the everyday commands.
+    assert!(matches!(
+        p(&["restart", "--device", "rig"]).unwrap().cmd.unwrap(),
+        Cmd::Restart(t) if t.devices == ["rig"]
+    ));
+    assert!(matches!(
+        p(&["stop", "-d", "a", "-d", "b"]).unwrap().cmd.unwrap(),
+        Cmd::Stop(t) if t.devices == ["a", "b"]
+    ));
+    assert!(matches!(p(&["status", "--all"]).unwrap().cmd.unwrap(), Cmd::Status(t) if t.all));
+    assert!(matches!(
+        p(&["logs", "rig-07"]).unwrap().cmd.unwrap(),
+        Cmd::Logs {
+            device: Some(_),
+            follow: false
+        }
+    ));
+    assert!(p(&["logs", "rig-07", "-f"]).is_err());
+    // The old spelling still works for scripts.
+    assert!(matches!(
+        p(&["mining", "start", "--all"]).unwrap().cmd.unwrap(),
+        Cmd::Mining { action: MiningCmd::Start(t) } if t.all
+    ));
+    assert!(!needs_engine(&p(&["start", "--all"]).unwrap().cmd.unwrap()));
+    assert!(needs_engine(&p(&["start"]).unwrap().cmd.unwrap()));
     assert!(matches!(
         p(&["power", "max"]).unwrap().cmd.unwrap(),
         Cmd::Power {
@@ -127,6 +152,41 @@ fn error_codes_have_hints() {
     assert_eq!(explain("weird").0, "weird");
 }
 
+/// The app has a sentence for every error code the engine returns (type-checked in both
+/// languages): the terminal must have one too, never a bare code.
+#[test]
+fn every_error_code_the_app_explains_is_explained_here_too() {
+    let en = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/desktop/src/lib/i18n/en.ts"
+    );
+    let en = std::fs::read_to_string(en).unwrap();
+    let codes: Vec<&str> = en
+        .split("\"err.")
+        .skip(1)
+        .filter_map(|s| s.split('"').next())
+        .collect();
+    assert!(codes.len() > 50);
+    let bare: Vec<_> = codes.iter().filter(|c| explain(c).0 == **c).collect();
+    assert!(bare.is_empty(), "no sentence for {bare:?}");
+}
+
+#[test]
+fn power_limits_are_watts_or_off() {
+    for (s, want) in [
+        ("160", Some(160)),
+        ("160W", Some(160)),
+        ("160 w", Some(160)),
+        ("off", None),
+        ("Stock", None),
+    ] {
+        assert_eq!(gpu::parse_limit(s).unwrap(), want, "{s}");
+    }
+    for s in ["", "0", "29", "1001", "-5", "lots", "160; reboot"] {
+        assert_eq!(gpu::parse_limit(s).unwrap_err().code, "invalid_power_limit");
+    }
+}
+
 #[test]
 fn every_command_is_in_the_main_help_or_the_advanced_one() {
     let listed: Vec<&str> = ui::MAIN
@@ -134,7 +194,10 @@ fn every_command_is_in_the_main_help_or_the_advanced_one() {
         .chain(ui::ADVANCED.iter().flat_map(|(_, l)| l.iter()))
         .map(|(c, _)| c.split(' ').next().unwrap())
         .collect();
-    for c in Cli::command().get_subcommands() {
+    for c in Cli::command()
+        .get_subcommands()
+        .filter(|c| !c.is_hide_set())
+    {
         let n = c.get_name();
         assert!(
             listed.contains(&n),

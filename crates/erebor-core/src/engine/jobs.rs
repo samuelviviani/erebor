@@ -59,6 +59,37 @@ pub(super) fn update_miners(engine: &Arc<Mutex<Engine>>) {
 
 /// Download, verify and install the pinned release of `kind`.
 pub fn spawn_install(engine: Arc<Mutex<Engine>>, kind: MinerKind) -> Result<(), String> {
+    install_many(engine, vec![kind])
+}
+
+/// An antivirus took miners away. With consent, exclude the miners folder from Defender
+/// first (UAC, waits without the engine lock); then download the same verified releases
+/// again and resume mining. Miners the user picked by hand can't be fetched again: they
+/// stay in `blocked` and the card says what to do.
+pub fn repair_miners(engine: Arc<Mutex<Engine>>, allow_defender: bool) -> Result<(), String> {
+    if allow_defender {
+        Engine::allow_in_defender(&engine)?;
+    }
+    let kinds: Vec<MinerKind> = {
+        let mut e = lock(&engine);
+        let kinds: Vec<MinerKind> = e
+            .blocked_miners()
+            .into_iter()
+            .filter(|&k| e.config.miner_for(k).verified)
+            .collect();
+        if kinds.is_empty() {
+            return Err("nothing_to_repair".into());
+        }
+        e.restart_at = None;
+        e.error = None;
+        e.start_after_install = true;
+        kinds
+    };
+    install_many(engine, kinds)
+}
+
+/// One job that installs `kinds` in turn; progress is per miner.
+fn install_many(engine: Arc<Mutex<Engine>>, kinds: Vec<MinerKind>) -> Result<(), String> {
     let (job, miners_dir) = {
         let e = lock(&engine);
         if e.job_running() {
@@ -67,7 +98,9 @@ pub fn spawn_install(engine: Arc<Mutex<Engine>>, kind: MinerKind) -> Result<(), 
         if e.is_active() {
             return Err("stop_mining_first".into());
         }
-        install::manifest_for(kind).asset_for_platform()?;
+        for &kind in &kinds {
+            install::manifest_for(kind).asset_for_platform()?;
+        }
         e.cancel_job.store(false, Ordering::Relaxed);
         (e.job.clone(), e.data_dir.join("miners"))
     };
@@ -80,39 +113,43 @@ pub fn spawn_install(engine: Arc<Mutex<Engine>>, kind: MinerKind) -> Result<(), 
     };
     set_job(&job, mk(0.0, None));
     std::thread::spawn(move || {
-        let j = job.clone();
-        let res = install::install_pinned(kind, &miners_dir, &move |got, total| {
-            let p = total.map(|t| got as f64 / t.max(1) as f64).unwrap_or(0.0);
-            set_job(&j, mk(p.min(0.99), Some(got as f64)));
-        });
-        let mut e = lock(&engine);
         let mut status = mk(1.0, None);
         status.done = true;
-        match res {
-            Ok(inst) => {
-                *e.config.miner_for_mut(kind) = crate::config::MinerConfig {
-                    path: Some(inst.path.to_string_lossy().into_owned()),
-                    version: Some(inst.version),
-                    sha256: Some(inst.sha256),
-                    verified: true,
-                };
-                if let Err(err) = e.save_config() {
-                    status.error = Some(err);
-                }
-                e.alert(Level::Info, "miner_installed", None);
-                if std::mem::take(&mut e.start_after_install) {
-                    if let Err(err) = e.start(false) {
-                        e.alert(Level::Error, "restart_failed", Some(err));
+        for kind in kinds {
+            let j = job.clone();
+            let res = install::install_pinned(kind, &miners_dir, &move |got, total| {
+                let p = total.map(|t| got as f64 / t.max(1) as f64).unwrap_or(0.0);
+                set_job(&j, mk(p.min(0.99), Some(got as f64)));
+            });
+            let mut e = lock(&engine);
+            match res {
+                Ok(inst) => {
+                    *e.config.miner_for_mut(kind) = crate::config::MinerConfig {
+                        path: Some(inst.path.to_string_lossy().into_owned()),
+                        version: Some(inst.version),
+                        sha256: Some(inst.sha256),
+                        verified: true,
+                    };
+                    if let Err(err) = e.save_config() {
+                        status.error = Some(err);
                     }
+                    e.alert(Level::Info, "miner_installed", None);
+                }
+                Err(err) => {
+                    // Mining was stopped for this miner: say so, it won't start by itself
+                    // (not when the person cancelled the download).
+                    if std::mem::take(&mut e.start_after_install) && err != "cancelled" {
+                        e.alert(Level::Error, "miner_install_failed", Some(err.clone()));
+                    }
+                    status.error = Some(err);
+                    break;
                 }
             }
-            Err(err) => {
-                // Mining was stopped for this miner: say so, it won't start by itself
-                // (not when the person cancelled the download).
-                if std::mem::take(&mut e.start_after_install) && err != "cancelled" {
-                    e.alert(Level::Error, "miner_install_failed", Some(err.clone()));
-                }
-                status.error = Some(err);
+        }
+        let mut e = lock(&engine);
+        if status.error.is_none() && std::mem::take(&mut e.start_after_install) {
+            if let Err(err) = e.start(false) {
+                e.alert(Level::Error, "restart_failed", Some(err));
             }
         }
         set_job(&job, status);
@@ -190,20 +227,15 @@ pub fn spawn_loops(engine: Arc<Mutex<Engine>>) {
     // The meter is read outside the engine lock: a slow device never stalls the UI.
     let e3 = engine.clone();
     every(Duration::from_secs(15), "sensors", move || {
-        let (solar, plug, zone) = {
+        let (solar, zone) = {
             let e = lock(&e3);
             let on = !e.config.demo_mode;
             let en = &e.config.energy;
             (
                 (on && en.solar.enabled).then(|| en.solar.clone()),
-                (on && en.plug.enabled).then(|| en.plug.clone()),
                 e.spot_due(),
             )
         };
-        if let Some(p) = plug {
-            let r = energy::read_number(&p.url, &p.token, &p.field);
-            lock(&e3).set_plug(r);
-        }
         if let Some(z) = zone {
             let r = energy::fetch_spot_prices(&z);
             lock(&e3).set_spot(r);

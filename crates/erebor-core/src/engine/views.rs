@@ -99,6 +99,11 @@ impl Engine {
             advice: self.advice(),
             held: self.held,
             outside: self.outside.clone(),
+            slow_percent: self
+                .slow
+                .as_ref()
+                .filter(|_| self.is_active())
+                .map(|s| s.percent),
             energy_price: {
                 let coin = if self.is_active() {
                     self.coin
@@ -116,14 +121,7 @@ impl Engine {
                 .then(|| self.solar.error.clone())
                 .flatten(),
             gpus: self.gpu_rows(),
-            plug_w: self.plug_watts(),
-            plug_error: self
-                .config
-                .energy
-                .plug
-                .enabled
-                .then(|| self.plug.error.clone())
-                .flatten(),
+            blocked: self.blocked_miners(),
             spot_prices: if self.config.energy.dynamic.enabled {
                 let s = self.config.energy.dynamic.surcharge;
                 self.spot
@@ -145,6 +143,9 @@ impl Engine {
             resume_in_secs: self
                 .resume_at
                 .map(|(t, _)| t.saturating_duration_since(Instant::now()).as_secs()),
+            rules_off_secs: self
+                .rules_off_until
+                .map(|t| t.saturating_duration_since(Instant::now()).as_secs()),
         }
     }
 
@@ -162,6 +163,10 @@ impl Engine {
             series: self.store.series(from, to, (to - from) / 60).map_err(e)?,
             sessions: self.store.sessions(50).map_err(e)?,
         })
+    }
+
+    pub fn gpu_names(&self) -> &[String] {
+        &self.gpu_names
     }
 
     pub fn logs(&self) -> Vec<String> {
@@ -194,6 +199,16 @@ impl Engine {
         let mut e = engine.lock().unwrap();
         e.config.defender_allowed = true;
         e.save_config()
+    }
+
+    /// What the antivirus card needs; `products` is filled by the caller outside the lock
+    /// (`install::antivirus_products`).
+    pub fn antivirus_info(&self) -> AntivirusInfo {
+        AntivirusInfo {
+            products: vec![],
+            miners_dir: self.data_dir.join("miners").to_string_lossy().into_owned(),
+            excluded: self.config.defender_allowed,
+        }
     }
 
     pub fn detect_hardware(&mut self) -> HardwareInfo {

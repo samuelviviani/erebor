@@ -1,4 +1,3 @@
-import { CircleX, Thermometer, Timer, TrendingDown, Zap } from "lucide-react";
 import { useMemo } from "react";
 import { alertText } from "../lib/alerts";
 import { type Alerts, type FleetEvent } from "../lib/api";
@@ -30,6 +29,8 @@ export interface Note {
   id: string;
   ts: number;
   level: "info" | "warning" | "error";
+  /** What happened, whatever the language and the figures in `text`. */
+  code: string;
   text: string;
   /** This computer, or the device's name. */
   source: string;
@@ -61,6 +62,7 @@ export function useNotes(): Note[] {
               id: `a${a.id}@${a.ts}`,
               ts: a.ts,
               level: a.level,
+              code: a.code,
               text,
               source: here,
             },
@@ -78,6 +80,7 @@ export function useNotes(): Note[] {
                 id: `e${e.id}@${e.ts}`,
                 ts: e.ts,
                 level: e.level,
+                code: e.code,
                 text,
                 source: e.deviceName ?? t("fleet.alerts.general"),
               },
@@ -91,17 +94,28 @@ export function useNotes(): Note[] {
   }, [alerts, events, lang, t, shownName, hidden]);
 }
 
-/** Warnings and errors not seen yet: the badge in the sidebar. */
-export function useUnread() {
-  const notes = useNotes();
-  const seen = useApp((s) => s.seenTs);
-  return notes.filter((n) => n.ts > seen && n.level !== "info").length;
+export const sameProblem = (a: Note, b: Note) => a.source === b.source && a.code === b.code;
+
+/**
+ * The notes that ask for the user now: problems of the last day, one per kind and computer
+ * (the newest), without a computer that has come back online since. `notes`: newest first.
+ */
+export function needsAttention(notes: Note[], now: number): Note[] {
+  return notes.filter(
+    (n, i) =>
+      n.level !== "info" &&
+      now - n.ts < 86_400 &&
+      !notes.slice(0, i).some((x) => sameProblem(x, n)) &&
+      !(
+        n.code === "device_offline" &&
+        notes.slice(0, i).some((x) => x.source === n.source && x.code === "device_reconnected")
+      ),
+  );
 }
 
 /**
- * When a device raises an alert: its own thresholds, against its own recent average. A
- * computer's sit in its settings (with its temperature limit on its Computer page); an
- * ASIC, with no settings of its own, keeps them and its temperature on its page.
+ * When a device raises an alert: its own thresholds, against its own recent average. They
+ * sit in the computer's settings; its temperature limit is on its Computer page.
  */
 export function AlertRows({
   value: a,
@@ -115,22 +129,7 @@ export function AlertRows({
     v != null && onChange({ ...a, [k]: Math.min(max, Math.max(min, v)) });
   return (
     <>
-      {a.maxTempC != null && (
-        <Item icon={<Thermometer />} tone="red" label={t("hw.maxTemp")}>
-          <NumberField
-            label={t("hw.maxTemp")}
-            value={a.maxTempC}
-            suffix="°C"
-            onCommit={set("maxTempC", 50, 120)}
-          />
-        </Item>
-      )}
-      <Item
-        icon={<TrendingDown />}
-        tone="orange"
-        label={t("fleet.alerts.hashDrop")}
-        hint={t("fleet.alerts.hashDrop.hint")}
-      >
+      <Item label={t("fleet.alerts.hashDrop")} hint={t("fleet.alerts.hashDrop.hint")}>
         <NumberField
           label={t("fleet.alerts.hashDrop")}
           value={a.hashrateDropPercent}
@@ -138,7 +137,7 @@ export function AlertRows({
           onCommit={set("hashrateDropPercent", 5, 95)}
         />
       </Item>
-      <Item icon={<Zap />} tone="yellow" label={t("fleet.alerts.powerRise")}>
+      <Item label={t("fleet.alerts.powerRise")}>
         <NumberField
           label={t("fleet.alerts.powerRise")}
           value={a.powerRisePercent}
@@ -146,7 +145,7 @@ export function AlertRows({
           onCommit={set("powerRisePercent", 5, 500)}
         />
       </Item>
-      <Item icon={<CircleX />} tone="pink" label={t("fleet.alerts.rejected")}>
+      <Item label={t("fleet.alerts.rejected")}>
         <NumberField
           label={t("fleet.alerts.rejected")}
           value={a.rejectedPercent}
@@ -154,12 +153,7 @@ export function AlertRows({
           onCommit={set("rejectedPercent", 1, 50)}
         />
       </Item>
-      <Item
-        icon={<Timer />}
-        tone="gray"
-        label={t("fleet.alerts.cooldown")}
-        hint={t("fleet.alerts.cooldown.hint")}
-      >
+      <Item label={t("fleet.alerts.cooldown")} hint={t("fleet.alerts.cooldown.hint")}>
         <NumberField
           label={t("fleet.alerts.cooldown")}
           value={a.cooldownMinutes}

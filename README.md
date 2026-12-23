@@ -77,14 +77,14 @@ Your hardware deserves software you can verify.
 
 See your estimated earnings after electricity, pool fees and miner fees.
 
-With support for time-of-use tariffs, solar surplus and winter heating, every detail matters.
+With support for time-of-use tariffs and solar surplus, every detail matters.
 
 </td>
 <td width="50%" valign="top">
 
 ### Together as one.
 
-Connect computers, mining rigs and ASICs.
+Connect computers, servers and mining rigs.
 
 Monitor performance, manage settings and control your entire setup from a single application.
 
@@ -104,12 +104,12 @@ Your entire mining setup, beautifully organised.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/devices-light.png">
-  <img src="docs/screenshots/devices-dark.png" alt="Erebor device management dashboard" width="880">
+  <img src="docs/screenshots/devices-dark.png" alt="What each coin leaves a day on each computer" width="880">
 </picture>
 
 <p>
 See hashrate, temperatures, power consumption and estimated earnings.<br>
-Manage a single machine, a group or your entire fleet.
+Manage a single machine or your entire fleet.
 </p>
 
 </div>
@@ -143,7 +143,7 @@ Erebor is free to use through its official releases on up to 10 devices.
 
 When mining on your computers, 1% of the mining time supports the development of Erebor.
 
-ASIC earnings and wallet balances are unaffected.
+Wallet balances are unaffected.
 
 No subscription required within the free licence limits.
 
@@ -205,7 +205,6 @@ flowchart LR
     APP["Desktop"] --> CORE
     CLI["CLI / TUI"] --> CORE
     APP -- mutual TLS --> AGENT["Remote agents"]
-    APP -- API --> ASIC["ASICs"]
     CORE["Rust engine"] --> MINERS["Verified miners"]
     MINERS -- Stratum --> POOL["Mining pool"]
     POOL -- Payouts --> WALLET["Your wallet"]

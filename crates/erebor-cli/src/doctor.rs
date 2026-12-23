@@ -111,6 +111,19 @@ pub fn run(dir: &Path, cfg: &AppConfig, offline: bool) -> Vec<Check> {
             Some("GPU power comes from nvidia-smi / amdgpu; on Linux CPU (RAPL) counters are often root-only"),
         ),
     });
+    if let Some(w) = cfg.performance.gpu_power_limit_w {
+        let names: Vec<String> = hw.gpus.iter().map(|g| g.name.clone()).collect();
+        v.push(if erebor_core::gpu_power::needs_allow(&names) {
+            check(
+                "gpu_limit",
+                Warn,
+                format!("power limit {w} W set, but Erebor may not apply it"),
+                Some("erebor gpu allow"),
+            )
+        } else {
+            check("gpu_limit", Ok, format!("power limit {w} W per card"), None)
+        });
+    }
     v.push(match erebor_core::hardware::idle_secs() {
         Some(s) => check(
             "idle",
@@ -223,7 +236,6 @@ pub fn run(dir: &Path, cfg: &AppConfig, offline: bool) -> Vec<Check> {
             MinerKind::Xmrig => "miner.xmrig",
             MinerKind::Srbminer => "miner.srbminer",
             MinerKind::Lolminer => "miner.lolminer",
-            MinerKind::Cpuminer => "miner.cpuminer",
         };
         let platform_ok = install::manifest_for(kind).asset_for_platform().is_ok();
         let mc = cfg.miner_for(kind);

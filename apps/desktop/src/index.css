@@ -5,39 +5,43 @@
 @custom-variant dark (&:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *));
 
 /* Design tokens: one set for the whole app. Dark is the default; light is opt-in via data-theme.
-   - `--accent` (blue) is for interaction: links, focus, selection. `--accent-solid` fills buttons.
-   - Traffic lights (`--go`, `--hold`, `--stop`) only for mining state; `--warn`/`--danger` for problems.
-   Surfaces are layered (bg < surface < surface-2) with hairline borders and a soft top highlight. */
+   - Cool greys carry everything. `--accent` (cobalt blue) marks only what is active or
+     the main action: `--accent-solid` fills, `--accent` is the same blue as text.
+   - Each coin has its own colour on the timeline (`--coin-*`), with `--ink` text on it.
+   - `--warn`/`--danger` for problems. */
 :root {
-  /* Discord's Onyx (sampled from the client): pure black behind everything, the sidebar
-     set apart by a line, every element in the message bar's #101013 with its #232327
-     edge, the picked item in #242426; flat, no highlight or shadow. */
-  --sidebar: #000000;
-  --bg-2: #0a0a0b;
-  --bg: #000000;
-  --surface: #101013;
-  --surface-2: #1a1a1d;
-  --surface-3: #242426;
-  --nav-active: #242426;
-  --border: rgb(255 255 255 / 0.1);
-  --border-strong: rgb(255 255 255 / 0.14);
-  --fg: #dcdcdf;
-  --muted: #a3a4ab;
-  --faint: #7a7b83;
-  --accent: #2997ff;
-  --accent-solid: #0071e3;
-  --accent-soft: rgb(41 151 255 / 0.12);
+  --bg: #0d1015;
+  --surface: #141920;
+  --surface-2: #1e252f;
+  --surface-3: #2c3541;
+  --nav-active: #36414f;
+  --fill: rgb(160 190 235 / 0.08);
+  --border: rgb(160 190 235 / 0.1);
+  --border-strong: rgb(160 190 235 / 0.19);
+  --fg: #eef2f7;
+  --muted: #9ba7b6;
+  --faint: #8794a5;
+  --accent: #8ab0ff;
+  --accent-solid: #3d6df2;
+  --accent-soft: rgb(61 109 242 / 0.16);
   --accent-fg: #ffffff;
   --btc: #f7931a;
-  --warn: #f59e42;
-  --danger: #f06262;
-  --go: #2fd47a;
-  --hold: #f2c230;
-  --stop: #f05252;
-  --perf: #ff8a3d;
+  --warn: #ff9f5c;
+  --danger: #ff8276;
+  --go: #86cfa4;
+  --hold: #ffab73;
+  --stop: #ff8276;
+  --perf: #ff9452;
+  --bar: #4a5667;
+  --ink: #1b1920;
+  --coin-prl: #cdc8e4;
+  --coin-xmr: #ff9452;
+  --coin-cfx: #66c6d8;
+  --coin-quantus: #f0a3a8;
+  --snow: #ffffff;
   --highlight: 0 0 #0000;
   --shadow: 0 0 #0000;
-  --shadow-lg: 0 2px 4px rgb(0 0 0 / 0.35), 0 24px 64px -12px rgb(0 0 0 / 0.7);
+  --shadow-lg: 0 2px 4px rgb(0 0 0 / 0.3), 0 20px 50px -10px rgb(0 0 0 / 0.55);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   /* shadcn's base radius (a few of its components compute from it). */
@@ -46,30 +50,34 @@
 }
 
 :root[data-theme="light"] {
-  --bg: #f5f5f7;
-  --bg-2: #ececef;
-  --sidebar: #e8e8ec;
-  --nav-active: #ffffff;
+  --bg: #f6f6f7;
   --surface: #ffffff;
-  --surface-2: #f3f3f5;
-  --surface-3: #e8e8ec;
+  --surface-2: #eeeef0;
+  --surface-3: #e3e3e7;
+  --nav-active: #ffffff;
+  --fill: rgb(0 0 0 / 0.05);
   --border: rgb(0 0 0 / 0.08);
-  --border-strong: rgb(0 0 0 / 0.14);
-  --fg: #1d1d1f;
-  --muted: #55575e;
-  --faint: #6e6e73;
-  --accent: #0066cc;
-  --accent-solid: #0071e3;
-  --accent-soft: rgb(0 113 227 / 0.08);
-  --warn: #c2560c;
-  --danger: #d32f2f;
-  --go: #12873f;
-  --hold: #a16207;
-  --stop: #c62828;
-  --perf: #d0560f;
-  --highlight: inset 0 1px 0 0 rgb(255 255 255 / 0.9);
-  --shadow: 0 1px 2px rgb(16 17 20 / 0.05), 0 8px 24px -6px rgb(16 17 20 / 0.08);
-  --shadow-lg: 0 2px 4px rgb(16 17 20 / 0.06), 0 24px 60px -12px rgb(16 17 20 / 0.2);
+  --border-strong: rgb(0 0 0 / 0.15);
+  --fg: #1c1c1f;
+  --muted: #5d5e66;
+  --faint: #696a73;
+  --accent: #2a55cf;
+  --accent-soft: rgb(61 109 242 / 0.12);
+  --warn: #a84a08;
+  --danger: #c02c22;
+  --go: #20713f;
+  --hold: #a84a08;
+  --stop: #c02c22;
+  --perf: #c44f00;
+  --bar: #b9b9c2;
+  --ink: #ffffff;
+  --coin-prl: #6d659b;
+  --coin-xmr: #c44f00;
+  --coin-cfx: #17728a;
+  --coin-quantus: #a8434c;
+  --snow: #a9bcda;
+  --shadow: 0 1px 2px rgb(16 17 20 / 0.05);
+  --shadow-lg: 0 2px 4px rgb(16 17 20 / 0.06), 0 20px 50px -10px rgb(16 17 20 / 0.22);
   color-scheme: light;
 }
 
@@ -94,7 +102,9 @@
   --color-perf: var(--perf);
   --color-warn: var(--warn);
   --color-danger: var(--danger);
-  --color-sidebar: var(--sidebar);
+  --color-fill: var(--fill);
+  --color-bar: var(--bar);
+  --color-ink: var(--ink);
   --color-nav-active: var(--nav-active);
   /* shadcn/ui names over the same palette. `muted` and `accent` stay Erebor's (grey text,
      blue): the copied shadcn components use surface-2/surface-3 for those backgrounds. */
@@ -113,14 +123,6 @@
   --color-border: var(--border);
   --color-input: var(--border-strong);
   --color-ring: var(--accent);
-  /* shadcn Sidebar: `--sidebar` is already Erebor's sidebar colour. */
-  --color-sidebar-foreground: var(--fg);
-  --color-sidebar-primary: var(--accent-solid);
-  --color-sidebar-primary-foreground: var(--accent-fg);
-  --color-sidebar-accent: var(--nav-active);
-  --color-sidebar-accent-foreground: var(--fg);
-  --color-sidebar-border: var(--border-strong);
-  --color-sidebar-ring: var(--accent);
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Ubuntu,
     Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -145,29 +147,23 @@
   --text-2xl--line-height: 1.15;
   --text-3xl: 31px;
   --text-3xl--line-height: 1;
+  /* The one big figure of a page (today's net, the month's). */
+  --text-hero: 60px;
+  --text-hero--line-height: 1.05;
+  --text-hero--letter-spacing: -0.035em;
   /* Controls 8 · inputs/tiles 12 · rows/notices 16 · panels/sheets 20 (+ pills). */
   --radius-lg: 8px;
   --radius-xl: 12px;
   --radius-2xl: 16px;
   --radius-3xl: 20px;
-  /* shadcn Input OTP: the caret in the active slot. */
-  --animate-caret-blink: caret-blink 1.25s ease-out infinite;
-  @keyframes caret-blink {
-    0%,
-    70%,
-    100% {
-      opacity: 1;
-    }
-    20%,
-    50% {
-      opacity: 0;
-    }
-  }
 }
 
-/* A desktop window, not a web page: one rem is 14 px, so spacing, widths and controls
-   sit at the scale of a native app (Tailwind's spacing and widths are in rem). */
+/* One rem is 16 px, as the design is drawn: spacing and controls (rem) keep their proportion
+   to the text and rows (px). Only the two small windows are laid out on 14. */
 html {
+  font-size: 16px;
+}
+html[data-view] {
   font-size: 14px;
 }
 html,
@@ -189,7 +185,7 @@ body {
   color: var(--fg);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   /* A desktop app, not a page: chrome is not selectable, values and fields are. */
   user-select: none;
   -webkit-user-select: none;
@@ -221,6 +217,169 @@ a[href] {
 }
 .press:not(:disabled):active {
   transform: scale(0.97);
+}
+
+/* Start, stop, pause: colours ease, and the picture answers the pointer. */
+.run-button,
+.pause-button {
+  transition:
+    transform 0.12s var(--ease),
+    background-color 0.3s var(--ease),
+    color 0.3s var(--ease),
+    box-shadow 0.3s var(--ease);
+}
+.run-start {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 8px 20px -10px color-mix(in srgb, var(--accent-solid) 80%, transparent);
+}
+.run-start:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent-solid) 90%, white);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    0 10px 26px -8px color-mix(in srgb, var(--accent-solid) 90%, transparent);
+}
+
+/* Christmas snow (components/Snow.tsx): transforms only, so it stays on the compositor. */
+.snowfall {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+  mask-image: linear-gradient(#000 45%, transparent);
+}
+.snowfall > span {
+  position: absolute;
+  top: -8px;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: var(--snow);
+  animation: snowfall linear infinite;
+}
+@keyframes snowfall {
+  50% {
+    transform: translate(var(--drift), 52cqh);
+  }
+  100% {
+    transform: translate(0, calc(100cqh + 16px));
+  }
+}
+.snow-cap {
+  position: absolute;
+  z-index: 1;
+  top: -8px;
+  left: 10px;
+  width: calc(100% - 20px);
+  height: 16px;
+  pointer-events: none;
+  fill: #fff;
+  filter: drop-shadow(0 1px 1px rgb(20 40 80 / 0.28));
+}
+
+/* Each power level's picture makes its gesture once, when pointed at or picked. */
+.mode-leaf,
+.mode-needle,
+.mode-flame {
+  transform-box: view-box;
+}
+.mode-leaf {
+  transform-origin: 2px 21px;
+}
+.mode-needle {
+  transform-origin: 12px 13px;
+}
+.mode-flame {
+  transform-origin: 12px 22px;
+}
+@keyframes mode-leaf {
+  25% {
+    transform: rotate(-13deg);
+  }
+  55% {
+    transform: rotate(8deg);
+  }
+  80% {
+    transform: rotate(-3deg);
+  }
+}
+@keyframes mode-needle {
+  0% {
+    transform: rotate(-105deg);
+  }
+  55% {
+    transform: rotate(22deg);
+  }
+  78% {
+    transform: rotate(-8deg);
+  }
+}
+@keyframes mode-flame {
+  20% {
+    transform: scale(0.9, 1.14) skewX(-4deg);
+  }
+  45% {
+    transform: scale(1.08, 0.92) skewX(4deg);
+  }
+  70% {
+    transform: scale(0.97, 1.07) skewX(-2deg);
+  }
+}
+@keyframes pause-bars {
+  40% {
+    transform: scaleX(1.25) scaleY(0.88);
+  }
+}
+@keyframes dial-sweep {
+  from {
+    stroke-dasharray: 0 360;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mode:is(:hover, [aria-checked="true"]) .mode-leaf {
+    animation: mode-leaf 0.8s ease-in-out;
+  }
+  .mode:is(:hover, [aria-checked="true"]) .mode-needle {
+    animation: mode-needle 0.75s var(--ease);
+  }
+  .mode:is(:hover, [aria-checked="true"]) .mode-flame {
+    animation: mode-flame 0.7s ease-in-out;
+  }
+  .pause-button:hover svg {
+    animation: pause-bars 0.4s var(--ease);
+  }
+  .dial-sweep {
+    animation: dial-sweep 0.6s var(--ease) backwards;
+  }
+}
+
+/* A slider filled up to its thumb (`--v`: 0 to 1), the same in every webview. */
+.range {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 24px;
+  background: none;
+}
+.range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(var(--accent-solid) 0 0) left / calc(12px + (100% - 24px) * var(--v))
+    100% no-repeat var(--surface-3);
+}
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: #fff;
+  border: 0.5px solid rgb(0 0 0 / 0.12);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  transition: transform 0.2s var(--ease);
+}
+.range:active::-webkit-slider-thumb {
+  transform: scale(0.92);
 }
 
 /* The menu bar panel: the window's own translucent material shows through. The launch
@@ -285,104 +444,74 @@ a[href] {
   animation: pop-in 0.16s ease-out;
 }
 
-/* Another computer picked: its panel's border lights up and settles, its sections come
-   in one after the other. The one moment the sidebar moves. */
-@keyframes computer-ring {
-  from {
-    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-    box-shadow: 0 6px 20px -10px color-mix(in srgb, var(--accent) 50%, transparent);
-  }
-  to {
-    border-color: var(--border);
-    box-shadow: 0 6px 20px -10px transparent;
-  }
-}
-@keyframes switch-item {
+/* The window of a computer and of the settings (components/OverlayWindow.tsx). `scale`, not `transform`: it is centred with
+   `translate`. */
+@keyframes sheet-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
-    filter: blur(3px);
+    scale: 0.98;
+  }
+}
+.sheet-in {
+  animation: sheet-in 0.2s ease-out;
+}
+/* The next or previous computer in that window: the window stays, what is in it changes,
+   coming from the side the arrow points to. */
+@keyframes sheet-step {
+  from {
+    opacity: 0;
+    translate: var(--from) 0;
+  }
+}
+.sheet-next,
+.sheet-prev {
+  --from: 28px;
+  animation: sheet-step 0.28s var(--ease) both;
+}
+.sheet-prev {
+  --from: -28px;
+}
+/* Where the earnings go: a light runs along the wire. */
+.payout-wire {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  margin: 0 12px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, var(--surface-3), var(--accent-solid));
+}
+.payout-wire::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: payout-run 2.8s var(--ease) infinite;
+}
+@keyframes payout-run {
+  from {
+    left: 0;
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: 1;
   }
   to {
-    opacity: 1;
-    transform: none;
-    filter: none;
+    left: calc(100% - 8px);
+    opacity: 0;
   }
 }
-.computer-in {
-  animation: computer-ring 0.9s var(--ease) both;
-}
-/* `backwards`, not `both`: once done, nothing is left on the items. A kept transform or
-   filter would make each one its own layer and paint later items over the computer menu. */
-.computer-in .switch-item {
-  animation: switch-item 0.32s var(--ease) backwards;
-  animation-delay: calc(var(--i, 0) * 35ms);
+/* Toasts stay clickable over an open window. */
+[data-sonner-toaster] {
+  pointer-events: auto;
 }
 
 /* Page change: a short fade. */
 .page-in {
   animation: pop-in 0.2s ease-out both;
-}
-
-/* The unsaved-settings bar rises in and sinks away. */
-@keyframes bar-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.98);
-  }
-}
-/* Applied or reset: it glides below the window edge, fading only at the end. */
-@keyframes bar-out {
-  0% {
-    transform: translateY(0);
-  }
-  55% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(calc(100% + 32px));
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .bar-in {
-    animation: bar-in 0.28s var(--spring);
-  }
-  .bar-out {
-    animation: bar-out 0.45s cubic-bezier(0.45, 0, 0.55, 1) forwards;
-    will-change: transform, opacity;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .bar-out {
-    opacity: 0;
-    transition: opacity 0.15s linear;
-  }
-}
-/* The unsaved-settings bar shakes when leaving is held (like Discord). */
-@keyframes shake {
-  10%,
-  90% {
-    transform: translateX(-2px);
-  }
-  20%,
-  80% {
-    transform: translateX(4px);
-  }
-  30%,
-  50%,
-  70% {
-    transform: translateX(-7px);
-  }
-  40%,
-  60% {
-    transform: translateX(7px);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .shake {
-    animation: shake 0.5s var(--ease);
-  }
 }
 
 /* The launch window's logo breathes while Erebor loads or updates. */
@@ -440,5 +569,8 @@ a[href] {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+  .snowfall {
+    display: none;
   }
 }

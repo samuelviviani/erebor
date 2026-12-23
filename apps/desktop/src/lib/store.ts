@@ -17,15 +17,28 @@ import {
 } from "./api";
 import { onShown } from "./visible";
 
+/** The open computer: its board, then what each tile opens (`computer`: temperature, limits). */
+export const COMPUTER_PAGES = [
+  "overview",
+  "payouts",
+  "energy",
+  "schedule",
+  "computer",
+  "notifications",
+  "computerSettings",
+  "advanced",
+] as const;
+export type ComputerPage = (typeof COMPUTER_PAGES)[number];
+export const isComputerPage = (p: Page): p is ComputerPage =>
+  (COMPUTER_PAGES as readonly Page[]).includes(p);
+export type Place = "dashboard" | "stats";
+
+/** Two places, and what opens over them: the app's settings, a computer. */
 export type Page =
-  | "dashboard"
-  | "stats"
-  | "coins"
-  | "computer"
-  | "computerSettings"
+  | Place
+  // The app
   | "settings"
-  | "devices"
-  | "device";
+  | ComputerPage;
 
 /** Whether a computer mines or only manages the others (mirror of `AppConfig::mines_here`). */
 export function minesHere(c: AppConfig | null | undefined) {
@@ -46,7 +59,7 @@ export function useLocalMining() {
   return useApp((s) => s.target != null || minesHere(s.config));
 }
 
-/** The pages show another computer (picked in the sidebar). */
+/** The pages show another computer (picked on Home). */
 export const useRemote = () => useApp((s) => s.target != null);
 
 /** One reading of the live sensors, for the Computer charts. */
@@ -72,6 +85,11 @@ const launch = (p: AppConfig["performance"]) =>
     shareOf(p.gpuPreset, p.customGpuPercent),
     p.gpuPowerLimitW,
   ]);
+/** Whether going from one config to the other restarts a running miner (the engine's rule). */
+export const restarts = (a: AppConfig, b: AppConfig) =>
+  (["wallet", "coin", "pool", "demoMode"] as const).some(
+    (k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]),
+  ) || launch(a.performance) !== launch(b.performance);
 
 /** 2 s polling → 5 minutes of history. */
 export const HISTORY = 150;
@@ -137,28 +155,9 @@ interface AppStore {
   /** Quick guide (beginner tour) visibility. */
   guide: boolean;
   setGuide: (open: boolean) => void;
-  /** Open a page; `anchor`: the id of the part to show first (it scrolls there). */
-  setPage: (p: Page, anchor?: string) => void;
-  /**
-   * Settings edited on a settings page and not applied yet (`own`: this computer's app
-   * settings, whichever computer is shown). The unsaved bar applies or resets them; while
-   * they differ from what is saved, leaving the page is held and the bar nudged.
-   */
-  draft: { config: AppConfig; own: boolean } | null;
-  nudge: number;
-  edit: (config: AppConfig, own?: boolean) => void;
-  applyDraft: () => Promise<void>;
-  resetDraft: () => void;
-  /**
-   * A change that is a state of the app (language, theme, currency), applied at once
-   * like before; an open draft gets it too, so applying the draft doesn't undo it.
-   */
-  saveNow: (change: (c: AppConfig) => AppConfig, own?: boolean) => Promise<void>;
-  /** Edits outside the config held for the same bar (`useHeld`): the login item, device settings. */
-  side: Record<string, { apply: () => Promise<void>; reset: () => void }>;
-  setSide: (key: string, entry: { apply: () => Promise<void>; reset: () => void } | null) => void;
-  /** Part of the page to scroll to once it opens (cleared by the page). */
-  anchor: string | null;
+  setPage: (p: Page) => void;
+  /** The place last shown: what an open computer lies over, and where closing it goes. */
+  place: Place;
   /** Computer the pages show: null = this one, else a device id. Remembered per viewer. */
   target: string | null;
   /** Show another computer's pages (or this one's with null); throws an error code. */
@@ -168,7 +167,7 @@ interface AppStore {
   ownInfo: AppInfo | null;
   /** Save this computer's config (language, theme) whichever computer is shown. */
   saveOwnConfig: (next: AppConfig) => Promise<void>;
-  /** Device shown by the "device" page. */
+  /** A device picked on Home that can't be opened (offline): its row, not `target`. */
   deviceId: string | null;
   openDevice: (id: string) => void;
   /** Device-management mode: the user asked to set this computer up for mining. */
@@ -253,68 +252,9 @@ function view(c: AppConfig): AppConfig {
   return { ...c, language: o.language, theme: o.theme };
 }
 
-/** The settings being edited, while they differ from what is saved. */
-export function unsaved(s: Pick<AppStore, "draft" | "config" | "ownConfig" | "target">) {
-  const d = s.draft;
-  const base = d?.own && s.target != null ? s.ownConfig : s.config;
-  return d && base && JSON.stringify(d.config) !== JSON.stringify(base) ? d : null;
-}
-
-/** Anything edited and not applied: the config draft or an edit outside it. */
-export const anyUnsaved = (s: AppStore) => !!unsaved(s) || Object.keys(s.side).length > 0;
-
-/**
- * A setting outside the config (login item, device settings) edited like the config:
- * held for the unsaved bar until Save applies it. Returns the value to show and the
- * setter. `apply` gets the edited value and the saved one (to send only what changed).
- */
-export function useHeld<T>(
-  key: string,
-  saved: T | null,
-  apply: (value: T, saved: T) => Promise<unknown>,
-) {
-  const [value, setValue] = useState<T | null>(null);
-  const setSide = useApp((s) => s.setSide);
-  useEffect(() => {
-    const dirty = value != null && saved != null && JSON.stringify(value) !== JSON.stringify(saved);
-    setSide(
-      key,
-      dirty
-        ? { apply: async () => void (await apply(value, saved)), reset: () => setValue(null) }
-        : null,
-    );
-  }, [key, value, saved, setSide]);
-  useEffect(() => () => setSide(key, null), [key, setSide]);
-  // Applied (the saved value caught up) or reset: show the saved one again.
-  useEffect(() => {
-    if (value != null && JSON.stringify(value) === JSON.stringify(saved)) setValue(null);
-  }, [value, saved]);
-  return [value ?? saved, setValue] as const;
-}
-
-/** Fields of `next` that differ from `saved`: an edit sends only what it changed. */
-export function changed<T extends object>(next: T, saved: T): Partial<T> {
-  return Object.fromEntries(
-    Object.entries(next).filter(
-      ([k, v]) => JSON.stringify(v) !== JSON.stringify(saved[k as keyof T]),
-    ),
-  ) as Partial<T>;
-}
-
-/** Settings edited on this page: they are shown while being edited (see `draft`). */
-export const useEdited = (own = false) =>
-  useApp((s) => (s.draft?.own === own ? s.draft.config : null));
-
-/** Unsaved settings hold navigation: the bar shakes instead (like Discord). */
-function held() {
-  const s = useApp.getState();
-  if (!anyUnsaved(s)) return false;
-  useApp.setState({ nudge: Date.now() });
-  return true;
-}
-
 export const useApp = create<AppStore>((set, get) => ({
   page: "dashboard",
+  place: "dashboard",
   info: null,
   config: null,
   status: null,
@@ -325,49 +265,15 @@ export const useApp = create<AppStore>((set, get) => ({
   restartUntil: 0,
   guide: false,
   setGuide: (guide) => set({ guide }),
-  setPage: (page, anchor) => held() || set({ page, anchor: anchor ?? null }),
-  draft: null,
-  nudge: 0,
-  edit: (config, own = false) => set({ draft: { config, own } }),
-  applyDraft: async () => {
-    const d = get().draft;
-    if (d && unsaved(get()))
-      await (d.own ? get().saveOwnConfig(d.config) : get().saveConfig(d.config));
-    set({ draft: null });
-    // One after the other: edits of the same settings (device statistics, alert limits)
-    // each merge their own fields onto what the one before saved.
-    for (const e of Object.values(get().side)) await e.apply();
-    set({ side: {} });
-  },
-  resetDraft: () => {
-    Object.values(get().side).forEach((e) => e.reset());
-    set({ draft: null, side: {} });
-  },
-  side: {},
-  setSide: (key, entry) =>
-    set((s) => {
-      const side = { ...s.side };
-      if (entry) side[key] = entry;
-      else delete side[key];
-      return { side };
-    }),
-  saveNow: async (change, own = false) => {
-    const s = get();
-    const base = own && s.target != null ? s.ownConfig : s.config;
-    if (!base) return;
-    await (own ? s.saveOwnConfig(change(base)) : s.saveConfig(change(base)));
-    const d = get().draft;
-    if (d?.own === own) set({ draft: { own, config: change(d.config) } });
-  },
-  anchor: null,
+  setPage: (page) =>
+    set({ page, ...(page === "dashboard" || page === "stats" ? { place: page } : {}) }),
   deviceId: null,
   target: null,
   ownConfig: null,
   ownInfo: null,
   selectDevice: async (id) => {
-    if (held()) return;
     const s = get();
-    if (s.target === id) return;
+    if (s.target === id) return set({ deviceId: null });
     // Leaving this computer: keep its config for language, theme and version.
     if (s.target == null) set({ ownConfig: s.config, ownInfo: s.info });
     setTarget(id);
@@ -379,7 +285,7 @@ export const useApp = create<AppStore>((set, get) => ({
       history: resume(kept.get(id ?? "local")),
       coinBusy: null,
       restartUntil: 0,
-      page: "dashboard",
+      deviceId: null,
     });
     try {
       if (id == null) localStorage.removeItem(TARGET_KEY);
@@ -414,19 +320,18 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   setupLocal: false,
   setSetupLocal: (setupLocal) => set({ setupLocal }),
-  // A computer opens its own sections (Home first): its device page would only repeat
-  // them. An ASIC, or a computer that can't be reached (the page says why), its page.
+  // Home, with that computer picked. One that can't be reached is only picked there (the
+  // panel says why): the other pages keep the last one that answered.
   openDevice: (deviceId) => {
-    if (held()) return;
     const s = get();
     const d = s.fleet?.devices.find((x) => x.id === deviceId);
     const local = deviceId === "local";
     const usable = local
       ? minesHere(s.target == null ? s.config : s.ownConfig)
-      : d?.kind !== "asic" && d?.conn === "online";
-    if (!d || !usable) return set({ deviceId, page: "device" });
+      : d?.conn === "online";
+    if (!d || !usable) return set({ deviceId, page: "dashboard", place: "dashboard" });
+    set({ page: "dashboard", place: "dashboard", deviceId: null });
     const id = local ? null : deviceId;
-    if (s.target === id) return set({ page: "dashboard" });
     s.selectDevice(id).catch((e) => s.toast("error", `${d.name}: ${String(e)}`));
   },
   fleet: null,
@@ -464,39 +369,22 @@ export const useApp = create<AppStore>((set, get) => ({
   init: async () => {
     try {
       const [info, config] = await Promise.all([api.appInfo(), api.getConfig()]);
-      // Device management as the main screen: open on it.
-      set({
-        info,
-        config,
-        loadError: null,
-        ...(config.defaultView === "devices" && get().page === "dashboard"
-          ? { page: "devices" as Page }
-          : {}),
-      });
+      set({ info, config, loadError: null });
       await get().loadHistory();
       await Promise.all([get().refreshFleet(), get().refreshStatus()]);
       // Back on the computer last shown, if it is still there and answering.
       const saved = readTarget();
-      if (
-        saved &&
-        get().fleet?.devices.some((d) => d.id === saved && d.conn === "online" && d.kind !== "asic")
-      ) {
+      if (saved && get().fleet?.devices.some((d) => d.id === saved && d.conn === "online")) {
         await get()
           .selectDevice(saved)
           .catch(() => {});
       }
       // This computer only manages the others: show the first one that answers instead.
-      const first = get().fleet?.devices.find(
-        (d) => d.id !== "local" && d.conn === "online" && d.kind !== "asic",
-      );
+      const first = get().fleet?.devices.find((d) => d.id !== "local" && d.conn === "online");
       if (get().target == null && !minesHere(config) && first) {
         await get()
           .selectDevice(first.id)
           .catch(() => {});
-      }
-      // More than one computer: open on the overview of all of them.
-      if (get().page === "dashboard" && (get().fleet?.devices.length ?? 0) > 1) {
-        set({ page: "devices" });
       }
     } catch (e) {
       set({ loadError: errorText(e) });
@@ -535,10 +423,12 @@ export const useApp = create<AppStore>((set, get) => ({
       // Same rule as the engine: these changes restart a running miner.
       const prev = get().config;
       const active = get().status?.state === "running" || get().status?.state === "paused";
-      const same = (k: keyof AppConfig) => JSON.stringify(prev?.[k]) === JSON.stringify(next[k]);
-      const relaunch =
-        !(["wallet", "coin", "pool"] as const).every(same) ||
-        (!!prev && launch(prev.performance) !== launch(next.performance));
+      const relaunch = !!prev && restarts(prev, next);
+      // A new power limit on this computer: the permission first, so the restart applies it.
+      // Refused: saved anyway, Home says it isn't applied and offers it again.
+      const limit = next.performance?.gpuPowerLimitW;
+      if (get().target == null && limit != null && limit !== prev?.performance.gpuPowerLimitW)
+        await own.ensureGpuPower().catch(() => {});
       if (active && prev?.demoMode === next.demoMode && relaunch)
         set({ restartUntil: Date.now() + 30_000 });
       // Another computer keeps its own language and theme.
@@ -562,7 +452,7 @@ export const useApp = create<AppStore>((set, get) => ({
         demoMode: false,
         onboardingCompleted: !!c.wallet && !!c.miner.path,
       });
-      set({ page: "dashboard" });
+      set({ page: "dashboard", place: "dashboard" });
     } catch (e) {
       get().toast("error", String(e));
     }

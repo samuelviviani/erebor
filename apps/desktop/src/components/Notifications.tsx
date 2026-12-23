@@ -1,25 +1,24 @@
-import { BellOff, Settings as SettingsIcon, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { Bell, BellOff, Settings as SettingsIcon, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useT } from "../lib/i18n";
 import { useApp, useAppPick } from "../lib/store";
 import { IS_MAC } from "../lib/utils";
 import { useNotes } from "./Alerts";
 import { useAgo } from "./fleet";
-import { Popover, PopoverContent } from "./shadcn/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "./shadcn/popover";
 import { ScrollArea } from "./shadcn/scroll-area";
 import { Button, ConfirmDialog, cx, PANEL, Tip } from "./ui";
 
 /** The level as a coloured mark at the start of the line. */
-const LEVEL_DOT = { info: "bg-accent", warning: "bg-warn", error: "bg-danger" } as const;
+const LEVEL_DOT = { info: "bg-faint", warning: "bg-warn", error: "bg-danger" } as const;
 
 /**
- * The notifications, in a panel that opens above their sidebar entry: a side thing, not a
- * page. An inbox: one line each, newest first, the new ones in full colour; each can be
+ * The notifications, in a panel that opens from the bell in the bar on top: a side thing,
+ * not a page. An inbox: one line each, newest first, the new ones in full colour; each can be
  * deleted, or all at once (from this list only, per viewer). Opening it marks them seen
- * (the badge clears). `children`: the sidebar entry, its button inside a `PopoverTrigger`.
- * ⌘. toggles it.
+ * (the badge clears). ⌘. toggles it.
  */
-export function NotificationsMenu({ children }: { children: ReactNode }) {
+export function NotificationsMenu() {
   const t = useT();
   const ago = useAgo();
   const { markSeen, setPage, hideNote, clearNotes } = useAppPick(
@@ -52,16 +51,31 @@ export function NotificationsMenu({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, []);
+  const seen = useApp((s) => s.seenTs);
+  const unseen = notes.filter((n) => n.ts > seen).length;
   const fresh = notes.filter((n) => n.ts > since).length;
 
   return (
     <>
       <Popover open={open} onOpenChange={toggle}>
-        {children}
+        <PopoverTrigger
+          aria-label={unseen ? `${t("nav.notifications")}, ${unseen}` : t("nav.notifications")}
+          className="press relative grid size-11 place-items-center rounded-full text-muted transition-colors hover:bg-fill hover:text-fg aria-expanded:bg-fill aria-expanded:text-fg"
+        >
+          <Bell className="size-5" strokeWidth={1.7} aria-hidden />
+          {unseen > 0 && (
+            <span
+              aria-hidden
+              className="num pop-in absolute top-1 right-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-accent-solid px-1 text-2xs leading-none font-bold text-accent-fg"
+            >
+              {unseen > 9 ? "9+" : unseen}
+            </span>
+          )}
+        </PopoverTrigger>
         <PopoverContent
-          side="top"
-          align="start"
-          sideOffset={10}
+          side="bottom"
+          align="end"
+          sideOffset={6}
           aria-label={t("nav.notifications")}
           // Focus the panel, not its first button (that would pop its tooltip open).
           onOpenAutoFocus={(e) => {
@@ -95,7 +109,7 @@ export function NotificationsMenu({ children }: { children: ReactNode }) {
                 variant="ghost"
                 aria-label={t("notifications.settings")}
                 className="text-muted"
-                onClick={() => (setOpen(false), setPage("settings", "notifications"))}
+                onClick={() => (setOpen(false), setPage("settings"))}
               >
                 <SettingsIcon />
               </Button>

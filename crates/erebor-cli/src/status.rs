@@ -1,7 +1,7 @@
 //! Read-only views: `status`, `hardware`, `logs` and the CSV `export`.
 
 use super::*;
-use anstream::println;
+use anstream::{eprintln, println};
 
 pub(super) fn status(dir: &Path, json: bool) -> Result<(), Fail> {
     let s = ipc::snapshot(dir)?;
@@ -51,7 +51,16 @@ pub(super) fn status(dir: &Path, json: bool) -> Result<(), Fail> {
             None => format!("{} (configured)", s.pool_id),
         },
     );
+    if let Some(r) = &s.held {
+        row("", ui::paint(fmt::held(r), ui::WARN));
+    }
     row("Hashrate", ui::paint(fmt::hashrate(s.hashrate), ui::BRAND));
+    if let Some((m, h)) = fmt::slowed(&s) {
+        row("", ui::warn(m));
+        if let Some(h) = h {
+            row("", format!("→ {}", ui::paint(h, ui::CMD)));
+        }
+    }
     row(
         "Uptime",
         if s.is_active() {
@@ -75,8 +84,41 @@ pub(super) fn status(dir: &Path, json: bool) -> Result<(), Fail> {
     for g in &s.gpus {
         row("", format!("{}: {}", g.name, fmt::temp(g.temp_c)));
     }
-    row("Power", fmt::power(s.power_w, &s.power_source));
+    row(
+        "Power",
+        format!(
+            "{}{}",
+            fmt::power(s.power_w, &s.power_source),
+            s.gpu_power_limit_w
+                .map_or(String::new(), |w| format!(" · limit {w} W per card"))
+        ),
+    );
     row("Earnings", ui::paint(fmt::earnings(&s), ui::BRAND));
+    if let Some(e) = &s.earnings {
+        if let Some((net, cost)) = e.net_per_day.zip(e.energy_cost_per_day) {
+            row(
+                "Net",
+                format!(
+                    "{} {}",
+                    ui::paint(
+                        format!("{net:.2} {} / day", e.currency),
+                        if net < 0.0 { ui::ERR } else { ui::OK }
+                    ),
+                    ui::paint(format!("(electricity {cost:.2})"), ui::DIM)
+                ),
+            );
+        }
+    }
+    if let Some(j) = &s.job {
+        match &j.error {
+            None if !j.done => row(
+                "Working on",
+                format!("{} · {:.0}%", fmt::job(&j.kind), j.progress * 100.0),
+            ),
+            Some(e) => row("Last job", ui::paint(explain(e).0, ui::WARN)),
+            _ => {}
+        }
+    }
     if s.dev_fee.enabled {
         row(
             "Dev fee",
@@ -243,6 +285,12 @@ pub(super) fn logs(dir: &Path, follow: bool, json: bool) -> Result<(), Fail> {
     if json && !follow {
         print_json(&seen);
         return Ok(());
+    }
+    if seen.is_empty() {
+        eprintln!(
+            "{}",
+            ui::paint("The log is empty: it fills while the miner runs.", ui::DIM)
+        );
     }
     for l in &seen {
         println!("{l}");

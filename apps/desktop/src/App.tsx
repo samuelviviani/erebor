@@ -7,49 +7,37 @@ import { alertText } from "./lib/alerts";
 import { translateError, useLang, useT } from "./lib/i18n";
 import { fleet, inApp, launchReady } from "./lib/api";
 import {
-  useApp,
+  isComputerPage,
   minesHere,
-  useLocalMining,
+  useApp,
+  useAppPick,
   useResolvedTheme,
   type Page,
-  useAppPick,
+  type Place,
 } from "./lib/store";
 import { eventText } from "./components/Alerts";
-import Coins from "./pages/Coins";
-import Computer from "./pages/Computer";
-import Dashboard from "./pages/Dashboard";
-import DeviceDetail from "./pages/DeviceDetail";
-import Devices from "./pages/Devices";
 import Earnings from "./pages/Earnings";
+import Home from "./pages/Home";
 import Onboarding from "./pages/Onboarding";
 import Settings from "./pages/Settings";
-import ComputerSettings from "./pages/ComputerSettings";
+import { ComputerSheet } from "./pages/ComputerSheet";
 import { everyVisible } from "./lib/visible";
 
-const PAGES = {
-  dashboard: Dashboard,
-  stats: Earnings,
-  coins: Coins,
-  computer: Computer,
-  computerSettings: ComputerSettings,
-  settings: Settings,
-  devices: Devices,
-  device: DeviceDetail,
-};
-/** This computer's mining pages: they need its setup (onboarding) first. */
-const LOCAL_PAGES = ["dashboard", "stats", "coins", "computer", "computerSettings"];
-
+/** The two places, each with its own panel on the right. */
+const PLACES = { dashboard: Home, stats: Earnings };
 export default function App() {
-  const { init, refreshStatus, config, page, status, loadError, toast, setupLocal } = useAppPick(
-    "init",
-    "refreshStatus",
-    "config",
-    "page",
-    "status",
-    "loadError",
-    "toast",
-    "setupLocal",
-  );
+  const { init, refreshStatus, config, page, place, status, loadError, toast, setupLocal } =
+    useAppPick(
+      "init",
+      "refreshStatus",
+      "config",
+      "page",
+      "place",
+      "status",
+      "loadError",
+      "toast",
+      "setupLocal",
+    );
   const lastAlert = useRef<number | null>(null);
   const theme = useResolvedTheme();
   const target = useApp((s) => s.target);
@@ -90,18 +78,12 @@ export default function App() {
     if (!inApp()) return;
     const off = listen<{ page: Page; id: string | null }>("navigate", ({ payload: p }) => {
       const s = useApp.getState();
-      if (p.page === "device" && p.id) s.openDevice(p.id);
+      if (p.id) s.openDevice(p.id);
       else s.setPage(p.page);
     }).catch(() => null);
     return () => void off.then((f) => f?.());
   }, []);
 
-  const localOn = useLocalMining();
-  const setPage = useApp((s) => s.setPage);
-  // This computer's pages aren't shown when only other devices are managed.
-  useEffect(() => {
-    if (!localOn && LOCAL_PAGES.includes(page)) setPage("devices");
-  }, [localOn, page, setPage]);
   const fleetOn = useApp((s) => !minesHere(s.config) || (s.fleet?.devices.length ?? 0) > 1);
   useFleetAlerts(fleetOn);
 
@@ -117,21 +99,33 @@ export default function App() {
   // Another computer is set up from its pages (the Home shows what is missing).
   if (!config.onboardingCompleted && target == null && (minesHere(config) || setupLocal))
     return <Onboarding />;
-  // Only other devices are managed: this computer's mining pages aren't there.
-  const Page = !localOn && LOCAL_PAGES.includes(page) ? Devices : PAGES[page];
-  return (
-    <Layout>
-      <PageBoundary key={page}>
+  const view = (p: Place | "settings") => {
+    const Page = { ...PLACES, settings: Settings }[p];
+    return (
+      <PageBoundary key={p}>
         <Suspense fallback={<Skeleton className="h-8 w-40" />}>
           <Page />
         </Suspense>
       </PageBoundary>
+    );
+  };
+  // A computer and the settings lie over the place they were opened from, which stays as it was.
+  const under = page in PLACES ? (page as Place) : place;
+  return (
+    <Layout page={under}>
+      {view(under)}
+      {isComputerPage(page) && (
+        <PageBoundary key="computer">
+          <ComputerSheet page={page} />
+        </PageBoundary>
+      )}
+      {page === "settings" && view(page)}
     </Layout>
   );
 }
 
 /**
- * A page that throws shows a short message instead of a blank window; the sidebar (and
+ * A page that throws shows a short message instead of a blank window; the top bar (and
  * the tray) keep working, so mining can still be stopped. Reset by changing page.
  */
 class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {

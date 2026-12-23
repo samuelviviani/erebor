@@ -263,6 +263,9 @@ pub(super) fn config_cmd(dir: &Path, cmd: ConfigCmd, json: bool) -> Result<(), F
             let wanted = at(&c, &key).cloned().unwrap_or_default();
             let new: AppConfig = serde_json::from_value(c)
                 .map_err(|e| Fail::from(format!("invalid_value: {key}: {e}")))?;
+            if key == "performance.gpuPowerLimitW" && !wanted.is_null() {
+                admin::gpu_power(json);
+            }
             let saved = to_value(&save_config(dir, &new)?);
             let got = at(&saved, &key).cloned().unwrap_or_default();
             if json {
@@ -288,7 +291,7 @@ fn display(v: &Value) -> String {
     }
 }
 
-pub(super) fn coins_cmd(dir: &Path, cmd: CoinsCmd, json: bool) -> Result<(), Fail> {
+pub(super) fn coins_cmd(dir: &Path, cmd: CoinsCmd, all: bool, json: bool) -> Result<(), Fail> {
     if let CoinsCmd::Set { coin } = cmd {
         let id = coin.trim().to_uppercase();
         if id != AUTO_COIN && erebor_core::coins::find(&id).is_none() {
@@ -322,6 +325,19 @@ pub(super) fn coins_cmd(dir: &Path, cmd: CoinsCmd, json: bool) -> Result<(), Fai
         }
         return Ok(());
     }
+    if let CoinsCmd::Remeasure { coin } = cmd {
+        let id = coin.trim().to_uppercase();
+        call(dir, "remeasure_coin", json!({ "coin": id }))?;
+        if json {
+            print_json(&json!({ "coin": id }));
+        } else {
+            println!(
+                "{}",
+                ui::ok(format!("{id} is measured again the next time it is mined."))
+            );
+        }
+        return Ok(());
+    }
     let opts = call(dir, "coin_options", Value::Null)?;
     let current = load_config(dir)?.coin;
     if json {
@@ -329,69 +345,130 @@ pub(super) fn coins_cmd(dir: &Path, cmd: CoinsCmd, json: bool) -> Result<(), Fai
         return Ok(());
     }
     let currency = load_config(dir)?.energy.currency;
-    println!(
-        "{}",
-        ui::paint(
-            format!(
-                "  {:<10}{:<18}{:<14}{:<5}{:>12}{:>12}  NOTE",
-                "COIN",
-                "NAME",
-                "ALGO",
-                "DEV",
-                "HASHRATE",
-                format!("{currency}/DAY")
-            ),
-            ui::DIM
-        )
-    );
-    // Mineable first, best estimate first.
+    // The automatic choice's own order first, then the best estimate.
     let mut opts = opts.as_array().cloned().unwrap_or_default();
     opts.sort_by(|a, b| {
-        let v = |o: &Value| o["valuePerDay"].as_f64().unwrap_or(-1.0);
-        a["blocker"]
-            .is_null()
-            .cmp(&b["blocker"].is_null())
-            .reverse()
-            .then(v(b).total_cmp(&v(a)))
+        let rank = |o: &Value| o["autoRank"].as_u64().unwrap_or(u64::MAX);
+        let v = |o: &Value| fmt::day_value(o).unwrap_or(f64::MIN);
+        rank(a).cmp(&rank(b)).then(v(b).total_cmp(&v(a)))
     });
-    for o in &opts {
+    let (ready, blocked): (Vec<_>, Vec<_>) = opts.iter().partition(|o| o["blocker"].is_null());
+    let net = ready.iter().any(|o| o["netPerDay"].is_number());
+    if !ready.is_empty() {
+        println!(
+            "{}",
+            ui::paint(
+                format!(
+                    "  {:<12}{:<21}{:<13}{:<5}{:>12}{:>12}",
+                    "COIN",
+                    "NAME",
+                    "ALGO",
+                    "DEV",
+                    "HASHRATE",
+                    format!("{currency}/DAY")
+                ),
+                ui::DIM
+            )
+        );
+    }
+    let mut doubtful = None;
+    for o in &ready {
         let c = &o["coin"];
         let id = c["id"].as_str().unwrap_or("?");
         let mark = if id == current { "*" } else { " " };
-        let note = match o["blocker"].as_str() {
-            Some(b) => explain(b).0,
-            None if c["asic"] == true => "ASIC coin: earns little".into(),
-            None if o["minerInstalled"] == false => "miner installed on first use".into(),
+        let slow = o["doubtfulHashrate"].as_f64();
+        let note = match slow {
+            Some(h) => {
+                doubtful.get_or_insert(id);
+                ui::paint(
+                    format!("measured {}: far below usual", fmt::hashrate(Some(h))),
+                    ui::WARN,
+                )
+            }
+            None if o["minerInstalled"] == false => {
+                ui::paint("miner installed on first use", ui::DIM)
+            }
             None => String::new(),
         };
-        let line = format!(
-            "{mark} {:<10}{:<18}{:<14}{:<5}{:>12}{:>12}  {note}",
-            id,
+        println!(
+            "{mark} {id:<12}{:<21}{:<13}{:<5}{:>12}{:>12}  {note}",
             c["name"].as_str().unwrap_or(""),
             c["algo"].as_str().unwrap_or(""),
             c["device"].as_str().unwrap_or("").to_uppercase(),
             o["hashrate"]
                 .as_f64()
                 .map_or("-".into(), |h| fmt::hashrate(Some(h))),
-            o["valuePerDay"]
-                .as_f64()
-                .map_or("-".into(), |v| format!("{v:.3}")),
+            fmt::day_value(o).map_or("-".into(), |v| format!("{v:.3}")),
         );
-        if o["blocker"].is_null() {
-            println!("{line}");
-        } else {
-            println!("{}", ui::paint(line, ui::DIM));
+    }
+    // What it can't mine, by reason: one line each, not one per coin.
+    let mut reasons: Vec<(&str, Vec<&str>)> = vec![];
+    for o in &blocked {
+        let (why, id) = (
+            o["blocker"].as_str().unwrap_or(""),
+            o["coin"]["id"].as_str().unwrap_or("?"),
+        );
+        match reasons.iter_mut().find(|(w, _)| *w == why) {
+            Some((_, ids)) => ids.push(id),
+            None => reasons.push((why, vec![id])),
         }
     }
+    if !reasons.is_empty() && !ready.is_empty() {
+        println!();
+    }
+    let mut hidden = false;
+    for (why, ids) in &reasons {
+        let (m, h) = explain(why);
+        println!(
+            "{}",
+            ui::paint(format!("{} not minable: {m}", ids.len()), ui::DIM)
+        );
+        if all || ready.is_empty() {
+            for line in ids.chunks(10) {
+                println!("  {}", line.join(" "));
+            }
+        } else {
+            hidden = true;
+        }
+        if let Some(h) = h {
+            println!("  → {}", ui::paint(h, ui::CMD));
+        }
+    }
+    if hidden {
+        println!(
+            "{} {}",
+            ui::paint("Which ones:", ui::DIM),
+            ui::paint("erebor coins --all", ui::CMD)
+        );
+    }
+    if let Some(id) = doubtful {
+        println!(
+            "\n{}\n  → {}",
+            ui::warn("Far below usual: clocks locked outside Erebor, or a card busy with something else."),
+            ui::paint(format!("erebor coins remeasure {id}"), ui::CMD)
+        );
+    }
+    let chosen = if current == AUTO_COIN {
+        "automatic"
+    } else {
+        current.as_str()
+    };
     println!(
-        "\n{}",
+        "\n{} {chosen} {}",
+        ui::paint("Mining choice:", ui::DIM),
         ui::paint(
-            format!(
-                "* = selected ({}). Hashrate is measured while mining each coin. Change: erebor coins set <COIN|auto>",
-                if current == AUTO_COIN { "auto" } else { current.as_str() }
-            ),
+            if net {
+                "· earnings after electricity"
+            } else {
+                "· earnings before electricity (no price set, or draw not measured yet)"
+            },
             ui::DIM
         )
+    );
+    println!(
+        "{} {}",
+        ui::paint("Change it:", ui::DIM),
+        ui::paint("erebor coins set <COIN|auto>", ui::CMD)
     );
     Ok(())
 }

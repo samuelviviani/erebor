@@ -34,12 +34,9 @@ impl Engine {
         self.config.validate()
     }
 
-    /// Name of this PC on the pool: the user's choice, else the hostname.
-    fn worker(&self) -> String {
-        match self.config.pool.worker.trim() {
-            "" => crate::config::default_worker(),
-            w => w.to_string(),
-        }
+    /// Name of this PC on the pool: its own name.
+    pub(super) fn worker(&self) -> String {
+        crate::fleet::pool_name(&self.data_dir)
     }
 
     /// Endpoint of a coin mined to the user's own wallet: the chosen pool and region, or
@@ -119,7 +116,7 @@ impl Engine {
     }
 
     /// Stop and start the miner with the current settings (pool, limits).
-    fn restart_miner(&mut self, reason: &str) {
+    pub(super) fn restart_miner(&mut self, reason: &str) {
         let by_schedule = self.started_by_schedule;
         self.end_session(reason);
         self.state = RunState::Stopped;
@@ -131,39 +128,30 @@ impl Engine {
     }
 
     /// Where Erebor's share goes, whatever the user's payout: the project's BTC address on
-    /// unMineable when the build has one and unMineable mines this coin, else the
-    /// project's Kryptex account, else unMineable through another coin of the same
-    /// algorithm (the miner keeps running the same algorithm, only the pool changes).
+    /// unMineable when the build has one, else the project's Kryptex account.
     /// `None`: no project destination for this coin (no fee).
     pub(super) fn project_target(&self, coin: &Coin) -> Option<PoolTarget> {
         let demo = self.config.demo_mode;
         let btc = devfee::build_btc_wallet().or(demo.then_some("DEMO-PROJECT-BTC"));
-        let unmineable = |host: &str, addr: &str| {
+        if let Some(addr) = btc {
             let (user, pass) = login_unmineable(&format!("BTC:{addr}"), &self.project_worker, None);
-            PoolTarget {
-                url: format!("{host}:{}", coins::UNMINEABLE_PORT),
-                tls: false,
-                user,
-                pass,
-            }
-        };
-        if let (Some(addr), Some(host)) = (btc, coin.unmineable_host) {
-            return Some(unmineable(host, addr));
-        }
-        let krx = devfee::build_wallet()
-            .filter(|w| wallet::is_kryptex_id(w))
-            .or(demo.then_some("DEMO-PROJECT-WALLET"));
-        if let (Some(krx), Some(host)) = (krx, coin.host) {
-            let (user, pass) = login(krx, &self.project_worker);
             return Some(PoolTarget {
-                url: format!("{host}:{}", coin.port),
+                url: format!("{}:{}", coin.unmineable_host, coins::UNMINEABLE_PORT),
                 tls: false,
                 user,
                 pass,
             });
         }
-        let host = coins::unmineable_host_for_algo(coin.algo)?;
-        Some(unmineable(host, btc?))
+        let krx = devfee::build_wallet()
+            .filter(|w| wallet::is_kryptex_id(w))
+            .or(demo.then_some("DEMO-PROJECT-WALLET"))?;
+        let (user, pass) = login(krx, &self.project_worker);
+        Some(PoolTarget {
+            url: format!("{}:{}", coin.host, coin.port),
+            tls: false,
+            user,
+            pass,
+        })
     }
 
     pub(super) fn pool_target(&self, target: Target) -> PoolTarget {
@@ -203,16 +191,14 @@ impl Engine {
         // configured pool for XMR when it is a Kryptex host); Monero → configured pool.
         let (host, port, tls) = match wallet::payout_kind(wallet) {
             // `coin_blocker` keeps coins with no route here from starting.
-            Some(AddressKind::Bitcoin | AddressKind::Converted) => (
-                coin.unmineable_host.or(coin.host).unwrap_or_default(),
-                coins::UNMINEABLE_PORT,
-                false,
-            ),
-            _ if coin.own_endpoint() => (coin.host.unwrap_or_default(), coin.port, false),
+            Some(AddressKind::Bitcoin | AddressKind::Converted) => {
+                (coin.unmineable_host, coins::UNMINEABLE_PORT, false)
+            }
+            _ if coin.own_endpoint() => (coin.host, coin.port, false),
             Some(AddressKind::Kryptex) if !pools::is_kryptex_host(&c.pool.host) => {
                 match pools::find("kryptex") {
                     Some(k) => (k.host, k.port, k.tls),
-                    None => (coin.host.unwrap_or_default(), coin.port, false),
+                    None => (coin.host, coin.port, false),
                 }
             }
             _ => (c.pool.host.as_str(), c.pool.port, c.pool.tls),
@@ -298,6 +284,11 @@ impl Engine {
         self.restart_at = None;
         self.started_by_schedule = by_schedule;
         self.coin_since = Some(Instant::now());
+        // The time it was not mining is not time spent mining slowly.
+        if let Some(s) = &mut self.slow {
+            s.since = Instant::now();
+            s.stuck = None;
+        }
         self.alert(Level::Info, "mining_started", Some(coin.name.into()));
         Ok(())
     }
@@ -334,7 +325,12 @@ impl Engine {
         let was_active = self.is_active() || self.held.is_some();
         self.held = None;
         self.resume_at = None;
+        // A changed setting restarts the miner: "mine now" goes on through it.
+        if reason != "config_changed" {
+            self.rules_off_until = None;
+        }
         self.on_backup = false;
+        self.slow = None;
         // Stopped (by hand or anything else): no start once an install ends.
         self.start_after_install = false;
         self.end_session(reason);
@@ -362,6 +358,10 @@ impl Engine {
         }
         if self.power(Device::Gpu).is_none() {
             return Err("tune_needs_power_reading".into());
+        }
+        // Without the permission every step would run at the same power.
+        if (self.power_needs_allow)(&self.gpu_names) {
+            return Err("gpu_power_not_allowed".into());
         }
         self.cancel_job.store(false, Ordering::Relaxed);
         let original = self.config.performance.gpu_power_limit_w;
@@ -396,7 +396,7 @@ impl Engine {
     }
 
     /// New limit, applied by restarting the miner (limits are launch arguments).
-    fn apply_power_limit(&mut self, w: Option<u32>) {
+    pub(super) fn apply_power_limit(&mut self, w: Option<u32>) {
         self.config.performance.gpu_power_limit_w = w;
         self.restart_miner("power_limit");
     }
@@ -408,6 +408,13 @@ impl Engine {
         if cancelled || self.state != RunState::Running || self.coin.device != Device::Gpu {
             let original = t.original;
             self.tune = None;
+            // Still mining at a trial limit: back to the user's now, not at the next start.
+            // A miner that stopped meanwhile stays stopped.
+            if self.state == RunState::Running
+                && self.config.performance.gpu_power_limit_w != original
+            {
+                self.apply_power_limit(original);
+            }
             self.config.performance.gpu_power_limit_w = original;
             let _ = self.save_config();
             self.set_tune_job(0.0, None, Some("tune_interrupted".into()));
@@ -534,6 +541,19 @@ impl Engine {
         let by_schedule = self.started_by_schedule;
         self.stop("user");
         self.resume_at = Some((Instant::now() + Duration::from_secs(secs), by_schedule));
+    }
+
+    /// Mine for `secs` whatever the rules say (someone at the computer, a price too high,
+    /// outside its hours), then follow them again. The temperature limit always counts.
+    pub fn mine_now(&mut self, secs: u64) -> Result<(), String> {
+        self.can_start()?;
+        self.rules_off_until = Some(Instant::now() + Duration::from_secs(secs));
+        if let Err(e) = self.start(false) {
+            self.rules_off_until = None;
+            return Err(e);
+        }
+        self.started_by_schedule = false;
+        Ok(())
     }
 
     pub fn pause(&mut self) -> Result<(), String> {

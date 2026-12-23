@@ -9,7 +9,6 @@ impl Engine {
         new.miner = self.config.miner.clone();
         new.srbminer = self.config.srbminer.clone();
         new.lolminer = self.config.lolminer.clone();
-        new.cpuminer = self.config.cpuminer.clone();
         new.defender_allowed = self.config.defender_allowed;
         new.benchmark = self.config.benchmark.clone();
         new.version = crate::config::CONFIG_VERSION;
@@ -27,17 +26,23 @@ impl Engine {
         if new.coin != AUTO_COIN
             && new
                 .validate()
-                .is_err_and(|e| e == "kryptex_or_btc_required" || e == "not_on_unmineable")
+                .is_err_and(|e| e == "kryptex_or_btc_required")
         {
             new.coin = AUTO_COIN.into();
         }
         new.validate()?;
+        let renamed = !new.pool.worker.is_empty();
+        if renamed {
+            crate::fleet::set_name(&self.data_dir, &new.pool.worker)?;
+            new.pool.worker.clear();
+        }
         if !new.mines_here() && (self.is_active() || self.held.is_some()) {
             self.stop("mining_off_here");
         }
         let relaunch = self.is_active()
             && new.demo_mode == self.config.demo_mode
-            && (new.wallet != self.config.wallet
+            && (renamed
+                || new.wallet != self.config.wallet
                 || new.coin != self.config.coin
                 || new.pool != self.config.pool
                 || new.performance.launch() != self.config.performance.launch());

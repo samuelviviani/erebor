@@ -169,7 +169,6 @@ pub fn remote_status(dir: &Path) -> Value {
         "enabled": cfg.enabled, "listen": cfg.listen, "discovery": cfg.discovery,
         "fingerprint": fp, "controllers": controllers(dir),
         "pairingActive": remote::pending_pairing(dir).is_some(),
-        "asics": cfg.asics,
         "agentRunning": ipc::call(dir, "agent_info", &Value::Null).is_ok()
             || (cfg.enabled && cfg.listen.parse::<std::net::SocketAddr>().is_ok_and(|a| {
                 let a = if a.ip().is_unspecified() { std::net::SocketAddr::new([127, 0, 0, 1].into(), a.port()) } else { a };
@@ -188,39 +187,6 @@ pub fn controllers(dir: &Path) -> Value {
 pub fn revoke(dir: &Path, who: &str) -> Result<Value, String> {
     let c = remote::revoke(dir, who)?;
     Ok(json!({"revoked": c.name, "fingerprint": remote::short_fp(&c.fingerprint)}))
-}
-
-/// ASICs this agent watches as a gateway (`erebor-agent asic add|remove|list`).
-pub fn asic_add(dir: &Path, host: &str, port: u16, name: &str) -> Result<Value, String> {
-    let e = erebor_core::asic::AsicEntry {
-        host: host.into(),
-        port: if port == 0 {
-            erebor_core::asic::API_PORT
-        } else {
-            port
-        },
-        name: name.into(),
-    };
-    erebor_core::asic::validate_entry(&e)?;
-    let mut cfg = remote::RemoteConfig::load(dir);
-    if cfg.asics.iter().any(|x| x.id() == e.id()) {
-        return Err("asic_exists".into());
-    }
-    cfg.asics.push(e.clone());
-    cfg.save(dir)?;
-    Ok(json!(erebor_core::asic::read(&e)))
-}
-
-pub fn asic_remove(dir: &Path, id_or_host: &str) -> Result<Value, String> {
-    let mut cfg = remote::RemoteConfig::load(dir);
-    let n = cfg.asics.len();
-    cfg.asics
-        .retain(|x| x.id() != id_or_host && x.host != id_or_host);
-    if cfg.asics.len() == n {
-        return Err("asic_not_found".into());
-    }
-    cfg.save(dir)?;
-    Ok(Value::Null)
 }
 
 /// `run` with the stop channel supplied by the caller (tests).

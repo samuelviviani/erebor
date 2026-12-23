@@ -17,13 +17,12 @@ pub fn run(dir: &Path, pair: bool, keep: bool, base_port: u16, json: bool) -> Re
     if json {
         print_json(&json!({
             "agents": lab.agents.iter().map(|a| json!({"name": a.name, "address": a.addr, "code": (!pair).then(|| remote::format_code(&a.code))})).collect::<Vec<_>>(),
-            "asics": lab.asics.iter().map(|a| json!({"name": a.name, "address": format!("127.0.0.1:{}", a.sim.port), "behindGateway": a.behind_gateway})).collect::<Vec<_>>(),
             "paired": pair,
         }));
     } else {
         println!(
             "{}",
-            ui::warn("Simulated infrastructure: demo miners and ASIC simulators, nothing mines.")
+            ui::warn("Simulated infrastructure: demo miners, nothing mines.")
         );
         for a in &lab.agents {
             let code = if pair {
@@ -32,14 +31,6 @@ pub fn run(dir: &Path, pair: bool, keep: bool, base_port: u16, json: bool) -> Re
                 format!("code {}", remote::format_code(&a.code))
             };
             println!("  agent {:<12} {:<18} {code}", a.name, a.addr);
-        }
-        for a in &lab.asics {
-            let via = if a.behind_gateway {
-                "  (add it through sim-gateway)"
-            } else {
-                ""
-            };
-            println!("  ASIC  {:<12} 127.0.0.1:{}{via}", a.name, a.sim.port);
         }
         if pair {
             println!("Paired into this computer's Erebor: open the app (Devices) or run `erebor devices`.");

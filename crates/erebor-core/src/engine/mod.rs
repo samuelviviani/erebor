@@ -32,16 +32,11 @@ mod tests;
 mod tick;
 mod views;
 
-pub use jobs::{spawn_benchmark, spawn_install, spawn_loops};
+pub use jobs::{repair_miners, spawn_benchmark, spawn_install, spawn_loops};
 
 const TICK: Duration = Duration::from_secs(2);
 /// Blockers an own wallet for the coin removes (the others are about this PC).
-const PAYOUT_BLOCKERS: [&str; 4] = [
-    "wallet_missing",
-    "own_wallet_required",
-    "not_on_unmineable",
-    "kryptex_or_btc_required",
-];
+const PAYOUT_BLOCKERS: [&str; 2] = ["wallet_missing", "kryptex_or_btc_required"];
 /// Larger gaps (sleep, suspended process) are not counted as mining time.
 const MAX_TICK_GAP: f64 = 10.0;
 const SAMPLE_SECS: f64 = 10.0;
@@ -49,9 +44,11 @@ const HOT_TICKS_TO_STOP: u32 = 3;
 const MAX_AUTO_RESTARTS: u32 = 3;
 const RETENTION_DAYS: i64 = 90;
 const BENCHMARK_SECS: u64 = 90;
-/// Automatic choice: how often to re-check profitability, and the gain needed to switch.
+/// Automatic choice: how often to re-check profitability, and the gain needed to switch, as
+/// a share of what the current coin brings in. Not a ratio of the two nets: those can be
+/// zero or negative.
 const REEVAL_SECS: u64 = 1800;
-const SWITCH_GAIN: f64 = 1.10;
+const SWITCH_GAIN: f64 = 0.10;
 /// A profitability change must hold this long before mining waits or resumes.
 const ECON_STEADY: Duration = Duration::from_secs(180);
 const IDLE_POLL: Duration = Duration::from_secs(5);
@@ -71,9 +68,18 @@ pub struct Outside {
     /// "admin" (Windows: apply it through the UAC prompt).
     pub gpu_limit_fix: Option<&'static str>,
 }
-/// GPU hashrate under this share of normal, for this long, means a stuck card.
+/// GPU hashrate under this share of normal, for this long, means a stuck card: restarted.
 const DROP_SHARE: f64 = 0.7;
 const DROP_STEADY: Duration = Duration::from_secs(300);
+/// Under this share it is slow: never learned as normal, and said after `SLOW_STEADY`.
+const SLOW_SHARE: f64 = 0.9;
+const SLOW_STEADY: Duration = Duration::from_secs(1800);
+/// Weight of each reading (one a tick) in the learned speed: a spike barely moves it.
+const LEARN_RATE: f64 = 0.02;
+/// A measured speed under this share of the GPU table's is doubted: it counts only once
+/// the coin has been mined for `DOUBT_CHECK` and is still that slow.
+const DOUBT_SHARE: f64 = 0.5;
+const DOUBT_CHECK: Duration = Duration::from_secs(600);
 /// No pool connection for this long: switch to the backup pool.
 const FAILOVER_AFTER: Duration = Duration::from_secs(180);
 const PRIMARY_RETRY: Duration = Duration::from_secs(900);
@@ -132,6 +138,16 @@ pub struct JobStatus {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AntivirusInfo {
+    /// Display names of the active antivirus products (Windows only, else empty).
+    pub products: Vec<String>,
+    pub miners_dir: String,
+    /// The user already excluded the miners folder from Defender through Erebor.
+    pub excluded: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Status {
     pub demo: bool,
     pub state: RunState,
@@ -168,16 +184,15 @@ pub struct Status {
     /// Mining is on but waiting: "in_use" (idle-only mode), "app" (a listed program
     /// runs) or "unprofitable".
     pub held: Option<&'static str>,
-    /// What a kWh costs for mining right now (bands, solar share, heat credit).
+    /// What a kWh costs for mining right now (bands, solar share).
     pub energy_price: Option<f64>,
     /// Watts the meter exports now (negative = importing), when solar is set up.
     pub solar_export_w: Option<f64>,
     pub solar_error: Option<String>,
     /// One entry per `hardware.gpus` card, same order.
     pub gpus: Vec<GpuRow>,
-    /// Watts the smart plug in front of this PC reads, when set up.
-    pub plug_w: Option<f64>,
-    pub plug_error: Option<String>,
+    /// Installed miners the antivirus took away (see `blocked_miners`).
+    pub blocked: Vec<MinerKind>,
     /// Dynamic tariff: today's prices per kWh (market + surcharge), `(start, price)`.
     pub spot_prices: Vec<(i64, f64)>,
     pub spot_error: Option<String>,
@@ -185,10 +200,14 @@ pub struct Status {
     pub running_app: Option<String>,
     /// What outside Erebor slows this computer's mining down right now.
     pub outside: Outside,
+    /// Speed as a percentage of normal, while the graphics card mines slower than that.
+    pub slow_percent: Option<f64>,
     /// Seconds without keyboard/mouse input; `None` when the system does not say.
     pub idle_secs: Option<u64>,
     /// Stopped for a while: seconds until mining starts again by itself.
     pub resume_in_secs: Option<u64>,
+    /// "Mine now": seconds until the rules (idle, only when it pays, hours) count again.
+    pub rules_off_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -213,6 +232,9 @@ pub struct Advice {
     pub btc_per_day: Option<f64>,
     /// BTC/day of the current setup (chosen coin and payout), when measured.
     pub current_btc_per_day: Option<f64>,
+    /// What moving to it adds after electricity, as a percentage of what the current
+    /// setup brings in.
+    pub gain_percent: Option<f64>,
 }
 
 /// Forward-looking estimate per day (×30 for a month in the UI), after pool, miner and
@@ -230,7 +252,7 @@ pub struct Projection {
 }
 
 /// One thing mining a coin takes. `code` names it for the UI ("gpu", "no_gpu",
-/// "windows_only", "miner_missing", "own_wallet_required", …).
+/// "miner_missing", "wallet_missing", …).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Requirement {
@@ -260,6 +282,11 @@ pub struct CoinOption {
     pub hashrate: Option<f64>,
     pub btc_per_day: Option<f64>,
     pub value_per_day: Option<f64>,
+    /// `value_per_day` minus electricity: what the automatic choice compares. `None`
+    /// without a price per kWh or any measured draw.
+    pub net_per_day: Option<f64>,
+    /// Measured speed (H/s) when it is far below what this graphics card usually does.
+    pub doubtful_hashrate: Option<f64>,
 }
 
 /// One tick's live readings, as the charts draw them: the engine keeps the last
@@ -317,7 +344,7 @@ pub fn default_factory() -> Factory {
             }
             let mc = cfg.miner_for(coin.miner);
             let p = mc.path.as_deref().ok_or("miner_not_configured")?;
-            if cfg!(windows) && !Path::new(p).exists() {
+            if !Path::new(p).exists() {
                 return Err("blocked_by_antivirus".into()); // quarantined after install
             }
             let path = xmrig::validate_binary_path(p, coin.miner.dir_prefix())?;
@@ -396,8 +423,11 @@ pub struct Engine {
     coin: &'static Coin,
     coin_since: Option<Instant>,
     last_eval: Option<Instant>,
-    /// Hashrate measured on this PC per coin id (H/s), persisted in the store.
+    /// Normal hashrate of this PC per coin id (H/s), persisted in the store. Slowdowns are
+    /// never learned (`slow_down`), so it stays a reference; the speed now is in `stats`.
     hashrates: HashMap<String, f64>,
+    /// How each of them was measured, persisted too.
+    measures: HashMap<String, Measure>,
     hashrates_saved: Option<Instant>,
     /// Expected hashrate of this PC's GPUs per coin id, from the GPU table (H/s).
     estimates: HashMap<String, f64>,
@@ -423,7 +453,6 @@ pub struct Engine {
     watts: HashMap<String, f64>,
     /// Meter (exported W), read by `spawn_loops`.
     solar: Reading,
-    plug: Reading,
     /// Market prices (€/kWh, without surcharge) and when they were fetched.
     spot: Vec<(i64, f64)>,
     spot_error: Option<String>,
@@ -441,6 +470,8 @@ pub struct Engine {
     /// The cards' power limit through the driver (`gpu_power::set`); whether this run set it.
     power_setter: fn(Option<u32>) -> Result<(), String>,
     driver_limit: bool,
+    /// Whether setting it needs the user's permission first (`gpu_power::needs_allow`).
+    power_needs_allow: fn(&[String]) -> bool,
     idle: Option<u64>,
     idle_at: Option<Instant>,
     /// Failover: mining on the coin's backup pool, since when, and since when the pool
@@ -457,15 +488,40 @@ pub struct Engine {
     /// A coin picked while mining needs a miner that isn't installed yet: mining starts
     /// again once `spawn_install` has put it in place.
     start_after_install: bool,
+    /// An antivirus had taken a miner away at the last tick (alert once per episode).
+    was_blocked: bool,
     /// "Stop for a while": when to start again, and whether the schedule had started it.
     resume_at: Option<(Instant, bool)>,
-    /// Since when the GPU hashrate is below normal, and the last restart it caused.
-    low_since: Option<Instant>,
+    /// "Mine now": until when the rules that make mining wait are ignored.
+    rules_off_until: Option<Instant>,
+    /// The GPU is mining slower than normal (`slow_down`), and the last restart it caused.
+    slow: Option<Slow>,
     drop_restart_at: Option<Instant>,
     /// Seconds without input (replaced in tests).
     idle_source: fn() -> Option<u64>,
     /// Exclusive lock on the data dir: one engine (app or node) per computer.
     _lock: std::fs::File,
+}
+
+/// Conditions a learned hashrate holds for.
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+struct Measure {
+    /// Miner version, intensity and power limit; empty when learned by an older Erebor.
+    setup: String,
+    /// Far below the GPU table, but mined long enough to believe it.
+    checked: bool,
+}
+
+/// A stretch of mining below `SLOW_SHARE` of normal: one restart at most, said once.
+struct Slow {
+    coin: &'static str,
+    /// Speed now, percent of normal.
+    percent: f64,
+    since: Instant,
+    /// Since when it is below `DROP_SHARE` too.
+    stuck: Option<Instant>,
+    restarted: bool,
+    said: bool,
 }
 
 /// Efficiency search: stock power first, then lower limits, each measured on the real
@@ -519,9 +575,10 @@ fn open_store(data_dir: &Path, demo: bool) -> Result<Store, String> {
     Store::open(&data_dir.join(name)).map_err(|e| e.to_string())
 }
 
-fn load_hashrates(store: &Store) -> HashMap<String, f64> {
+/// A JSON value from the store; its default when missing or unreadable.
+fn load_kv<T: serde::de::DeserializeOwned + Default>(store: &Store, key: &str) -> T {
     store
-        .kv_get("hashrates")
+        .kv_get(key)
         .ok()
         .flatten()
         .and_then(|s| serde_json::from_str(&s).ok())
@@ -546,12 +603,7 @@ pub(super) fn install_worker(data_dir: &Path) -> String {
 }
 
 fn load_ledger(store: &Store) -> Ledger {
-    store
-        .kv_get("devfee_ledger")
-        .ok()
-        .flatten()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+    load_kv(store, "devfee_ledger")
 }
 
 impl Engine {
@@ -566,7 +618,17 @@ impl Engine {
             .map_err(|e| e.to_string())?;
         lock.try_lock().map_err(|_| "engine_busy".to_string())?;
         kill_orphan(&data_dir);
-        let config = AppConfig::load(&data_dir.join("config.json"));
+        let mut config = AppConfig::load(&data_dir.join("config.json"));
+        // The pool name was a setting of its own: a computer never renamed takes it, so it
+        // goes on under the same name there.
+        if !config.pool.worker.is_empty() {
+            let host = crate::rpc::hostname();
+            if crate::fleet::device(&data_dir).is_ok_and(|d| d.name == host) {
+                let _ = crate::fleet::set_name(&data_dir, &config.pool.worker);
+            }
+            config.pool.worker.clear();
+            let _ = config.save(&data_dir.join("config.json"));
+        }
         let store = open_store(&data_dir, config.demo_mode)?;
         let _ = store.close_dangling_sessions(now_unix());
         let _ = store.prune(now_unix() - RETENTION_DAYS * 86_400);
@@ -584,13 +646,9 @@ impl Engine {
         let names: Vec<&str> = gpu_names.iter().map(String::as_str).collect();
         let gpu_table = coins::bundled_gpu_table();
         let estimates = coins::estimate(&names, &gpu_table);
-        let hashrates = load_hashrates(&store);
-        let watts = store
-            .kv_get("watts")
-            .ok()
-            .flatten()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let hashrates = load_kv(&store, "hashrates");
+        let measures = load_kv(&store, "measures");
+        let watts = load_kv(&store, "watts");
         Ok(Self {
             data_dir,
             config,
@@ -624,6 +682,7 @@ impl Engine {
             coin_since: None,
             last_eval: None,
             hashrates,
+            measures,
             hashrates_saved: None,
             estimates,
             gpu_names,
@@ -640,7 +699,6 @@ impl Engine {
             econ_flip: None,
             watts,
             solar: Reading::default(),
-            plug: Reading::default(),
             spot: Vec::new(),
             spot_error: None,
             spot_at: None,
@@ -653,14 +711,17 @@ impl Engine {
             others_source: hardware::other_miners,
             power_setter: crate::gpu_power::set,
             driver_limit: false,
+            power_needs_allow: crate::gpu_power::needs_allow,
             idle: None,
             idle_at: None,
             idle_source: hardware::idle_secs,
-            low_since: None,
+            slow: None,
             drop_restart_at: None,
             resume_at: None,
+            rules_off_until: None,
             pushed: HashMap::new(),
             start_after_install: false,
+            was_blocked: false,
             gpu_table,
             tune: None,
             on_backup: false,
@@ -719,22 +780,12 @@ impl Engine {
             return;
         }
         self.pushed.insert(code.to_string(), Instant::now());
-        let title = format!("{} · {headline}", self.worker_label());
-        let event =
-            serde_json::json!({"device": self.worker_label(), "code": code, "detail": detail});
+        let title = format!("{} · {headline}", self.worker());
+        let event = serde_json::json!({"device": self.worker(), "code": code, "detail": detail});
         std::thread::spawn(move || {
             let _ = notify::send(&n, &title, &body, &event);
             let _ = notify::expo(&phones, &title, &body);
         });
-    }
-
-    /// This PC as the pool sees it.
-    fn worker_label(&self) -> String {
-        if self.config.pool.worker.is_empty() {
-            crate::config::default_worker()
-        } else {
-            self.config.pool.worker.clone()
-        }
     }
 
     /// Channels, paired phones, title and body of a test message; sent by the caller
@@ -752,9 +803,29 @@ impl Engine {
         Ok((
             n.clone(),
             phones,
-            format!("{} · {headline}", self.worker_label()),
+            format!("{} · {headline}", self.worker()),
             body,
         ))
+    }
+
+    /// Miners an antivirus took away: installed but the file is gone (quarantine), or
+    /// the system refused to run it (Windows error 225/226, see `xmrig::spawn_error`).
+    pub fn blocked_miners(&self) -> Vec<MinerKind> {
+        if self.config.demo_mode {
+            return vec![];
+        }
+        let mut out: Vec<MinerKind> = MinerKind::ALL
+            .into_iter()
+            .filter(|&k| {
+                let p = self.config.miner_for(k).path.as_deref();
+                p.is_some_and(|p| !Path::new(p).exists())
+            })
+            .collect();
+        let k = self.wanted_coin().miner;
+        if self.error.as_deref() == Some("blocked_by_antivirus") && !out.contains(&k) {
+            out.push(k);
+        }
+        out
     }
 
     pub fn is_active(&self) -> bool {

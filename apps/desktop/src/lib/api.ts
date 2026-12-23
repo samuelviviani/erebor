@@ -14,7 +14,7 @@ export type RunState = "stopped" | "running" | "paused" | "error";
 export type Target = "user" | "project";
 export type EnergySource = "measured" | "estimated" | "unavailable";
 
-export type MinerKind = "xmrig" | "srbminer" | "lolminer" | "cpuminer";
+export type MinerKind = "xmrig" | "srbminer" | "lolminer";
 export interface MinerConfig {
   path: string | null;
   version: string | null;
@@ -28,13 +28,11 @@ export interface Coin {
   algo: string;
   device: "cpu" | "gpu";
   miner: MinerKind;
-  /** Kryptex endpoint; `null`: not on Kryptex (own wallet, or unMineable). */
-  host: string | null;
+  /** Kryptex endpoint. */
+  host: string;
   port: number;
   minerFeePercent: number;
-  unmineableHost: string | null;
-  /** Mined by ASICs (SHA-256d, Scrypt): a PC earns almost nothing. */
-  asic: boolean;
+  unmineableHost: string;
 }
 
 /** One thing mining a coin takes on this PC, met or not. */
@@ -57,7 +55,14 @@ export interface CoinOption {
   hashrate: number | null;
   btcPerDay: number | null;
   valuePerDay: number | null;
+  /** After electricity: what the automatic choice compares. Absent from older agents. */
+  netPerDay?: number | null;
+  /** Measured speed when it is far below what this card usually does. */
+  doubtfulHashrate?: number | null;
 }
+
+/** What a coin is worth per day here: after electricity when it is known. */
+export const dayValue = (o: CoinOption) => o.netPerDay ?? o.valuePerDay;
 
 export interface AppConfig {
   version: number;
@@ -77,7 +82,6 @@ export interface AppConfig {
   miner: MinerConfig;
   srbminer: MinerConfig;
   lolminer: MinerConfig;
-  cpuminer: MinerConfig;
   /** Own wallet per coin id ("PRL" → "prl1p…"), overriding the main payout for that coin. */
   coinWallets: Record<string, string>;
   /** Pool for each coin with an own wallet (missing: Kryptex). */
@@ -102,8 +106,6 @@ export interface AppConfig {
     /** Prices from the user's bill by time of day; the first match wins. */
     bands: PriceBand[];
     /** January = 0. */
-    heatingMonths: boolean[];
-    heatingCreditPercent: number;
     solar: Solar;
     /** Day-ahead market price for a zone plus a surcharge (set from the CLI). */
     dynamic: { enabled: boolean; zone: string; surcharge: number };
@@ -210,8 +212,6 @@ export interface AppInfo {
   srbminerPinnedAvailable: boolean;
   lolminerPinnedVersion: string;
   lolminerPinnedAvailable: boolean;
-  cpuminerPinnedVersion: string;
-  cpuminerPinnedAvailable: boolean;
   repoUrl: string | null;
   hostname: string;
 }
@@ -368,6 +368,8 @@ export interface Status {
   held: "in_use" | "unprofitable" | null;
   /** Absent from older agents. */
   outside?: Outside;
+  /** Speed as a percentage of normal, while the card mines slower than that. */
+  slowPercent?: number | null;
   /** What a kWh costs for mining right now. */
   energyPrice: number | null;
   /** Watts exported by the meter (negative = importing). */
@@ -378,6 +380,18 @@ export interface Status {
   idleSecs: number | null;
   /** Stopped for a while: seconds until it starts again by itself. */
   resumeInSecs: number | null;
+  /** "Mine now": seconds until the rules count again. Absent from older agents. */
+  rulesOffSecs?: number | null;
+  /** Installed miners an antivirus took away (quarantined or refused to run). */
+  blocked: MinerKind[];
+}
+
+export interface AntivirusInfo {
+  /** Active antivirus products (Windows Security Center); empty elsewhere. */
+  products: string[];
+  minersDir: string;
+  /** The miners folder is already excluded from Defender through Erebor. */
+  excluded: boolean;
 }
 
 /** What earns the most BTC on this PC: coin (once measured) and how to be paid. */
@@ -387,6 +401,8 @@ export interface Advice {
   payout: "kryptex" | "bitcoin";
   btcPerDay: number | null;
   currentBtcPerDay: number | null;
+  /** What moving to it adds, electricity included (%). Absent from older agents. */
+  gainPercent?: number | null;
 }
 
 export interface Projection {
@@ -537,20 +553,31 @@ function devices<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 /** Computer the pages are showing: `null` = this one, else a device id (`fleet_engine`). */
 let target: string | null = null;
 
-/** One computer's status whatever is shown: this one (null) or another by id. */
-export const statusOf = (id: string | null) =>
-  id == null
-    ? call<Status>("get_status")
-    : devices<Status>("fleet_engine", { id, cmd: "get_status", args: null });
+/** An engine command for one computer, whichever is shown: this one ("local") or another. */
+function engineOf<T>(id: string, cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return id === "local"
+    ? call<T>(cmd, args)
+    : devices<T>("fleet_engine", { id, cmd, args: args ?? null });
+}
+
+/** What the pages about every computer read and change, by device id. */
+export const on = {
+  status: (id: string) => engineOf<Status>(id, "get_status"),
+  config: (id: string) => engineOf<AppConfig>(id, "get_config"),
+  updateConfig: (id: string, config: AppConfig) =>
+    engineOf<AppConfig>(id, "update_config", { config }),
+  coinOptions: (id: string) => engineOf<CoinOption[]>(id, "coin_options"),
+  /** Statistics for the `rangeSecs` before `to`; its series has 60 buckets from the start. */
+  stats: (id: string, rangeSecs: number, to?: number) =>
+    engineOf<StatsReport>(id, "get_stats", { rangeSecs, to: to ?? null }),
+};
 export const setTarget = (id: string | null) => {
   target = id;
 };
 
 /** An engine command for the selected computer. Every `api` call goes through here. */
 function engine<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  return target == null
-    ? call<T>(cmd, args)
-    : devices<T>("fleet_engine", { id: target, cmd, args: args ?? null });
+  return engineOf<T>(target ?? "local", cmd, args);
 }
 
 /** This computer's own config, whatever is selected (language and theme live there). */
@@ -562,6 +589,10 @@ export const own = {
   prepareUpdate: () => call<void>("prepare_update"),
   /** Let Erebor set the GPU power limit (Linux: password window once; Windows: UAC now). */
   allowGpuPower: () => call<void>("allow_gpu_power"),
+  /** The password window right when a power limit needs it; nothing if already allowed. */
+  ensureGpuPower: async () => {
+    if (await call<boolean>("gpu_power_needs_allow")) await call<void>("allow_gpu_power");
+  },
 };
 
 /** This app only: start at login. */
@@ -586,6 +617,8 @@ export const api = {
   validateWallet: (address: string) => engine<AddressInfo>("validate_wallet", { address }),
   recogniseWallet: (address: string) => engine<Recognised>("recognise_wallet", { address }),
   coinOptions: () => engine<CoinOption[]>("coin_options"),
+  /** Forget a coin's measured speed: it is measured again the next time it is mined. */
+  remeasureCoin: (coin: string) => engine<void>("remeasure_coin", { coin }),
   validateCoinWallet: (coin: string, address: string) =>
     engine<void>("validate_coin_wallet", { coin, address }),
   poolCatalog: () => engine<PoolInfo[]>("pool_catalog"),
@@ -594,6 +627,10 @@ export const api = {
   detectHardware: () => engine<HardwareInfo>("detect_hardware"),
   installMiner: (kind: MinerKind = "xmrig") => engine<void>("install_miner", { kind }),
   allowInDefender: () => engine<AppConfig>("allow_in_defender"),
+  antivirusInfo: () => engine<AntivirusInfo>("antivirus_info"),
+  /** Exclude the miners folder from Defender (optional, UAC), download the blocked
+   *  miners again and resume mining. */
+  repairMiners: (allowDefender: boolean) => engine<void>("repair_miners", { allowDefender }),
   selectMiner: (path: string, kind: MinerKind = "xmrig") =>
     engine<AppConfig>("select_miner", { path, kind }),
   runBenchmark: () => engine<void>("run_benchmark"),
@@ -611,9 +648,13 @@ export const api = {
   exportConfig: () => engine<string>("export_config"),
   /** Before an app update restarts Erebor: mining resumes in the new version. */
   prepareUpdate: () => engine<void>("prepare_update"),
+  mineNow: (minutes: number) => engine<void>("mine_now", { minutes }),
   stopFor: (minutes: number) => engine<void>("stop_for", { minutes }),
   testNotify: () => engine<void>("test_notify"),
-  tunePower: () => engine<void>("tune_power"),
+  tunePower: async () => {
+    if (target == null) await own.ensureGpuPower();
+    await engine<void>("tune_power");
+  },
   coinPools: () => engine<Record<string, CoinPool[]>>("coin_pools"),
   /** Writes the CSV to Downloads and returns its path. */
   saveCsv: (rangeSecs: number) => engine<string>("save_csv", { rangeSecs }),
@@ -623,7 +664,7 @@ export const api = {
 
 // ---------- devices managed from here (crates/erebor-core/src/controller.rs) ----------
 
-export type DeviceKind = "local_pc" | "remote_pc" | "server" | "gpu_rig" | "cpu_rig" | "asic";
+export type DeviceKind = "local_pc" | "remote_pc" | "server" | "gpu_rig" | "cpu_rig";
 export type Conn = "online" | "offline" | "connecting" | "unreachable" | "unauthorized";
 export type MiningState = "idle" | "starting" | "mining" | "stopping" | "error" | "maintenance";
 
@@ -638,7 +679,6 @@ export interface DeviceActions {
   stop: Capability;
   restart: Capability;
   configure: Capability;
-  setPool: Capability;
   remove: Capability;
   rename: Capability;
 }
@@ -648,9 +688,6 @@ export interface DeviceRow {
   kind: DeviceKind;
   name: string;
   address: string;
-  group: number | null;
-  groupName: string | null;
-  tags: string[];
   conn: Conn;
   mining: MiningState;
   error: string | null;
@@ -668,10 +705,8 @@ export interface DeviceRow {
   revenueDay: number | null;
   costDay: number | null;
   netDay: number | null;
-  /** Price per kWh behind `costDay` and where it is set: a computer only has its own
-   * (Energy settings); an ASIC's is set on it, its group or for all of them. */
+  /** Price per kWh behind `costDay`, from its own Energy settings. */
   energyPrice: number | null;
-  priceFrom: "computer" | "device" | "group" | "fleet" | null;
   /** Temperature it is warned at and its other alert thresholds: each device's own. */
   maxTempC: number | null;
   alerts: Alerts | null;
@@ -679,7 +714,6 @@ export interface DeviceRow {
   accepted: number;
   rejected: number;
   lastSeen: number | null;
-  gateway: string | null;
   actions: DeviceActions;
   /** What needs looking at, judged by the engine with the alerts' rules; null: fine. */
   issue: DeviceIssue | null;
@@ -711,42 +745,19 @@ export interface FleetOverview {
   }[];
 }
 
-export interface DeviceGroup {
-  id: number;
-  name: string;
-  energyPrice: number | null;
-}
-
 export interface FleetList {
   overview: FleetOverview;
   /** Devices that count towards the licence, and how many are free. */
   licence: { devices: number; free: number };
   devices: DeviceRow[];
-  groups: DeviceGroup[];
   /** This installation's certificate fingerprint (short form). */
   identity: string;
-}
-
-export interface AsicPoolSpec {
-  url: string;
-  user: string;
-  password: string;
-}
-
-export interface MiningProfile {
-  id: number;
-  name: string;
-  /** Partial configuration merged into each computer's. */
-  config: Record<string, unknown>;
-  asic: AsicPoolSpec | null;
-  algo: string | null;
-  start: boolean;
 }
 
 export interface OpResult {
   id: string;
   name: string;
-  state: "completed" | "failed" | "skipped" | "rolled_back";
+  state: "completed" | "failed";
   error: string | null;
 }
 
@@ -766,17 +777,12 @@ export interface Alerts {
   powerRisePercent: number;
   rejectedPercent: number;
   cooldownMinutes: number;
-  /** ASICs only: a computer is warned at `safety.maxTempC`. */
-  maxTempC?: number | null;
 }
 
 export interface FleetSettings {
   currency: string;
-  energyPrice: number | null;
   retentionDays: number;
   discovery: boolean;
-  /** Sleep (or slow) the ASICs while a kWh costs more than `above`. */
-  curtail: { enabled: boolean; above: number; lowPower: boolean };
 }
 
 export interface FleetHistory {
@@ -789,49 +795,6 @@ export interface FleetHistory {
     costDay: number | null;
   }[];
   hashrate: Record<string, { ts: number; hashrate: number }[]>;
-}
-
-export interface AsicPool {
-  index: number;
-  url: string;
-  user: string;
-  status: string;
-  active: boolean;
-  priority: number;
-  accepted: number;
-  rejected: number;
-}
-
-export interface AsicStatus {
-  id: string;
-  host: string;
-  port: number;
-  name: string;
-  vendor: "antminer" | "whatsminer" | "cgminer";
-  model: string | null;
-  firmware: string | null;
-  apiVersion: string | null;
-  simulated: boolean;
-  online: boolean;
-  error: string | null;
-  algo: string | null;
-  hashrate: number | null;
-  hashrateAvg: number | null;
-  accepted: number;
-  rejected: number;
-  hardwareErrors: number;
-  uptimeSecs: number | null;
-  boards: {
-    index: number;
-    hashrate: number | null;
-    tempC: number | null;
-    chipTempC: number | null;
-    chips: number | null;
-  }[];
-  fansRpm: number[];
-  tempMaxC: number | null;
-  powerW: number | null;
-  pools: AsicPool[];
 }
 
 /** This computer's own controller, whichever one the Devices pages use. */
@@ -847,49 +810,18 @@ export const fleet = {
   /** `address` empty: the code alone finds the computer, from any network. */
   addAgent: (address: string, code: string, kind?: DeviceKind) =>
     devices<unknown>("fleet_add_agent", { address, code, kind }),
-  addAsic: (host: string, port: number | null, name: string | null, via: string | null) =>
-    devices<unknown>("fleet_add_asic", { host, port, name, via }),
-  /** ASICs on the network of `via` (a paired computer) or of this one, each already read. */
-  scan: (via: string | null, cidr: string | null = null) =>
-    devices<AsicStatus[]>("fleet_scan", { cidr, via }),
   remove: (id: string) => devices<void>("fleet_remove", { id }),
   rename: (id: string, name: string) => devices<void>("fleet_rename", { id, name }),
-  setKind: (id: string, kind: DeviceKind) => devices<void>("fleet_set_kind", { id, kind }),
-  setPrice: (id: string, price: number | null) => devices<void>("fleet_set_price", { id, price }),
-  /** An ASIC's alert thresholds (a computer's are in its config). */
-  setAlerts: (id: string, alerts: Alerts) => devices<void>("fleet_set_alerts", { id, alerts }),
-  /** ASIC-only actions (Antminer web interface, WhatsMiner API 2), a result per device. */
-  asicAction: (
-    ids: string[],
-    action: { action: "powerMode"; low: boolean } | { action: "locate"; on: boolean },
-  ) => devices<OpResult[]>("fleet_asic_action", { ids, action }),
-  /** The farm's ASIC logins: which users are set (never the passwords), or new ones. */
-  asicLogin: (set?: {
-    antminer?: { user: string; password: string };
-    whatsminer?: { user: string; password: string };
-  }) =>
-    devices<{ antminer: string | null; whatsminer: string | null }>("fleet_asic_login", set ?? {}),
+  /** Look again at once for the computers that do not answer. */
+  refresh: () => devices<void>("fleet_refresh"),
   mining: (ids: string[], action: "start" | "stop" | "restart") =>
     devices<OpResult[]>("fleet_mining", { ids, action }),
-  /** An unsaved profile (change pool, wallet…), checked and applied the same way. */
-  applyPatch: (ids: string[], profile: Omit<MiningProfile, "id">) =>
-    devices<OpResult[]>("fleet_apply", { ids, profile: { id: 0, ...profile } }),
-  assignGroup: (ids: string[], group: number | null) =>
-    devices<number>("fleet_assign_group", { ids, group }),
-  tag: (ids: string[], tags: string[], remove = false) =>
-    devices<void>("fleet_tag", { ids, tags, remove }),
-  saveGroup: (group: DeviceGroup) => devices<DeviceGroup>("fleet_save_group", { group }),
-  deleteGroup: (id: number) => devices<void>("fleet_delete_group", { id }),
-  profiles: () => devices<MiningProfile[]>("fleet_profiles"),
-  saveProfile: (profile: MiningProfile) =>
-    devices<MiningProfile>("fleet_save_profile", { profile }),
-  deleteProfile: (id: number) => devices<void>("fleet_delete_profile", { id }),
   config: (id: string) => devices<AppConfig>("fleet_config", { id }),
   setConfig: (id: string, config: AppConfig) =>
     devices<unknown>("fleet_set_config", { id, config }),
   query: <T>(
     id: string,
-    cmd: "logs" | "coins" | "stats" | "miners" | "telemetry" | "asic" | "audit",
+    cmd: "logs" | "coins" | "stats" | "miners" | "telemetry" | "audit",
     args?: unknown,
   ) => devices<T>("fleet_query", { id, cmd, args }),
   history: (id: string | null, rangeSecs: number) =>
@@ -898,14 +830,8 @@ export const fleet = {
   settings: () => devices<FleetSettings>("fleet_settings"),
   setSettings: (settings: FleetSettings) =>
     devices<FleetSettings>("fleet_set_settings", { settings }),
-  exportAll: (secrets = false) => devices<unknown>("fleet_export", { secrets }),
+  exportAll: () => devices<unknown>("fleet_export"),
   importAll: (data: unknown) => devices<{ added: number }>("fleet_import", { data }),
-  /** Machines from a CSV (`address,name,group,tags,price,via`), one result per row. */
-  importCsv: (csv: string) =>
-    devices<{ added: number; skipped: { line: number; address: string; error: string }[] }>(
-      "fleet_import_csv",
-      { csv },
-    ),
 };
 
 /** A system notification from the window (test button, updater); asks permission once. */

@@ -1,5 +1,5 @@
-//! Talking to devices (this PC, agents, ASICs) and keeping their live state: one
-//! stream per agent with backoff, ASIC polling, market data for ASIC revenue.
+//! Talking to devices (this PC and agents) and keeping their live state: one stream per
+//! agent with backoff.
 
 use super::*;
 
@@ -173,33 +173,6 @@ impl Fleet {
         }
     }
 
-    /// A gateway's ASIC (through the agent, which gets the farm's ASIC logins with the
-    /// request) or a direct one.
-    pub(super) fn asic_action(&self, d: &DeviceRec, a: &AsicAction) -> Result<Value, String> {
-        // It may sleep, restart or reboot: that is not a problem to report.
-        self.quiet(&d.id);
-        let logins = crate::asic_write::Logins::load(&self.data_dir);
-        match d.gateway.as_deref() {
-            Some(g) => {
-                let gw = self.device(g)?;
-                self.agent_call(
-                    &gw,
-                    "asics.action",
-                    &json!({"id": d.id, "action": a, "login": logins}),
-                )
-            }
-            None => {
-                let (host, port) = d.address.rsplit_once(':').ok_or("bad_address")?;
-                let e = AsicEntry {
-                    host: host.into(),
-                    port: port.parse().unwrap_or(asic::API_PORT),
-                    name: d.name.clone(),
-                };
-                asic::act(&e, a, &logins)
-            }
-        }
-    }
-
     // ---------- live state ----------
 
     pub(super) fn set_live(&self, id: &str, f: impl FnOnce(&mut Live)) {
@@ -228,69 +201,44 @@ impl Fleet {
     }
 
     fn poll(&self, d: &DeviceRec) {
-        match d.kind {
-            _ if d.id == LOCAL_ID => {
-                let set_up = self.local_call("get_config", &Value::Null).is_ok_and(|c| {
-                    c["onboardingCompleted"] == true
-                        || c["demoMode"] == true
-                        || c["wallet"].as_str().is_some_and(|w| !w.is_empty())
-                });
-                self.local_mining.store(set_up, Ordering::SeqCst);
-                if !set_up {
-                    return;
-                }
-                match self.local_call("telemetry", &Value::Null) {
-                    Ok(v) => match serde_json::from_value::<Telemetry>(v) {
-                        Ok(t) => self.update_from_telemetry(&d.id, t),
-                        Err(_) => self.set_live(&d.id, |l| l.conn = Conn::Unreachable),
-                    },
-                    Err(e) => self.set_live(&d.id, |l| {
-                        l.conn = Conn::Offline;
-                        l.error = Some(e);
-                    }),
-                }
+        if d.id == LOCAL_ID {
+            let set_up = self.local_call("get_config", &Value::Null).is_ok_and(|c| {
+                c["onboardingCompleted"] == true
+                    || c["demoMode"] == true
+                    || c["wallet"].as_str().is_some_and(|w| !w.is_empty())
+            });
+            self.local_mining.store(set_up, Ordering::SeqCst);
+            if !set_up {
+                return;
             }
-            DeviceKind::Asic if d.gateway.is_some() => {} // from the gateway's stream
-            DeviceKind::Asic => {
-                let (host, port) = d.address.rsplit_once(':').unwrap_or((&d.address, "4028"));
-                let st = asic::read(&AsicEntry {
-                    host: host.into(),
-                    port: port.parse().unwrap_or(asic::API_PORT),
-                    name: d.name.clone(),
-                });
-                self.set_live(&d.id, |l| {
-                    l.conn = if st.online {
-                        l.seen = crate::now_unix();
-                        Conn::Online
-                    } else {
-                        Conn::Offline
-                    };
-                    l.error = st.error.clone();
-                    l.asic = Some(st);
-                });
+            match self.local_call("telemetry", &Value::Null) {
+                Ok(v) => match serde_json::from_value::<Telemetry>(v) {
+                    Ok(t) => self.update_from_telemetry(&d.id, t),
+                    Err(_) => self.set_live(&d.id, |l| l.conn = Conn::Unreachable),
+                },
+                Err(e) => self.set_live(&d.id, |l| {
+                    l.conn = Conn::Offline;
+                    l.error = Some(e);
+                }),
             }
-            _ => {
-                let r = (|| {
-                    let mut l = self.link(d)?;
-                    if l.hello["paired"] == false {
-                        return Err("unauthorized".to_string());
-                    }
-                    let t = l
-                        .call("telemetry", &Value::Null)
-                        .map_err(client::err_code)?;
-                    let a = l.call("asics", &Value::Null).unwrap_or(Value::Null);
-                    Ok((t, a))
-                })();
-                match r {
-                    Ok((t, a)) => {
-                        if let Ok(t) = serde_json::from_value(t) {
-                            self.update_from_telemetry(&d.id, t);
-                        }
-                        let a: Vec<AsicStatus> = serde_json::from_value(a).unwrap_or_default();
-                        self.set_live(&d.id, |l| l.gateway_asics = a);
-                    }
-                    Err(e) => self.lost(&d.id, &e),
+        } else {
+            let r = (|| {
+                let mut l = self.link(d)?;
+                if l.hello["paired"] == false {
+                    return Err("unauthorized".to_string());
                 }
+                let t = l
+                    .call("telemetry", &Value::Null)
+                    .map_err(client::err_code)?;
+                Ok(t)
+            })();
+            match r {
+                Ok(t) => {
+                    if let Ok(t) = serde_json::from_value(t) {
+                        self.update_from_telemetry(&d.id, t);
+                    }
+                }
+                Err(e) => self.lost(&d.id, &e),
             }
         }
     }
@@ -332,11 +280,6 @@ impl Fleet {
                             if let Ok(t) = serde_json::from_value(ev["data"].clone()) {
                                 self.update_from_telemetry(&id, t);
                             }
-                        }
-                        Some("asics") => {
-                            let a: Vec<AsicStatus> =
-                                serde_json::from_value(ev["data"].clone()).unwrap_or_default();
-                            self.set_live(&id, |l| l.gateway_asics = a);
                         }
                         Some("alert") => {
                             let a = &ev["data"];
@@ -385,31 +328,13 @@ impl Fleet {
         let f = self.clone();
         std::thread::spawn(move || {
             let mut last_sample = 0i64;
-            let mut last_asic = Instant::now() - Duration::from_secs(60);
             let mut last_compact = 0i64;
-            let mut last_curtail = 0i64;
             while !f.stopped.load(Ordering::SeqCst) {
                 let devs = f.devices();
                 f.sync_watchers(&devs);
                 if let Some(d) = devs.iter().find(|d| d.id == LOCAL_ID) {
                     f.poll(d);
                 }
-                if last_asic.elapsed() >= Duration::from_secs(15) {
-                    last_asic = Instant::now();
-                    let direct: Vec<DeviceRec> = devs
-                        .iter()
-                        .filter(|d| d.kind == DeviceKind::Asic && d.gateway.is_none())
-                        .cloned()
-                        .collect();
-                    let f2 = f.clone();
-                    std::thread::spawn(move || {
-                        f2.for_each(&direct, |d| {
-                            f2.poll(d);
-                            Ok(Value::Null)
-                        });
-                    });
-                }
-                f.refresh_market();
                 let rows = f.rows();
                 f.check_alerts(&rows);
                 f.flush_outbox();
@@ -417,10 +342,6 @@ impl Fleet {
                 if now - last_sample >= SAMPLE_EVERY {
                     last_sample = now;
                     f.sample(&rows);
-                }
-                if now - last_curtail >= 60 {
-                    last_curtail = now;
-                    f.curtail_check();
                 }
                 if now - last_compact >= 3600 {
                     last_compact = now;
@@ -437,10 +358,7 @@ impl Fleet {
 
     pub(super) fn sync_watchers(self: &Arc<Self>, devs: &[DeviceRec]) {
         let mut w = crate::lock(&self.watchers);
-        let agents: Vec<&DeviceRec> = devs
-            .iter()
-            .filter(|d| d.kind != DeviceKind::Asic && d.id != LOCAL_ID)
-            .collect();
+        let agents: Vec<&DeviceRec> = devs.iter().filter(|d| d.id != LOCAL_ID).collect();
         w.retain(|id, stop| {
             let keep = agents.iter().any(|d| &d.id == id);
             if !keep {
@@ -458,39 +376,6 @@ impl Fleet {
                     .spawn(move || f.watch(id, stop));
             }
         }
-    }
-
-    /// Market data from this computer's engine, to value ASIC hashrate (10-minute cache).
-    fn refresh_market(&self) {
-        let stale = crate::lock(&self.market)
-            .as_ref()
-            .is_none_or(|(t, _)| t.elapsed() > Duration::from_secs(600));
-        if stale {
-            if let Ok(m) = self.local_call("market", &Value::Null) {
-                *crate::lock(&self.market) = Some((Instant::now(), m));
-            }
-        }
-    }
-
-    /// Estimated revenue per day of an ASIC, in `currency`, from public market data.
-    pub(super) fn asic_revenue(&self, algo: &str, hashrate: f64, currency: &str) -> Option<f64> {
-        let coin = crate::coins::find(match algo {
-            "sha256d" => "BTC",
-            "scrypt" => "LTC",
-            _ => return None,
-        })?;
-        let g = crate::lock(&self.market);
-        let m = &g.as_ref()?.1;
-        let c = m["coins"].as_array()?.iter().find(|c| c["id"] == coin.id)?;
-        let cm = crate::coins::CoinMarket {
-            id: coin.id.into(),
-            coin_per_hash: c["coinPerHash"].as_f64()?,
-            price_btc: c["priceBtc"].as_f64()?,
-            pool_fee_percent: c["poolFeePercent"].as_f64().unwrap_or(0.0),
-        };
-        let btc_day = crate::coins::btc_per_day(hashrate, &cm, coin);
-        let btc_price = m["btc"][currency.to_ascii_lowercase()].as_f64()?;
-        Some(btc_day * btc_price)
     }
 }
 

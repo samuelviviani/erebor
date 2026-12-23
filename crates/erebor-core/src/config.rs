@@ -27,6 +27,8 @@ pub struct PoolConfig {
     pub host: String,
     pub port: u16,
     pub tls: bool,
+    /// Not a setting of its own any more: the computer's name is used. One that arrives here
+    /// (an older app or config, `config set pool.worker`) renames the computer and is cleared.
     pub worker: String,
 }
 
@@ -121,6 +123,16 @@ impl Performance {
         (self.limits(), self.gpu_percent(), self.gpu_power_limit_w)
     }
 
+    /// One level for the processor and the graphics card, whichever mines (`erebor power`,
+    /// `E` in the console). Max is full stock power: no limit left to cap it.
+    pub fn set_level(&mut self, level: Preset) {
+        self.preset = level;
+        self.gpu_preset = level;
+        if level == Preset::Performance {
+            self.gpu_power_limit_w = None;
+        }
+    }
+
     /// Max on the graphics card is its stock power: a power limit still set (typed in,
     /// or left by the efficiency search) is dropped when a change moves the card to Max
     /// without touching the limit, so the driver goes back to the card's default limit
@@ -165,8 +177,8 @@ impl Default for Safety {
     }
 }
 
-/// When the computer managing a device warns about it: each device has its own (a computer
-/// in its config, an ASIC in that computer's registry), compared with its recent average.
+/// When the computer managing a device warns about it: each computer has its own
+/// in its config, compared with its recent average.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Alerts {
@@ -175,9 +187,6 @@ pub struct Alerts {
     pub rejected_percent: f64,
     /// The same alert on the same device waits this long before repeating.
     pub cooldown_minutes: i64,
-    /// ASICs only: a computer is warned at its `safety.max_temp_c`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_temp_c: Option<f32>,
 }
 
 impl Default for Alerts {
@@ -187,7 +196,6 @@ impl Default for Alerts {
             power_rise_percent: 50.0,
             rejected_percent: 5.0,
             cooldown_minutes: 30,
-            max_temp_c: None,
         }
     }
 }
@@ -197,8 +205,7 @@ impl Alerts {
         let ok = (5.0..=95.0).contains(&self.hashrate_drop_percent)
             && (5.0..=500.0).contains(&self.power_rise_percent)
             && (1.0..=50.0).contains(&self.rejected_percent)
-            && (0..=1440).contains(&self.cooldown_minutes)
-            && self.max_temp_c.is_none_or(|t| (50.0..=120.0).contains(&t));
+            && (0..=1440).contains(&self.cooldown_minutes);
         ok.then_some(()).ok_or_else(|| "invalid_alerts".into())
     }
 }
@@ -212,13 +219,7 @@ pub struct Energy {
     /// Prices by time of day from the user's own bill. The first band that covers the
     /// current time wins; outside every band `price_per_kwh` applies.
     pub bands: Vec<PriceBand>,
-    /// Months (January = 0) when the mining heat replaces other heating.
-    pub heating_months: [bool; 12],
-    /// Share of the electricity cost paid back by that heat in those months (0–100).
-    pub heating_credit_percent: u8,
     pub solar: Solar,
-    /// Smart plug in front of this computer: its reading is the whole PC's draw.
-    pub plug: Plug,
     /// Hourly (or 15-minute) market prices, for people on a dynamic tariff.
     pub dynamic: DynamicPrice,
     /// Mining waits while it loses money at the current price and resumes when it pays.
@@ -245,27 +246,6 @@ impl Default for PriceBand {
             end_minute: 0,
             days: [true; 7],
             price: 0.0,
-        }
-    }
-}
-
-/// A smart plug (Shelly, Home Assistant…) read over HTTP: watts drawn by this computer.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Plug {
-    pub enabled: bool,
-    pub url: String,
-    pub token: String,
-    pub field: String,
-}
-
-impl Default for Plug {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            url: String::new(),
-            token: String::new(),
-            field: "apower".into(),
         }
     }
 }
@@ -314,10 +294,7 @@ impl Default for Energy {
             price_per_kwh: None,
             currency: "EUR".into(),
             bands: Vec::new(),
-            heating_months: [false; 12],
-            heating_credit_percent: 0,
             solar: Solar::default(),
-            plug: Plug::default(),
             dynamic: DynamicPrice::default(),
             stop_if_unprofitable: false,
             min_profit_per_day: 0.0,
@@ -417,8 +394,6 @@ pub struct AppConfig {
     pub srbminer: MinerConfig,
     /// lolMiner (GPU coins SRBMiner does not mine).
     pub lolminer: MinerConfig,
-    /// cpuminer-opt (SHA-256d and Scrypt coins on the CPU).
-    pub cpuminer: MinerConfig,
     /// Optional own wallet per coin id ("PRL" → "prl1p…"). When set, that coin is mined
     /// on Kryptex straight to this address (paid in the coin itself), whatever the main
     /// payout is.
@@ -531,7 +506,6 @@ impl Default for AppConfig {
             miner: MinerConfig::default(),
             srbminer: MinerConfig::default(),
             lolminer: MinerConfig::default(),
-            cpuminer: MinerConfig::default(),
             coin_wallets: Default::default(),
             coin_pools: Default::default(),
             auto_exclude: Default::default(),
@@ -566,10 +540,9 @@ pub fn valid_host(h: &str) -> bool {
 /// can tell it apart from the PCs that mine for themselves.
 pub const PROJECT_WORKER: &str = "EREBOR";
 
-/// Name of this PC on the pool when the user did not choose one: the hostname, letters and
-/// digits only (what Kryptex accepts).
-pub fn default_worker() -> String {
-    let w: String = crate::rpc::hostname()
+/// A computer's name as pools take it: letters and digits only (what Kryptex accepts).
+pub fn worker_name(name: &str) -> String {
+    let w: String = name
         .chars()
         .filter(char::is_ascii_alphanumeric)
         .take(32)
@@ -653,9 +626,6 @@ impl AppConfig {
                 return Err("energy.bands: invalid band".into());
             }
         }
-        if self.energy.heating_credit_percent > 100 {
-            return Err("energy.heatingCreditPercent: 0..100".into());
-        }
         let n = &self.notify;
         if !n
             .telegram_token
@@ -688,10 +658,6 @@ impl AppConfig {
         }
         if s.enabled && !(s.url.starts_with("http://") || s.url.starts_with("https://")) {
             return Err("energy.solar.url: must start with http:// or https://".into());
-        }
-        let pl = &self.energy.plug;
-        if pl.enabled && !(pl.url.starts_with("http://") || pl.url.starts_with("https://")) {
-            return Err("energy.plug.url: must start with http:// or https://".into());
         }
         let dy = &self.energy.dynamic;
         if !crate::energy::PRICE_ZONES.contains(&dy.zone.as_str()) {
@@ -766,7 +732,6 @@ impl AppConfig {
             crate::miner::MinerKind::Xmrig => &self.miner,
             crate::miner::MinerKind::Srbminer => &self.srbminer,
             crate::miner::MinerKind::Lolminer => &self.lolminer,
-            crate::miner::MinerKind::Cpuminer => &self.cpuminer,
         }
     }
 
@@ -775,7 +740,6 @@ impl AppConfig {
             crate::miner::MinerKind::Xmrig => &mut self.miner,
             crate::miner::MinerKind::Srbminer => &mut self.srbminer,
             crate::miner::MinerKind::Lolminer => &mut self.lolminer,
-            crate::miner::MinerKind::Cpuminer => &mut self.cpuminer,
         }
     }
 
@@ -833,7 +797,7 @@ impl AppConfig {
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let tmp = path.with_extension("json.tmp");
         let data = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        // Owner-only: it holds the Telegram bot token, the webhook and the meter and plug tokens.
+        // Owner-only: it holds the Telegram bot token, the webhook and the meter token.
         let _ = std::fs::remove_file(&tmp);
         let mut o = std::fs::OpenOptions::new();
         o.write(true).create_new(true);
@@ -899,6 +863,26 @@ mod tests {
         let c: AppConfig = serde_json::from_str(r#"{"language":"en"}"#).unwrap();
         assert_eq!(c.language, "en");
         assert_eq!(c.pool, PoolConfig::default());
+    }
+
+    #[test]
+    fn a_saved_coin_that_was_dropped_falls_back_to_automatic() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("config.json");
+        std::fs::write(
+            &p,
+            r#"{"coin":"RVN","coinWallets":{"RVN":"Rabc","XMR":"48edfHu7V9Z84YzzMa6fUueoELZ9ZRXq9VetWzYGzKt52XU5xvqgzYnDK9URnRoJMk1j8nLwEVsaSWJ4fhdUyZijBGUicoD"},"autoExclude":["KAS","PRL"],
+                "cpuminer":{"path":"/x"},
+                "energy":{"pricePerKwh":0.25,"heatingCreditPercent":50,"plug":{"enabled":true}}}"#,
+        )
+        .unwrap();
+        let c = AppConfig::load(&p);
+        assert_eq!(c.coin, AUTO_COIN);
+        assert_eq!(c.coin_wallets.keys().collect::<Vec<_>>(), ["XMR"]);
+        assert_eq!(c.auto_exclude.iter().collect::<Vec<_>>(), ["PRL"]);
+        // The removed options are ignored, the rest is kept.
+        assert_eq!(c.energy.price_per_kwh, Some(0.25));
+        assert!(c.validate().is_ok());
     }
 
     #[test]

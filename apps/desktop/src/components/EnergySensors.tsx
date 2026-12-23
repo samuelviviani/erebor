@@ -1,5 +1,4 @@
-import { Flame, SunMedium } from "lucide-react";
-import { Item, MONTHS, NumberField, type Props, Sub, SubField, TextField, Toggles } from "./rows";
+import { Item, NumberField, type Props, Sub, SubField, TextField } from "./rows";
 import { cx, Switch as Sw } from "./ui";
 import { type Solar } from "../lib/api";
 import { useT } from "../lib/i18n";
@@ -112,12 +111,7 @@ export function SolarRows({ c, save, cur }: Props & { cur: string }) {
     save({ ...c, energy: { ...c.energy, solar: { ...sol, ...p } } });
   return (
     <>
-      <Item
-        icon={<SunMedium />}
-        tone="yellow"
-        label={t("energy.solar")}
-        hint={t("energy.solar.hint")}
-      >
+      <Item label={t("energy.solar")} hint={t("energy.solar.hint")}>
         <Sw
           aria-label={t("energy.solar")}
           checked={sol.enabled}
@@ -177,66 +171,6 @@ export function SolarRows({ c, save, cur }: Props & { cur: string }) {
                   : t("energy.solar.importing", { w: (-exportW).toFixed(0) })
             }
           />
-        </Sub>
-      )}
-    </>
-  );
-}
-
-/** Winter: the heat of mining replaces other heating, so part of the cost comes back. */
-export function Heating({ c, save }: Props) {
-  const t = useT();
-  const e = c.energy;
-  const on = e.heatingMonths.some(Boolean);
-  return (
-    <>
-      <Item
-        icon={<Flame />}
-        tone="orange"
-        label={t("energy.heating")}
-        hint={t("energy.heating.hint")}
-      >
-        <Sw
-          aria-label={t("energy.heating")}
-          checked={on}
-          onCheckedChange={(v) =>
-            save({
-              ...c,
-              energy: {
-                ...e,
-                // Nov–Mar by default; every month can be changed below.
-                heatingMonths: Array.from({ length: 12 }, (_, m) => v && (m <= 2 || m >= 10)),
-                heatingCreditPercent: v && !e.heatingCreditPercent ? 100 : e.heatingCreditPercent,
-              },
-            })
-          }
-        />
-      </Item>
-      {on && (
-        <Sub>
-          <SubField label={t("energy.months")}>
-            <Toggles
-              labels={MONTHS[c.language]}
-              value={e.heatingMonths}
-              onChange={(heatingMonths) => save({ ...c, energy: { ...e, heatingMonths } })}
-            />
-          </SubField>
-          <SubField label={t("energy.heating.credit")} hint={t("energy.heating.credit.hint")}>
-            <NumberField
-              label={t("energy.heating.credit")}
-              suffix="%"
-              value={e.heatingCreditPercent}
-              onCommit={(v) =>
-                save({
-                  ...c,
-                  energy: {
-                    ...e,
-                    heatingCreditPercent: Math.min(100, Math.max(0, Math.round(v ?? 0))),
-                  },
-                })
-              }
-            />
-          </SubField>
         </Sub>
       )}
     </>

@@ -5,7 +5,7 @@ contact_links:
     about: Report it privately, never in a public issue.
   - name: Documentation
     url: https://samuelviviani.com/erebor/docs/
-    about: Installation, the CLI, the agent and ASICs.
+    about: Installation, the CLI and the agent.
   - name: Commercial licence
     url: mailto:hello@samuelviviani.com
     about: For setups with more than 10 devices.

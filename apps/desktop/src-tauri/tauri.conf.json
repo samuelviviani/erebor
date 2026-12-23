@@ -20,7 +20,7 @@
         "minHeight": 640,
         "center": true,
         "visible": false,
-        "backgroundColor": "#000000"
+        "backgroundColor": "#0d1015"
       },
       {
         "label": "splash",

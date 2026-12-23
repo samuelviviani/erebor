@@ -4,6 +4,7 @@ import { api, openExternal, type AppConfig, type Recognised, type WalletError } 
 import { useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { useCoinOptions } from "./CoinChange";
+import { CoinIcon } from "./CoinIcon";
 import { Field, Input, Select } from "./ui";
 
 export type PayoutMode = "kryptex" | "bitcoin" | "convert" | "monero";
@@ -129,7 +130,15 @@ export function PayoutChoice({
             onChange={pick}
             items={[
               { value: "", label: t("payout.whichCoin.pick") },
-              ...r.coins.map((id) => ({ value: id, label: name(id) })),
+              ...r.coins.map((id) => ({
+                value: id,
+                label: (
+                  <span className="flex items-center gap-2">
+                    <CoinIcon id={id} size={20} />
+                    {name(id)}
+                  </span>
+                ),
+              })),
             ]}
           />
         </Field>

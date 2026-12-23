@@ -51,7 +51,7 @@ when the repository is shared (upload it in Settings > Social preview).
 node scripts/check-miner-versions.mjs                # which pinned miners are behind their latest stable release
 node scripts/update-xmrig-manifest.mjs 6.27.0          # downloads SHA256SUMS + archives, verifies, writes the manifest
 node scripts/update-srbminer-manifest.mjs <version>
-node scripts/update-github-manifest.mjs lolminer 1.98a  # or: cpuminer v26.1
+node scripts/update-github-manifest.mjs lolminer 1.98a
 cargo test -p erebor-core install                      # the tests validate every manifest
 ```
 

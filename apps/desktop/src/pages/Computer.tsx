@@ -1,34 +1,27 @@
-import {
-  Activity,
-  Cpu,
-  Gauge,
-  Gpu,
-  RotateCcw,
-  ShieldAlert,
-  Sparkles,
-  Thermometer,
-  Zap,
-} from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { PageTitle } from "../components/Layout";
-import { Group, Item, NumberField, StepButton, Sub } from "../components/rows";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useLiveConfig } from "../components/LiveConfig";
+import { TempDial } from "../components/ComputerFigures";
+import { useShown } from "../components/Layout";
+import { Group, Item, NumberField, Sub } from "../components/rows";
 import { JobProgress } from "../components/shared";
 import { Meter, useSeries } from "../components/Spark";
 import { Button, Switch as Sw } from "../components/ui";
-import { api, type AppConfig, type HardwareInfo } from "../lib/api";
+import { api, type HardwareInfo } from "../lib/api";
 import { bytes, hashrate } from "../lib/format";
 import { toastError, useT } from "../lib/i18n";
-import { type Sample, useApp, useEdited, useAppPick } from "../lib/store";
+import { type Sample, useApp, useAppPick } from "../lib/store";
 
 /**
- * The machine: live charts of every chip, the safety limits and the graphics card.
- * Miners, pool, benchmark and log are advanced: they live in Settings.
+ * The machine: its temperature and safety limits, the graphics card, live charts of every chip.
+ * Miners, pool, benchmark and log are in Advanced.
  */
 export default function Computer() {
   const t = useT();
-  const { config } = useAppPick("config");
-  const edit = useApp((s) => s.edit);
-  const c = useEdited() ?? config!;
+  const { c, save } = useLiveConfig();
+  const temp = useShown()?.tempC ?? null;
+  const saved = c.safety.maxTempC;
+  const [max, setMax] = useState(saved);
+  useEffect(() => setMax(saved), [saved]);
   const [hw, setHw] = useState<HardwareInfo | null>(null);
   useEffect(() => {
     api
@@ -36,73 +29,53 @@ export default function Computer() {
       .then(setHw)
       .catch(() => {});
   }, []);
-  // Edits wait in the draft until the unsaved bar applies them.
-  const save = async (next: AppConfig) => edit(next);
-  const temp = (d: number) =>
-    save({
-      ...c,
-      safety: {
-        ...c.safety,
-        maxTempC: Math.min(95, Math.max(60, c.safety.maxTempC + d)),
-      },
-    });
+  const commit = () => max !== saved && void save({ ...c, safety: { ...c.safety, maxTempC: max } });
   const liveGpus = useApp((s) => s.status?.hardware.gpus.length ?? 0);
   const hasGpu = liveGpus > 0 || !!hw?.gpus.length;
 
   return (
-    <div className="max-w-3xl">
-      <PageTitle sub={t("hw.live.sub")}>{t("nav.computer")}</PageTitle>
-      <div className="space-y-9">
-        <Sensors hw={hw} />
-
-        <Group title={t("settings.group.safety")} help="temp">
-          <Item
-            icon={<Thermometer />}
-            tone="red"
-            label={t("hw.maxTemp")}
-            hint={t("settings.maxTemp.hint")}
-          >
-            <div className="flex items-center gap-1">
-              <StepButton label="−" onClick={() => temp(-5)} disabled={c.safety.maxTempC <= 60} />
-              <span className="num w-14 text-center text-sm font-medium">
-                {c.safety.maxTempC} °C
-              </span>
-              <StepButton label="+" onClick={() => temp(5)} disabled={c.safety.maxTempC >= 95} />
-            </div>
-          </Item>
-          <Item icon={<ShieldAlert />} tone="orange" label={t("hw.stopOnOverheat")}>
-            <Sw
-              aria-label={t("hw.stopOnOverheat")}
-              checked={c.safety.stopOnOverheat}
-              onCheckedChange={(stopOnOverheat) =>
-                save({ ...c, safety: { ...c.safety, stopOnOverheat } })
-              }
+    <div className="space-y-7">
+      <Group title={t("section.computer")} help="temp">
+        <div className="flex items-center gap-6 py-4">
+          <TempDial temp={temp} max={max} className="w-32 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="flex justify-between gap-3 text-[15px]">
+              {t("hw.maxTemp")} <span className="num font-semibold">{max}°</span>
+            </p>
+            <input
+              type="range"
+              min={60}
+              max={95}
+              value={max}
+              aria-label={t("hw.maxTemp")}
+              onChange={(e) => setMax(Number(e.target.value))}
+              onPointerUp={commit}
+              onKeyUp={commit}
+              onBlur={commit}
+              className="range mt-3"
+              style={{ "--v": (max - 60) / 35 } as CSSProperties}
             />
-          </Item>
-          <Item
-            icon={<RotateCcw />}
-            tone="teal"
-            label={t("settings.autoRestart")}
-            hint={t("settings.autoRestart.desc")}
-          >
-            <Sw
-              aria-label={t("settings.autoRestart")}
-              checked={c.safety.autoRestart}
-              onCheckedChange={(autoRestart) =>
-                save({ ...c, safety: { ...c.safety, autoRestart } })
-              }
-            />
-          </Item>
-        </Group>
-
+          </div>
+        </div>
+        <Item label={t("hw.stopOnOverheat")}>
+          <Sw
+            aria-label={t("hw.stopOnOverheat")}
+            checked={c.safety.stopOnOverheat}
+            onCheckedChange={(stopOnOverheat) =>
+              save({ ...c, safety: { ...c.safety, stopOnOverheat } })
+            }
+          />
+        </Item>
+        <Item label={t("settings.autoRestart")} hint={t("settings.autoRestart.desc")}>
+          <Sw
+            aria-label={t("settings.autoRestart")}
+            checked={c.safety.autoRestart}
+            onCheckedChange={(autoRestart) => save({ ...c, safety: { ...c.safety, autoRestart } })}
+          />
+        </Item>
         {hasGpu && (
-          <Group title={t("settings.group.gpu")}>
-            <Item
-              icon={<Gauge />}
-              tone="orange"
-              label={t("settings.powerLimit")}
-              hint={t("settings.powerLimit.hint")}
-            >
+          <>
+            <Item label={t("settings.powerLimit")} hint={t("settings.powerLimit.hint")}>
               <NumberField
                 label={t("settings.powerLimit")}
                 suffix="W"
@@ -120,27 +93,31 @@ export default function Computer() {
               />
             </Item>
             <TuneRow />
-          </Group>
+          </>
         )}
-      </div>
+      </Group>
+
+      <Sensors hw={hw} />
     </div>
   );
 }
 
-/** Colour for a temperature against the user's safety limit; `calm` below it. */
-function tempTone(t: number | null | undefined, max: number, calm: string) {
-  if (t == null) return calm;
+const CALM = "text-muted";
+
+/** Colour for a temperature against the user's safety limit; grey below it. */
+function tempTone(t: number | null | undefined, max: number) {
+  if (t == null) return CALM;
   if (t >= max) return "text-stop";
   if (t >= max - 10) return "text-hold";
-  return calm;
+  return CALM;
 }
 
 const fix = (v: number | null | undefined, unit: string) =>
   v != null ? `${v.toFixed(0)} ${unit}` : "—";
 
 /**
- * Every chip with its live charts of the last 5 minutes, open on the page: load (blue),
- * temperature (teal, amber near the limit, red past it), draw (orange) and speed (green).
+ * Every chip with its live charts of the last 5 minutes, open on the page: load,
+ * temperature (amber near the limit, red past it), draw and speed.
  */
 function Sensors({ hw }: { hw: HardwareInfo | null }) {
   const t = useT();
@@ -150,19 +127,11 @@ function Sensors({ hw }: { hw: HardwareInfo | null }) {
   const cpuMining = status?.state === "running" && status.coin.device === "cpu";
   const h = status?.stats?.hashrate10s ?? status?.stats?.hashrate60s ?? null;
   const series = useSeries();
-  const cpuTempTone = tempTone(live?.cpuTempC, maxT, "text-[#14b8a6]");
+  const cpuTempTone = tempTone(live?.cpuTempC, maxT);
 
   return (
-    <section aria-labelledby="sensors" className="space-y-8">
-      <div className="flex min-h-7 items-center justify-between gap-3 px-1">
-        <h2 id="sensors" className="text-sm font-semibold">
-          {t("hw.sensors")}
-        </h2>
-        <span className="num text-xs text-faint">{t("hw.limit", { t: maxT })}</span>
-      </div>
-
+    <section aria-label={t("hw.sensors")} className="space-y-4">
       <Chip
-        icon={<Cpu />}
         name={hw?.cpuBrand || t("hw.cpu")}
         detail={
           hw && live
@@ -171,36 +140,32 @@ function Sensors({ hw }: { hw: HardwareInfo | null }) {
         }
       >
         <Meter
-          icon={<Activity />}
           label={t("gpu.load")}
           value={live ? `${live.cpuUsage.toFixed(0)} %` : "—"}
           values={series((s) => s.cpu)}
           max={100}
-          tone="text-accent"
+          tone={CALM}
         />
         <Meter
-          icon={<Thermometer />}
           label={t("gpu.temp")}
           value={live && live.cpuTempC == null ? t("na") : fix(live?.cpuTempC, "°C")}
           sub={live && live.cpuTempC == null ? t("na.temp") : undefined}
           values={series((s) => s.cpuTemp)}
           max={Math.max(maxT, 100)}
           tone={cpuTempTone}
-          valueTone={cpuTempTone === "text-[#14b8a6]" ? undefined : cpuTempTone}
+          valueTone={cpuTempTone === CALM ? undefined : cpuTempTone}
         />
         <Meter
-          icon={<Zap />}
           label={t("gpu.power")}
           value={fix(live?.powerW, "W")}
           values={series((s) => s.cpuPower)}
-          tone="text-perf"
+          tone={CALM}
         />
         <Meter
-          icon={<Gauge />}
           label={t("gpu.hashrate")}
           value={cpuMining && h ? hashrate(h) : "—"}
           values={series((s) => (cpuMining ? s.hash : null))}
-          tone="text-go"
+          tone={CALM}
         />
       </Chip>
 
@@ -221,27 +186,16 @@ function Sensors({ hw }: { hw: HardwareInfo | null }) {
 }
 
 /** One chip: its name and specs on a line, then its charts side by side. */
-function Chip({
-  icon,
-  name,
-  detail,
-  children,
-}: {
-  icon: ReactNode;
-  name: string;
-  detail?: string;
-  children: ReactNode;
-}) {
+function Chip({ name, detail, children }: { name: string; detail?: string; children: ReactNode }) {
   return (
-    <div>
-      <p className="mb-3 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 px-1">
+    <div className="rounded-2xl border border-line bg-surface p-4 shadow-soft">
+      <p className="mb-4 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <span className="flex min-w-0 items-center gap-2 text-sm font-medium [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-faint">
-          {icon}
           <span className="truncate">{name}</span>
         </span>
         {detail && <span className="num truncate text-xs text-faint">{detail}</span>}
       </p>
-      <div className="grid grid-cols-2 gap-x-8 gap-y-6 px-1 sm:grid-cols-4">{children}</div>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-5">{children}</div>
     </div>
   );
 }
@@ -267,10 +221,9 @@ function GpuChip({
     g.memUsedMb != null && g.memTotalMb
       ? `${(g.memUsedMb / 1024).toFixed(1)} / ${(g.memTotalMb / 1024).toFixed(0)} GB`
       : null;
-  const tone = tempTone(g.tempC, maxT, "text-[#14b8a6]");
+  const tone = tempTone(g.tempC, maxT);
   return (
     <Chip
-      icon={<Gpu />}
       name={g.name}
       detail={[
         g.vendor,
@@ -281,31 +234,27 @@ function GpuChip({
         .join(" · ")}
     >
       <Meter
-        icon={<Activity />}
         label={t("gpu.load")}
         value={fix(g.utilPercent, "%")}
         values={series((s) => s.gpus[i]?.util ?? null)}
         max={100}
-        tone="text-accent"
+        tone={CALM}
       />
       <Meter
-        icon={<Thermometer />}
         label={t("gpu.temp")}
         value={fix(g.tempC, "°C")}
         values={series((s) => s.gpus[i]?.temp ?? null)}
         max={Math.max(maxT, 100)}
         tone={tone}
-        valueTone={tone === "text-[#14b8a6]" ? undefined : tone}
+        valueTone={tone === CALM ? undefined : tone}
       />
       <Meter
-        icon={<Zap />}
         label={t("gpu.power")}
         value={fix(g.powerW, "W")}
         values={series((s) => s.gpus[i]?.power ?? null)}
-        tone="text-perf"
+        tone={CALM}
       />
       <Meter
-        icon={<Gauge />}
         label={t("gpu.hashrate")}
         value={h != null ? hashrate(h) : "—"}
         sub={
@@ -316,7 +265,7 @@ function GpuChip({
               : undefined
         }
         values={series((s) => s.gpus[i]?.hash ?? null)}
-        tone={low ? "text-hold" : "text-go"}
+        tone={low ? "text-hold" : CALM}
         valueTone={low ? "text-hold" : undefined}
       />
     </Chip>
@@ -338,12 +287,7 @@ function TuneRow() {
   };
   return (
     <>
-      <Item
-        icon={<Sparkles />}
-        tone="violet"
-        label={t("tune.title")}
-        hint={gpuMining ? t("tune.hint") : t("tune.needsGpu")}
-      >
+      <Item label={t("tune.title")} hint={gpuMining ? t("tune.hint") : t("tune.needsGpu")}>
         <Button size="sm" onClick={start} disabled={!gpuMining || (!!job && !job.done)}>
           {t("tune.run")}
         </Button>

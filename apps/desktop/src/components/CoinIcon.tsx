@@ -2,10 +2,11 @@ import { useState } from "react";
 
 // Official coin logos (trademarks of their projects, used only to identify the coins),
 // downloaded once from CoinGecko and bundled in public/coins: no network at runtime.
-// Every coin has one: public/coins/<TICKER>.png (the onError fallback covers gaps).
+// public/coins/<TICKER>.png (XTM-RX and XTM-C29 are both XTM): the catalog, the payout currencies (BTC, LTC, DOGE, USDT) and
+// coins an older history or another computer can still name; onError covers the rest.
 
 export function CoinIcon({
-  id: coinId,
+  id,
   size = 28,
   className,
 }: {
@@ -13,19 +14,19 @@ export function CoinIcon({
   size?: number;
   className?: string;
 }) {
-  const [broken, setBroken] = useState(false);
-  const id = coinId.split("-")[0]; // "XTM-C29" uses Tari's logo
-  if (!broken) {
+  // The coin whose picture failed: the next one shown in this place gets its own try.
+  const [broken, setBroken] = useState<string | null>(null);
+  if (broken !== id) {
     return (
       <img
-        src={`/coins/${id}.png`}
+        src={`/coins/${id.split("-")[0]}.png`}
         width={size}
         height={size}
         alt=""
         aria-hidden
         draggable={false}
         style={{ width: size, height: size, minWidth: size }}
-        onError={() => setBroken(true)}
+        onError={() => setBroken(id)}
         className={`shrink-0 rounded-full ${className ?? ""}`}
       />
     );

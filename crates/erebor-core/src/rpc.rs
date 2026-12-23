@@ -44,8 +44,6 @@ struct AppInfo {
     srbminer_pinned_available: bool,
     lolminer_pinned_version: String,
     lolminer_pinned_available: bool,
-    cpuminer_pinned_version: String,
-    cpuminer_pinned_available: bool,
     repo_url: Option<&'static str>,
     hostname: String,
 }
@@ -58,7 +56,6 @@ fn app_info() -> AppInfo {
     let m = install::manifest();
     let srb = install::manifest_for(MinerKind::Srbminer);
     let lol = install::manifest_for(MinerKind::Lolminer);
-    let cpm = install::manifest_for(MinerKind::Cpuminer);
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         platform: install::platform_key(),
@@ -75,8 +72,6 @@ fn app_info() -> AppInfo {
         srbminer_pinned_version: srb.version,
         lolminer_pinned_available: lol.asset_for_platform().is_ok(),
         lolminer_pinned_version: lol.version,
-        cpuminer_pinned_available: cpm.asset_for_platform().is_ok(),
-        cpuminer_pinned_version: cpm.version,
         repo_url: option_env!("EREBOR_REPO_URL"),
         hostname: hostname(),
     }
@@ -167,11 +162,32 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
             Engine::allow_gpu_power(e).map_err(err)?;
             Ok(Value::Null)
         }
+        // Asked before setting a limit, so the password comes when it is needed.
+        "gpu_power_needs_allow" => {
+            let names = lock(e).gpu_names().to_vec();
+            ok(crate::gpu_power::needs_allow(&names))
+        }
+        "antivirus_info" => {
+            // Asking Windows takes a PowerShell start: never under the engine lock.
+            let mut info = lock(e).antivirus_info();
+            info.products = crate::install::antivirus_products();
+            ok(info)
+        }
+        "repair_miners" => {
+            let allow: Option<bool> = arg(args, "allowDefender")?;
+            engine::repair_miners(e.clone(), allow.unwrap_or(false))
+                .map(|_| Value::Null)
+                .map_err(err)
+        }
         "allow_in_defender" => {
             Engine::allow_in_defender(e).map_err(err)?;
             ok(lock(e).config())
         }
         "coin_options" => ok(lock(e).coin_options()),
+        "remeasure_coin" => {
+            let id: String = arg(args, "coin")?;
+            lock(e).remeasure(&id).map(|_| Value::Null).map_err(err)
+        }
         "run_benchmark" => engine::spawn_benchmark(e.clone())
             .map(|_| Value::Null)
             .map_err(err),
@@ -201,6 +217,13 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
             let minutes: u64 = arg(args, "minutes")?;
             lock(e).stop_for(minutes.clamp(1, 24 * 60) * 60);
             Ok(Value::Null)
+        }
+        "mine_now" => {
+            let minutes: u64 = arg(args, "minutes")?;
+            lock(e)
+                .mine_now(minutes.clamp(1, 24 * 60) * 60)
+                .map(|_| Value::Null)
+                .map_err(err)
         }
         "pause_mining" => lock(e).pause().map(|_| Value::Null).map_err(err),
         "resume_mining" => lock(e).resume().map(|_| Value::Null).map_err(err),

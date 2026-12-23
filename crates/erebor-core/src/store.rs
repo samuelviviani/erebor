@@ -239,10 +239,11 @@ impl Store {
         )
     }
 
+    /// Buckets start at `from`: day buckets begin at the caller's midnight, not at UTC's.
     pub fn series(&self, from: i64, to: i64, bucket: i64) -> rusqlite::Result<Vec<SeriesPoint>> {
         let bucket = bucket.max(1);
         let mut st = self.conn.prepare(
-            "SELECT (ts / ?3) * ?3 AS b,
+            "SELECT ?1 + (ts - ?1) / ?3 * ?3 AS b,
                     SUM(hashrate*secs) / NULLIF(SUM(CASE WHEN hashrate IS NOT NULL THEN secs END), 0),
                     COALESCE(SUM(CASE WHEN target='user' AND coin='XMR' THEN hashrate*secs*xmr_per_hash END), 0),
                     COALESCE(SUM(CASE WHEN target='user' THEN hashrate*secs*btc_per_hash END), 0),

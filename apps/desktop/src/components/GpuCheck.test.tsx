@@ -7,7 +7,7 @@ const mining = (o: { secs: number; hash: number; limit?: number | null }) =>
     config: { language: "en", performance: { gpuPowerLimitW: o.limit ?? null } } as never,
     status: {
       state: "running",
-      coin: { device: "gpu", name: "Ravencoin" },
+      coin: { device: "gpu", name: "Pearl" },
       sessionSecs: o.secs,
       job: null,
       energyPrice: 0.3,
