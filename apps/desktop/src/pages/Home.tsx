@@ -1,8 +1,9 @@
-import { Plus, Search, Sun } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { AddDevice } from "../components/AddDevice";
 import { ResultsModal, useFleetPolling, useIssue, watts } from "../components/fleet";
 import { CoinIcon } from "../components/CoinIcon";
+import { HeroMoney } from "../components/Currency";
 import { Inspector } from "../components/Inspector";
 import { Split } from "../components/Layout";
 import { RunIcon } from "../components/MiningControls";
@@ -20,6 +21,7 @@ import {
   type Status,
 } from "../lib/api";
 import {
+  COIN_NAME,
   aheadValue,
   DAY,
   isOn,
@@ -31,17 +33,12 @@ import {
   priceSteps,
   type Block,
 } from "../lib/day";
-import { minutesToTime, signed } from "../lib/format";
+import { SYMBOL, useMoney } from "../lib/currency";
+import { minutesToTime } from "../lib/format";
 import { toastError, translateError, useLang, useLocale, useT } from "../lib/i18n";
 import { useApp, useAppPick, useOwnMines } from "../lib/store";
 import { everyVisible } from "../lib/visible";
 
-const COIN_NAME: Record<string, string> = {
-  PRL: "Pearl",
-  XMR: "Monero",
-  CFX: "Conflux",
-  QUANTUS: "Quantus",
-};
 const LICENCE_URL = "https://github.com/samuelviviani/erebor/blob/main/LICENSE.md";
 /** From this many computers on, a field to find one. */
 const MANY = 8;
@@ -113,6 +110,8 @@ export interface Day {
   on: boolean;
 }
 
+const currencyOf = (d: Day) => d.config?.energy.currency ?? d.row.currency;
+
 function dayOf(row: DeviceRow, read: Read | undefined, now: Date): Day {
   const from = midnight(now);
   const r = read?.from === from ? read : undefined;
@@ -166,7 +165,7 @@ function dayOf(row: DeviceRow, read: Read | undefined, now: Date): Day {
  */
 export default function Home() {
   const t = useT();
-  const locale = useLocale();
+  const { to, signed } = useMoney();
   useFleetPolling();
   const ownMines = useOwnMines();
   const {
@@ -216,17 +215,17 @@ export default function Home() {
   });
   const current = days.find((d) => d.row.id === picked) ?? days[0];
 
-  const cur = current?.config?.energy.currency ?? rows[0]?.currency ?? "EUR";
-  // Never one total over two currencies: only the computers that count in this one.
-  const same = days.filter((d) => (d.config?.energy.currency ?? d.row.currency) === cur);
-  const known = same.filter((d) => d.total != null);
-  const total = known.length ? known.reduce((s, d) => s + d.total!, 0) : null;
-  const soFar = known.reduce((s, d) => s + (d.soFar ?? 0), 0);
+  // Never one total over two currencies: each in the one shown, or left out without a rate.
+  const known = days.flatMap((d) => {
+    const total = d.total == null ? null : to(d.total, currencyOf(d));
+    return total == null ? [] : [{ ...d, total, soFar: to(d.soFar ?? 0, currencyOf(d)) ?? 0 }];
+  });
+  const total = known.length ? known.reduce((s, d) => s + d.total, 0) : null;
+  const soFar = known.reduce((s, d) => s + d.soFar, 0);
   // Net only if every computer knows what its electricity costs.
   const net = known.every(
     (d) => d.row.conn !== "online" || (d.status?.energyPrice ?? d.row.energyPrice) != null,
   );
-  const fmt = (v: number) => signed(v, cur, locale);
 
   const working = rows.filter((r) => r.mining === "mining").length;
   const draw = rows.reduce((s, r) => s + (r.mining === "mining" ? (r.powerW ?? 0) : 0), 0);
@@ -262,10 +261,10 @@ export default function Home() {
           <h1 className="text-[15px] font-medium text-muted">
             {t(net ? "day.net" : "day.revenue")}
           </h1>
-          <p className="num text-hero font-bold">{total == null ? "—" : fmt(total)}</p>
+          <HeroMoney value={total} />
           {total != null && (
             <p className="num mt-1 text-sm text-muted">
-              {t("day.soFar", { v: fmt(soFar) })}
+              {t("day.soFar", { v: signed(soFar) })}
               {!net && (
                 <>
                   {" · "}
@@ -368,11 +367,7 @@ export default function Home() {
               key={d.row.id}
               day={d}
               now={nowMin}
-              net={
-                d.total == null
-                  ? "—"
-                  : signed(d.total, d.config?.energy.currency ?? d.row.currency, locale)
-              }
+              net={d.total == null ? "—" : signed(d.total, currencyOf(d))}
               picked={d.row.id === current?.row.id}
               busy={busy.includes(d.row.id)}
               // The first click shows it beside, one more opens it.
@@ -431,15 +426,18 @@ function PriceRow({
   const t = useT();
   const locale = useLocale();
   const setPage = useApp((s) => s.setPage);
-  const steps = c ? priceSteps((m) => priceAt(c, s, now, m)) : [];
+  const { cur: shown, to } = useMoney();
+  const bill = c?.energy.currency ?? "EUR";
+  // Without a rate, in the bill's own currency.
+  const cur = to(1, bill) == null ? bill : shown;
+  const price = (v: number | null) => (v == null ? null : (to(v, bill) ?? v));
+  const steps = c ? priceSteps((m) => price(priceAt(c, s, now, m))) : [];
   const prices = steps.flatMap((x) => (x.price == null ? [] : [x.price]));
   const [min, max] = [Math.min(...prices), Math.max(...prices)];
   // Drawn in a 48-unit box: dear on top, cheap lower, always with room for the figure under.
   const y = (p: number) => (max === min ? 20 : 26 - ((p - min) / (max - min)) * 19);
   const num = (p: number) =>
     p.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
-  const cur = c?.energy.currency === "USD" ? "$" : "€";
-  const sun = s?.solarExportW != null && s.solarExportW > 0 ? s.solarExportW : null;
   const known = steps.filter((x) => x.price != null);
   const line = known.map((x) => `M${x.start} ${y(x.price!)}H${x.end}`).join("");
   const joins = known
@@ -453,16 +451,7 @@ function PriceRow({
       <div className="grid min-w-0 flex-1 grid-cols-[var(--name)_minmax(0,1fr)_var(--net)] items-center gap-3.5 px-3">
         <div className="min-w-0">
           <p className="text-[15px] font-semibold">{t("day.power")}</p>
-          <p className="flex items-center gap-1.5 truncate text-sm text-muted">
-            {sun != null ? (
-              <>
-                <Sun className="size-3.5 shrink-0 text-accent" strokeWidth={2.2} aria-hidden />
-                {t("day.sun", { w: watts(sun) })}
-              </>
-            ) : (
-              t("day.perKwh", { c: cur })
-            )}
-          </p>
+          <p className="truncate text-sm text-muted">{t("day.perKwh", { c: SYMBOL[cur] })}</p>
         </div>
         {prices.length ? (
           <div

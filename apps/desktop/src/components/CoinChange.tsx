@@ -19,7 +19,13 @@ export function useCoinOptions() {
         .catch(() => {});
     load();
     return everyVisible(load, 10_000);
-  }, [config?.wallet, config?.srbminer.path, config?.lolminer.path, config?.miner.path]);
+  }, [
+    config?.wallet,
+    config?.coinWallets,
+    config?.srbminer.path,
+    config?.lolminer.path,
+    config?.miner.path,
+  ]);
   return options;
 }
 

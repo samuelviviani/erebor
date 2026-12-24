@@ -7,16 +7,21 @@
 
 pub mod devices;
 pub mod fmt;
+mod look;
 
+use chrono::Datelike;
 use devices::Devices;
 use erebor_core::config::{AppConfig, Preset, AUTO_COIN};
 use erebor_core::fleet::Snapshot;
 use erebor_core::ipc::{self, Action};
+use look::Figure;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
+use ratatui::symbols::Marker;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Cell, Clear, Paragraph, Row, Sparkline, Table, Wrap};
+use ratatui::widgets::canvas::{self, Canvas};
+use ratatui::widgets::{Clear, Paragraph, Wrap};
 use ratatui::Frame;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -25,32 +30,18 @@ use std::time::{Duration, Instant};
 const REFRESH: Duration = Duration::from_secs(1);
 /// The device list changes slower and may cost a poll of every device.
 const FLEET_REFRESH: Duration = Duration::from_secs(3);
-const BG: Color = Color::Black;
-const FG: Color = Color::Gray;
-const DIM: Color = Color::DarkGray;
-const ACCENT: Color = Color::Rgb(230, 169, 60); // Erebor gold
+// The terminal's own background and text, light or dark; the rest from the 256 colors, which
+// also work where 24-bit ones don't (older terminals, SSH).
+const FG: Color = Color::Reset;
+const DIM: Color = Color::Indexed(245);
+const LINE: Color = Color::Indexed(240);
+const ACCENT: Color = Color::Indexed(69); // the app's blue
 const OK: Color = Color::Green;
-/// The logo, shown only at launch.
-const SPLASH: Duration = Duration::from_millis(600);
-
-/// The Erebor mark: a mountain with a mine entrance and circuit traces.
-const MOUNTAIN: [&str; 7] = [
-    r"             /\",
-    r"            /::\",
-    r"    /\     /::o:\      /\",
-    r"   /::\   /:::|::\    /::\",
-    r"  /::::\ /:o--':::\  /:o::\",
-    r" /:o::::/:::.--.:::\/::|:::\",
-    r"/::|::::::::|  |:::::::|::::\",
-];
-const WORDMARK: [&str; 5] = [
-    "███████ ██████  ███████ ██████   ██████  ██████",
-    "██      ██   ██ ██      ██   ██ ██    ██ ██   ██",
-    "█████   ██████  █████   ██████  ██    ██ ██████",
-    "██      ██   ██ ██      ██   ██ ██    ██ ██   ██",
-    "███████ ██   ██ ███████ ██████   ██████  ██   ██",
-];
-const TAGLINE: &str = "Mining, under your control.";
+/// What is picked: a tab, a line of a list.
+const PICKED: Style = Style::new()
+    .fg(Color::Indexed(231))
+    .bg(ACCENT)
+    .add_modifier(Modifier::BOLD);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum View {
@@ -83,6 +74,8 @@ pub struct App {
     picker: Option<Picker>,
     devices: Devices,
     fleet_at: Option<Instant>,
+    /// Since when it snows, in the Christmas season.
+    snow: Option<Instant>,
 }
 
 enum Flow {
@@ -92,6 +85,7 @@ enum Flow {
 
 impl App {
     pub fn new(dir: PathBuf) -> Self {
+        let today = chrono::Local::now();
         Self {
             dir,
             view: View::Computer,
@@ -106,6 +100,7 @@ impl App {
             picker: None,
             devices: Devices::default(),
             fleet_at: None,
+            snow: look::is_snow_season(today.month(), today.day()).then(Instant::now),
         }
     }
 
@@ -264,8 +259,7 @@ impl App {
         self.view = v;
         self.msg = None;
         if v == View::Devices {
-            self.fleet_at = None;
-            self.refresh();
+            self.fleet_at = None; // read right after the view is drawn
         }
     }
 
@@ -397,15 +391,7 @@ pub fn run(dir: PathBuf) -> Result<(), String> {
     let mut term = ratatui::try_init().map_err(|e| format!("terminal: {e}"))?;
     let mut app = App::new(dir);
     let res = (|| -> std::io::Result<()> {
-        // Splash: the logo while the first state loads; any key skips it.
-        term.draw(draw_splash)?;
-        let t = Instant::now();
         app.refresh();
-        while event::poll(SPLASH.saturating_sub(t.elapsed()))? {
-            if matches!(event::read()?, Event::Key(_)) {
-                break;
-            }
-        }
         let mut last = Instant::now();
         loop {
             term.draw(|f| draw(f, &app))?;
@@ -416,6 +402,8 @@ pub fn run(dir: PathBuf) -> Result<(), String> {
                         if let Flow::Quit = app.on_key(k.code, k.modifiers) {
                             return Ok(());
                         }
+                        // Seen at once, before anything is read again.
+                        continue;
                     }
                 }
             }
@@ -429,57 +417,12 @@ pub fn run(dir: PathBuf) -> Result<(), String> {
     res.map_err(|e| e.to_string())
 }
 
-/// One logo row: the mountain's fill dim, its edges and circuits gold.
-fn mountain_line(row: &str) -> Vec<Span<'static>> {
-    row.chars()
-        .map(|c| {
-            let color = if c == ':' { DIM } else { ACCENT };
-            Span::styled(c.to_string(), Style::new().fg(color))
-        })
-        .collect()
-}
-
-/// Launch screen: mountain above the wordmark, centered.
-fn draw_splash(f: &mut Frame) {
-    let area = f.area();
-    f.render_widget(Block::new().style(Style::new().bg(BG).fg(FG)), area);
-    let word = Style::new()
-        .fg(Color::Rgb(226, 232, 240))
-        .add_modifier(Modifier::BOLD);
-    let mut lines: Vec<Line> = MOUNTAIN
-        .iter()
-        .map(|m| Line::from(mountain_line(&format!("{m:<31}"))).centered())
-        .collect();
-    lines.push(Line::raw(""));
-    lines.extend(
-        WORDMARK
-            .iter()
-            .map(|w| Line::styled(format!("{w:<48}"), word).centered()),
-    );
-    lines.push(Line::raw(""));
-    lines.push(Line::styled(TAGLINE, Style::new().fg(DIM)).centered());
-    let top = area.height.saturating_sub(lines.len() as u16) / 2;
-    let [_, mid] = Layout::vertical([Constraint::Length(top), Constraint::Min(0)]).areas(area);
-    f.render_widget(Paragraph::new(lines), mid);
-}
-
 fn dim(s: impl Into<String>) -> Span<'static> {
     Span::styled(s.into(), Style::new().fg(DIM))
 }
 
 fn plain(s: impl Into<String>, color: Color) -> Span<'static> {
     Span::styled(s.into(), Style::new().fg(color))
-}
-
-/// A section rule: `── Title ─────`.
-fn rule(title: &str, width: u16) -> Line<'static> {
-    let head = if title.is_empty() {
-        String::new()
-    } else {
-        format!("── {title} ")
-    };
-    let rest = (width as usize).saturating_sub(head.chars().count());
-    Line::styled(format!("{head}{}", "─".repeat(rest)), Style::new().fg(DIM))
 }
 
 fn kv(label: &str, value: Vec<Span<'static>>) -> Line<'static> {
@@ -507,37 +450,54 @@ fn temp_span(t: Option<f32>, limit: f32) -> Span<'static> {
     plain(fmt::temp(t), color)
 }
 
+/// The rows a view's hero takes: big figures when the rest still fits under them.
+fn hero_height(body: Rect) -> u16 {
+    match body.height {
+        26.. => look::HERO + 2,
+        18.. => look::HERO,
+        _ => 2,
+    }
+}
+
 pub fn draw(f: &mut Frame, app: &App) {
     let area = f.area();
-    f.render_widget(Block::new().style(Style::new().bg(BG).fg(FG)), area);
-    let [header, body, notice, keys] = Layout::vertical([
-        Constraint::Length(2),
+    let [tabs, _, body, notice, keys] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
         Constraint::Min(0),
         Constraint::Length(1),
         Constraint::Length(1),
     ])
     .areas(area);
 
-    draw_header(f, header, app);
+    draw_tabs(f, tabs, app);
     match (&app.snap, app.view) {
         (None, _) => {
             let code = app.unreachable.as_deref().unwrap_or("connecting");
             let (m, h) = fmt::explain(code);
             let lines = vec![
+                status_line(app),
                 Line::raw(""),
                 Line::styled(format!(" {m}."), Style::new().fg(Color::Red)),
                 Line::raw(""),
-                Line::styled(
-                    format!(" {}", h.unwrap_or("check: erebor doctor")),
-                    Style::new().fg(FG),
-                ),
+                Line::raw(format!(" {}", h.unwrap_or("check: erebor doctor"))),
                 Line::styled(" Retrying every second…", Style::new().fg(DIM)),
             ];
             f.render_widget(Paragraph::new(lines), body);
         }
         (Some(s), View::Computer) => draw_computer(f, body, s, app),
         (Some(_), View::Devices) => devices::draw(f, body, &app.devices),
-        (Some(_), View::Log) => draw_log(f, body, app, "Log"),
+        (Some(_), View::Log) => {
+            let [status, log] =
+                Layout::vertical([Constraint::Length(2), Constraint::Min(0)]).areas(body);
+            f.render_widget(Paragraph::new(status_line(app)), status);
+            draw_log(f, log, app, "Log");
+        }
+    }
+    let hero = hero_height(body);
+    if let Some(since) = app.snow.filter(|_| hero >= look::HERO) {
+        let sky = Rect::new(area.x, tabs.bottom(), area.width, 1 + hero);
+        look::snowfall(f, sky, since.elapsed().as_secs_f64());
     }
 
     f.render_widget(Paragraph::new(notice_line(app)), notice);
@@ -604,15 +564,13 @@ fn notice_line(app: &App) -> Line<'static> {
     }
 }
 
-/// Brand and the three views on top, this computer's state under them.
-fn draw_header(f: &mut Frame, area: Rect, app: &App) {
-    let [tabs, status] =
-        Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(area);
+/// The three views.
+fn draw_tabs(f: &mut Frame, tabs: Rect, app: &App) {
     let d = &app.devices;
     let problems = d.rows.iter().filter(|r| r.issue.is_some()).count();
     let mut spans = vec![Span::styled(
-        " ▲ EREBOR ",
-        Style::new().fg(ACCENT).add_modifier(Modifier::BOLD),
+        " Erebor ",
+        Style::new().add_modifier(Modifier::BOLD),
     )];
     let others = if d.rows.is_empty() {
         String::new()
@@ -625,32 +583,29 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
         (View::Log, "3", "Log".to_string()),
     ] {
         let on = app.view == v;
-        spans.push(dim(format!("  {key} ")));
-        spans.push(Span::styled(
-            name,
-            if on {
-                Style::new()
-                    .fg(Color::Black)
-                    .bg(ACCENT)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::new().fg(FG)
-            },
-        ));
+        spans.push(Span::raw("  "));
+        spans.push(if on {
+            Span::styled(format!(" {key} {name} "), PICKED)
+        } else {
+            dim(format!(" {key} {name} "))
+        });
         if v == View::Devices && problems > 0 {
-            spans.push(plain(format!(" ⚠{problems}"), Color::Yellow));
+            spans.push(plain(format!("⚠{problems}"), Color::Yellow));
         }
     }
     let line = Line::from(spans);
     let version = format!("v{} ", env!("CARGO_PKG_VERSION"));
-    if line.width() + version.len() + 2 <= area.width as usize {
+    if line.width() + version.len() + 2 <= tabs.width as usize {
         f.render_widget(
             Paragraph::new(Line::from(dim(version)).right_aligned()),
             tabs,
         );
     }
     f.render_widget(Paragraph::new(line), tabs);
+}
 
+/// What this computer is doing.
+fn status_line(app: &App) -> Line<'static> {
     let mut left = vec![Span::raw(" ")];
     match &app.snap {
         Some(s) => {
@@ -675,19 +630,13 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
             if let Some(x) = fmt::dev_fee_session(s) {
                 left.push(plain(format!("   {x}"), Color::Yellow));
             }
-            if s.is_active() {
-                left.push(Span::styled(
-                    format!("   {}", fmt::hashrate(s.hashrate)),
-                    Style::new().fg(ACCENT).add_modifier(Modifier::BOLD),
-                ));
-            }
         }
         None => left.push(Span::styled(
             "● Offline",
             Style::new().fg(Color::Red).add_modifier(Modifier::BOLD),
         )),
     }
-    f.render_widget(Paragraph::new(Line::from(left)), status);
+    Line::from(left)
 }
 
 fn draw_keys(f: &mut Frame, area: Rect, app: &App) {
@@ -741,7 +690,7 @@ fn draw_keys(f: &mut Frame, area: Rect, app: &App) {
     for (k, l) in keys {
         spans.push(Span::styled(
             format!(" {k}"),
-            Style::new().fg(ACCENT).add_modifier(Modifier::BOLD),
+            Style::new().add_modifier(Modifier::BOLD),
         ));
         spans.push(dim(format!(" {l}  ")));
     }
@@ -779,49 +728,10 @@ fn draw_computer(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
             .to_string()
     });
     let left = vec![
-        kv(
-            "Hashrate",
-            vec![Span::styled(
-                fmt::hashrate(s.hashrate.filter(|_| active)),
-                Style::new().fg(ACCENT).add_modifier(Modifier::BOLD),
-            )],
-        ),
         kv("Shares", shares),
         kv("Pool", pool),
         kv("Worker", vec![plain(worker, FG)]),
         kv("Miner", vec![plain(miner, FG)]),
-    ];
-
-    let e = s.earnings.as_ref();
-    let money = |v: f64| format!("{v:.2} {}", e.map_or("", |e| e.currency.as_str()));
-    let earnings = match fmt::earnings_over(s, 1.0) {
-        Some(d) => vec![
-            plain(format!("{d}/day"), ACCENT),
-            dim(format!(
-                "  {}/month",
-                fmt::earnings_over(s, 30.0).unwrap_or_default()
-            )),
-        ],
-        None => vec![dim(fmt::NA)],
-    };
-    let net = match e.and_then(|e| e.net_per_day.zip(e.energy_cost_per_day)) {
-        Some((n, c)) => vec![
-            plain(
-                format!("{}/day", money(n)),
-                if n < 0.0 { Color::Red } else { OK },
-            ),
-            dim(format!("  power {}/day", money(c))),
-        ],
-        None if cfg.energy.price_per_kwh.is_none() => vec![dim("no kWh price set")],
-        None => vec![dim(fmt::NA)],
-    };
-    let right = vec![
-        kv("Earnings", earnings),
-        kv("Net", net),
-        kv(
-            "Power",
-            vec![plain(fmt::power(s.power_w, &s.power_source), FG)],
-        ),
         if app.mines_on_gpu() {
             kv(
                 "GPU use",
@@ -835,114 +745,174 @@ fn draw_computer(f: &mut Frame, area: Rect, s: &Snapshot, app: &App) {
         },
     ];
 
-    // Hardware: one row each.
+    // Hardware: a line each, readings in columns.
     let limit = cfg.safety.max_temp_c;
-    let mut hw = vec![Row::new(vec![
-        Cell::from(" CPU"),
-        Cell::from(temp_span(s.cpu_temp_c, limit)),
-        Cell::from(dim("")),
-        Cell::from(dim("")),
-    ])];
-    for (i, g) in s.gpus.iter().enumerate() {
-        hw.push(Row::new(vec![
-            Cell::from(format!(" GPU {i}  {}", g.name)),
-            Cell::from(temp_span(g.temp_c, limit)),
-            Cell::from(plain(
-                g.power_w.map_or(fmt::NA.into(), |w| format!("{w:.0} W")),
-                FG,
-            )),
-            Cell::from(plain(
-                g.util_percent
-                    .map_or(fmt::NA.into(), |u| format!("{u:.0}%")),
-                FG,
-            )),
-        ]));
-    }
-
     let two_cols = area.width >= 76;
-    let stats_h = if two_cols { 5 } else { 10 };
-    let [r1, stats, _, r_chart, chart, _, r2, table, _, logs] = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(stats_h),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(3),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1 + hw.len() as u16),
-        Constraint::Length(1),
+    let card_w = if two_cols { area.width / 2 } else { area.width };
+    let name_w = (card_w as usize).saturating_sub(30).clamp(4, 26);
+    let part = |label: String, name: &str, temp, watts: String, load: String| {
+        let name: String = name.chars().take(name_w).collect();
+        let t = temp_span(temp, limit);
+        Line::from(vec![
+            dim(format!(" {label:<7}")),
+            Span::raw(format!("{name:<name_w$}")),
+            Span::styled(format!("{:>7}", t.content), t.style),
+            Span::raw(format!("{watts:>7}{load:>5}")),
+        ])
+    };
+    let mut right = vec![
+        Line::from(vec![
+            dim(format!(" {:<7}", "Power")),
+            Span::raw(fmt::power(s.power_w, &s.power_source)),
+        ]),
+        part("CPU".into(), "", s.cpu_temp_c, String::new(), String::new()),
+    ];
+    right.extend(s.gpus.iter().enumerate().map(|(i, g)| {
+        part(
+            format!("GPU {i}"),
+            &g.name,
+            g.temp_c,
+            g.power_w.map_or(fmt::NA.into(), |w| format!("{w:.0} W")),
+            g.util_percent
+                .map_or(fmt::NA.into(), |u| format!("{u:.0}%")),
+        )
+    }));
+
+    let hero_h = hero_height(area);
+    let (left_h, right_h) = (left.len() as u16 + 2, right.len() as u16 + 2);
+    let cards_h = if two_cols {
+        left_h.max(right_h)
+    } else {
+        left_h + right_h
+    };
+    let chart_h = match area.height.saturating_sub(hero_h + cards_h) {
+        0..5 => 0,
+        5..16 => 5,
+        16..24 => 8,
+        _ => 11,
+    };
+    let [hero, chart, cards, logs] = Layout::vertical([
+        Constraint::Length(hero_h),
+        Constraint::Length(chart_h),
+        Constraint::Length(cards_h),
         Constraint::Min(0),
     ])
     .areas(area);
 
-    f.render_widget(Paragraph::new(rule("Mining", area.width)), r1);
-    if two_cols {
-        let [l, r] = Layout::horizontal([Constraint::Percentage(50); 2]).areas(stats);
-        f.render_widget(Paragraph::new(left), l);
-        f.render_widget(Paragraph::new(right), r);
-    } else {
-        f.render_widget(Paragraph::new([left, right].concat()), stats);
+    let (figures, money) = figures(s, &cfg);
+    look::hero(f, hero, status_line(app), &figures, money);
+    if chart_h > 0 {
+        draw_chart(f, chart, app, fmt::hashrate(s.hashrate.filter(|_| active)));
     }
-
-    // The last 5 minutes: is it steady, did it drop?
-    let known: Vec<f64> = app.hash.iter().flatten().copied().collect();
-    let title = if known.is_empty() {
-        "Hashrate · 5 min".to_string()
+    let [l, r] = if two_cols {
+        Layout::horizontal([Constraint::Fill(1); 2]).areas(cards)
     } else {
-        let (lo, hi) = known
-            .iter()
-            .fold((f64::MAX, 0f64), |(a, b), &h| (a.min(h), b.max(h)));
-        let avg = known.iter().sum::<f64>() / known.len() as f64;
-        format!(
-            "Hashrate · 5 min · avg {} · min {} · max {}",
-            fmt::hashrate(Some(avg)),
-            fmt::hashrate(Some(lo)),
-            fmt::hashrate(Some(hi))
-        )
+        Layout::vertical([Constraint::Length(left_h), Constraint::Length(right_h)]).areas(cards)
     };
-    f.render_widget(Paragraph::new(rule(&title, area.width)), r_chart);
-    let w = chart.width as usize;
-    let data: Vec<u64> = app.hash[app.hash.len().saturating_sub(w)..]
+    f.render_widget(
+        Paragraph::new(left).block(look::card("Mining", "", l.width)),
+        l,
+    );
+    let stop = format!("stops above {limit:.0} °C");
+    f.render_widget(
+        Paragraph::new(right).block(look::card("Hardware", &stop, r.width)),
+        r,
+    );
+    draw_log(f, logs, app, "Log");
+}
+
+/// The two big figures, what a day leaves and the speed, and the line of money under them.
+fn figures(s: &Snapshot, cfg: &AppConfig) -> (Vec<Figure>, Line<'static>) {
+    let e = s.earnings.clone().unwrap_or_default();
+    let day = if s.is_active() {
+        "day"
+    } else {
+        "day when mining"
+    };
+    let mut figures = vec![];
+    let mut money = vec![];
+    if let Some(value) = e.value_per_day {
+        let (number, unit, color) = match e.net_per_day {
+            Some(n) => (n, "net", if n < 0.0 { Color::Red } else { FG }),
+            None => (value, "", FG),
+        };
+        figures.push(Figure {
+            number: format!("{number:+.2}"),
+            unit: format!("{}/{day} {unit}", e.currency)
+                .trim_end()
+                .to_string(),
+            color,
+        });
+        if e.net_per_day.is_some() {
+            money.push(format!("{value:.2} {}/day earned", e.currency));
+        }
+        money.push(match e.energy_cost_per_day {
+            Some(c) => format!("{c:.2} electricity"),
+            None if cfg.energy.price_per_kwh.is_none() => "no kWh price set".into(),
+            None => "electricity n/a".into(),
+        });
+        money.extend(fmt::earnings_over(s, 30.0).map(|m| format!("{m}/month")));
+    } else {
+        money.push("Earnings n/a".into());
+    }
+    if s.is_active() && s.hashrate.is_some() {
+        let h = fmt::hashrate(s.hashrate);
+        let (n, unit) = h.split_once(' ').unwrap_or((&h, ""));
+        figures.push(Figure {
+            number: n.into(),
+            unit: unit.into(),
+            color: FG,
+        });
+    }
+    (figures, Line::from(dim(format!(" {}", money.join(" · ")))))
+}
+
+/// The last 5 minutes: is it steady, did it drop?
+fn draw_chart(f: &mut Frame, area: Rect, app: &App, now: String) {
+    let known: Vec<f64> = app.hash.iter().flatten().copied().collect();
+    let (lo, hi) = known
         .iter()
-        .map(|h| h.unwrap_or(0.0) as u64)
-        .collect();
-    if data.iter().any(|&v| v > 0) {
+        .fold((f64::MAX, 0f64), |(a, b), &h| (a.min(h), b.max(h)));
+    let note = if known.is_empty() {
+        "5 min".to_string()
+    } else {
+        let h = |v| fmt::hashrate(Some(v));
+        let avg = h(known.iter().sum::<f64>() / known.len() as f64);
+        if area.width >= 76 {
+            format!("5 min · avg {avg} · min {} · max {}", h(lo), h(hi))
+        } else {
+            format!("5 min · avg {avg}")
+        }
+    };
+    let title = format!("Hashrate {now}");
+    let block = look::card(&title, &note, area.width);
+    if hi > 0.0 {
+        // Room around the line, so what is steady looks steady.
+        let pad = (hi - lo).max(hi * 0.04) * 0.5;
+        let last = app.hash.len().saturating_sub(1).max(1) as f64;
         f.render_widget(
-            Sparkline::default()
-                .data(&data)
-                .style(Style::new().fg(ACCENT)),
-            chart,
+            Canvas::default()
+                .block(block)
+                .marker(Marker::Braille)
+                .x_bounds([0.0, last])
+                .y_bounds([lo - pad, hi + pad])
+                .paint(|ctx| {
+                    for (i, w) in app.hash.windows(2).enumerate() {
+                        // A gap in the readings stays a gap.
+                        if let [Some(a), Some(b)] = *w {
+                            let x = i as f64;
+                            ctx.draw(&canvas::Line::new(x, a, x + 1.0, b, ACCENT));
+                        }
+                    }
+                }),
+            area,
         );
     } else {
-        f.render_widget(
-            Paragraph::new(Line::styled(" not mining", Style::new().fg(DIM))),
-            chart,
-        );
+        f.render_widget(Paragraph::new(dim(" not mining")).block(block), area);
     }
-
-    f.render_widget(
-        Paragraph::new(rule(
-            &format!("Hardware · stop above {limit:.0} °C"),
-            area.width,
-        )),
-        r2,
-    );
-    let head = Row::new(["", "TEMP", "POWER", "LOAD"]).style(Style::new().fg(DIM));
-    f.render_widget(
-        Table::new(
-            hw,
-            [
-                Constraint::Length(30),
-                Constraint::Length(8),
-                Constraint::Length(8),
-                Constraint::Length(6),
-                Constraint::Min(0),
-            ],
-        )
-        .header(head),
-        table,
-    );
-    draw_log(f, logs, app, "Log · 3 for full screen");
+    if app.snow.is_some() {
+        look::snow_cap(f, area);
+    }
 }
 
 fn draw_log(f: &mut Frame, area: Rect, app: &App, title: &str) {
@@ -959,7 +929,8 @@ fn draw_log(f: &mut Frame, area: Rect, app: &App, title: &str) {
     } else {
         title.to_string()
     };
-    f.render_widget(Paragraph::new(rule(&title, area.width)), r);
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    f.render_widget(Paragraph::new(Line::styled(format!(" {title}"), bold)), r);
     f.render_widget(Paragraph::new(lines), logs);
 }
 
@@ -971,13 +942,6 @@ fn centered(area: Rect, w: u16, h: u16) -> Rect {
         w,
         h,
     )
-}
-
-fn popup(title: &str) -> Block<'_> {
-    Block::bordered()
-        .border_type(ratatui::widgets::BorderType::Rounded)
-        .border_style(Style::new().fg(DIM))
-        .title(format!(" {title} "))
 }
 
 fn draw_picker(f: &mut Frame, area: Rect, p: &Picker, currency: &str) {
@@ -998,10 +962,7 @@ fn draw_picker(f: &mut Frame, area: Rect, p: &Picker, currency: &str) {
     )];
     for (i, (_, label, blocker)) in p.items.iter().enumerate().skip(first).take(inner) {
         let style = match (i == p.cursor, blocker.is_some()) {
-            (true, _) => Style::new()
-                .fg(Color::Black)
-                .bg(ACCENT)
-                .add_modifier(Modifier::BOLD),
+            (true, _) => PICKED,
             (false, true) => Style::new().fg(DIM),
             (false, false) => Style::new().fg(FG),
         };
@@ -1014,9 +975,7 @@ fn draw_picker(f: &mut Frame, area: Rect, p: &Picker, currency: &str) {
     }
     f.render_widget(Clear, r);
     f.render_widget(
-        Paragraph::new(lines)
-            .style(Style::new().bg(BG))
-            .block(popup("Coin to mine")),
+        Paragraph::new(lines).block(look::card("Coin to mine", "", r.width)),
         r,
     );
 }
@@ -1055,8 +1014,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
     f.render_widget(
         Paragraph::new(lines)
             .wrap(Wrap { trim: false })
-            .style(Style::new().bg(BG))
-            .block(popup("Help")),
+            .block(look::card("Help", "", r.width)),
         r,
     );
 }

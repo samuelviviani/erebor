@@ -30,9 +30,10 @@ import {
   type Preset,
   type Status,
 } from "./lib/api";
-import { btc, DASH, hashrate, money } from "./lib/format";
+import { btc, DASH, hashrate } from "./lib/format";
 import { translateError, useLocale, useT } from "./lib/i18n";
-import { minesHere, useApp } from "./lib/store";
+import { useMoney } from "./lib/currency";
+import { minesHere, noteMarket, readCurrency, useApp } from "./lib/store";
 
 /** Rows shown before "All devices". */
 const MAX_DEVICES = 4;
@@ -44,7 +45,7 @@ const MAX_DEVICES = 4;
  */
 export default function TrayPanel() {
   const t = useT();
-  const locale = useLocale();
+  const { money } = useMoney();
   const config = useApp((s) => s.config);
   const [status, setStatus] = useState<Status | null>(null);
   const [list, setList] = useState<FleetList | null>(null);
@@ -56,7 +57,9 @@ export default function TrayPanel() {
   const refresh = useCallback(async () => {
     const [c, s, f] = await Promise.allSettled([api.getConfig(), api.getStatus(), fleet.list()]);
     if (c.status === "fulfilled") useApp.getState().setConfig(c.value);
-    if (s.status === "fulfilled") setStatus(s.value);
+    if (s.status === "fulfilled") (setStatus(s.value), noteMarket(s.value));
+    // Picked in the main window, a page of its own.
+    useApp.setState({ currency: readCurrency() });
     if (f.status === "fulfilled") setList(f.value);
   }, []);
 
@@ -171,7 +174,7 @@ export default function TrayPanel() {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
         <Figure label={t(net != null || m?.revenueDay == null ? "tray.net" : "tray.revenue")}>
           <span className={cx(net != null && net < 0 && "text-danger")}>
-            {money(net ?? m?.revenueDay, m?.currency ?? currency, locale)}
+            {money(net ?? m?.revenueDay, m?.currency ?? currency)}
           </span>
         </Figure>
         <Figure label={t("tray.hashrate")}>

@@ -291,13 +291,6 @@ pub fn device_digest(
     }
 }
 
-/// Now inside the user's quiet hours (local time)?
-pub fn quiet_now(n: &Notify) -> bool {
-    use chrono::Timelike;
-    let now = chrono::Local::now();
-    n.is_quiet((now.hour() * 60 + now.minute()) as u16)
-}
-
 /// The previous calendar month (local time): label `YYYY-MM`, its name in `lang`, and
 /// its start and end as unix seconds.
 pub fn last_month(lang: &str) -> (String, String, i64, i64) {
@@ -537,18 +530,6 @@ mod tests {
         assert_eq!(
             month_summary("en", "May", &serde_json::json!({"miningSecs": 0}), "EUR"),
             None
-        );
-        let q = Notify {
-            quiet: true,
-            quiet_start: 23 * 60,
-            quiet_end: 7 * 60,
-            ..Default::default()
-        };
-        assert!(
-            q.is_quiet(23 * 60)
-                && q.is_quiet(3 * 60)
-                && !q.is_quiet(7 * 60)
-                && !q.is_quiet(12 * 60)
         );
         assert_eq!(
             device_message("it", "temperature_high", Some("92 °C"))

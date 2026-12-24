@@ -48,7 +48,6 @@ beforeEach(() => {
     info: null,
     page: "dashboard",
     loadError: null,
-    guide: false,
     history: [],
     coinBusy: null,
     fleet: null,
@@ -61,8 +60,7 @@ afterEach(() => clearMocks());
 test("first start: managing devices skips the mining setup and opens the device list", async () => {
   const backend = installMockBackend();
   render(<App />);
-  fireEvent.click(await screen.findByRole("radio", { name: /Manage devices/ }));
-  fireEvent.click(screen.getByRole("button", { name: /Open computers/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Manage other PCs" }));
   await list();
   expect(backend.config.defaultView).toBe("devices");
   expect(backend.config.onboardingCompleted).toBe(false);
@@ -257,4 +255,19 @@ test("an open computer: the arrows go to the next one without closing it", async
   expect(screen.getByRole("dialog")).toBe(sheet);
   expect(await screen.findByText("Payouts")).toBeInTheDocument();
   expect(useApp.getState().page).toBe("overview");
+});
+
+test("demo mode is the app's: switched with another computer picked, it comes back to this one", async () => {
+  const backend = installMockBackend(
+    { onboardingCompleted: true, demoMode: true },
+    { devices: true },
+  );
+  render(<App />);
+  await list();
+  await act(() => useApp.getState().selectDevice("agent:rig1"));
+  act(() => useApp.getState().setPage("settings"));
+  fireEvent.click(await screen.findByRole("switch", { name: "Demo mode" }));
+  await waitFor(() => expect(backend.config.demoMode).toBe(false));
+  await waitFor(() => expect(useApp.getState().target).toBeNull());
+  await waitFor(() => expect(useApp.getState().config?.demoMode).toBe(false));
 });

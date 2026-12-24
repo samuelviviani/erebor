@@ -482,7 +482,7 @@ fn set_mode(st: &AppState, mode: &str) -> R<Value> {
 /// System notifications for problems (warnings and errors) on this PC and on the other
 /// devices, also while the window sits in the tray, plus the monthly summary. While the
 /// window is in front the app's own toasts say the same, so nothing is sent. Not in demo
-/// mode, nor in the user's quiet hours.
+/// mode.
 fn notifier(app: tauri::AppHandle, st: Arc<AppState>, data_dir: PathBuf) {
     use erebor_core::config::Notify;
     use erebor_core::{controller::LOCAL_ID, notify};
@@ -502,12 +502,11 @@ fn notifier(app: tauri::AppHandle, st: Arc<AppState>, data_dir: PathBuf) {
             }
             let lang = config["language"].as_str().unwrap_or("en");
             let n: Notify = serde_json::from_value(config["notify"].clone()).unwrap_or_default();
-            let silent = notify::quiet_now(&n);
             let in_front = app.get_webview_window("main").is_some_and(|w| {
                 w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false)
             });
             let show = |title: String, body: String| {
-                if n.desktop && !silent && !in_front {
+                if n.desktop && !in_front {
                     let _ = app.notification().builder().title(title).body(body).show();
                 }
             };
@@ -545,7 +544,7 @@ fn notifier(app: tauri::AppHandle, st: Arc<AppState>, data_dir: PathBuf) {
                     let _ = app.notification().builder().title(title).body(body).show();
                 }
             };
-            monthly_summary(&st, &data_dir, &config, lang, &n, silent, &summary);
+            monthly_summary(&st, &data_dir, &config, lang, &n, &summary);
 
             // Other devices; this PC's own alerts already came from its engine above.
             let since = last_event.unwrap_or(0);
@@ -596,11 +595,10 @@ fn monthly_summary(
     config: &Value,
     lang: &str,
     n: &erebor_core::config::Notify,
-    silent: bool,
     show: &dyn Fn(String, String),
 ) {
     use erebor_core::notify;
-    if !n.monthly_summary || silent {
+    if !n.monthly_summary {
         return;
     }
     let (label, name, from, to) = notify::last_month(lang);

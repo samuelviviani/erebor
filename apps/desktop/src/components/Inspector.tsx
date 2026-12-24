@@ -1,14 +1,15 @@
-import { ChevronRight, HeartHandshake, Settings2, SlidersHorizontal, Timer } from "lucide-react";
+import { ChevronRight, HeartHandshake, SlidersHorizontal, Timer } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Day } from "../pages/Home";
 import { api, dayValue, fleet, type AppConfig, type Preset } from "../lib/api";
-import { chips, hashrate, signed } from "../lib/format";
+import { chips, hashrate } from "../lib/format";
+import { useMoney } from "../lib/currency";
 import { toastError, useLocale, useT } from "../lib/i18n";
 import { shareOf, useApp, useAppPick } from "../lib/store";
 import { CoinAdvice } from "./Advice";
 import { useCoinChange, useCoinOptions } from "./CoinChange";
 import { CoinIcon } from "./CoinIcon";
-import { tempTone, useIssue, watts } from "./fleet";
+import { KIND_ICON, tempTone, useIssue, watts } from "./fleet";
 import { GpuHealth, TuneOffer } from "./GpuCheck";
 import { feeLeft, useMinerPhase } from "./MinerStatus";
 import { LiveConfig } from "./LiveConfig";
@@ -32,34 +33,42 @@ export function Inspector({ day }: { day: Day }) {
   const ready = useApp((s) => !!s.status && !!s.config);
   const down = row.id !== "local" && row.conn !== "online";
   const mine = !down && row.id === (target ?? "local");
-  return (
+  const Icon = KIND_ICON[row.kind];
+  const who = (
     <>
-      <header key={`name-${row.id}`} className="page-in">
+      <Icon className="size-6 shrink-0 text-accent" strokeWidth={1.7} aria-hidden />
+      <span className="min-w-0 flex-1">
         <h2 className="truncate font-display text-2xl leading-tight" title={row.name}>
           {row.name}
         </h2>
-        <p className="mt-0.5 truncate text-muted" title={row.hardware}>
+        <span className="mt-0.5 block truncate text-muted" title={row.hardware}>
           {chips(row.hardware).join(" · ")}
           {row.simulated && ` · ${t("fleet.simulated")}`}
-        </p>
-      </header>
-      {down ? <Unreachable day={day} /> : mine && ready && <Controls key={row.id} day={day} />}
-      {!down && (
-        // Always in sight, however long the panel is.
-        <div className="sticky -bottom-5 z-10 -mx-6 mt-auto -mb-5 border-t border-line bg-surface px-6 py-4">
+        </span>
+      </span>
+    </>
+  );
+  return (
+    <>
+      <header key={`name-${row.id}`} className="page-in">
+        {down ? (
+          <div className="flex items-center gap-3">{who}</div>
+        ) : (
           <button
             type="button"
+            aria-label={t("day.open", { d: row.name })}
             onClick={() => setPage("overview")}
-            className="press flex h-12 w-full items-center gap-2.5 rounded-2xl border border-line-strong px-4 font-semibold transition-colors hover:bg-fill"
+            className="press group/open -mx-3 -my-2 flex w-[calc(100%+24px)] items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors hover:bg-fill"
           >
-            <Settings2 className="size-[18px] shrink-0 text-accent" strokeWidth={1.8} aria-hidden />
-            <span className="min-w-0 flex-1 truncate text-left">
-              {t("day.open", { d: row.name })}
-            </span>
-            <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+            {who}
+            <ChevronRight
+              className="size-5 shrink-0 text-muted transition-[color,translate] group-hover/open:translate-x-0.5 group-hover/open:text-fg"
+              aria-hidden
+            />
           </button>
-        </div>
-      )}
+        )}
+      </header>
+      {down ? <Unreachable day={day} /> : mine && ready && <Controls key={row.id} day={day} />}
     </>
   );
 }
@@ -305,7 +314,7 @@ function Label({
 /** Automatic, or one coin always: what each leaves a day is beside it. */
 function CoinField() {
   const t = useT();
-  const locale = useLocale();
+  const { signed } = useMoney();
   const { config, status } = useAppPick("config", "status");
   const options = useCoinOptions();
   const { ask, dialog } = useCoinChange();
@@ -318,9 +327,7 @@ function CoinField() {
     <span className="flex items-center gap-2.5">
       <CoinIcon id={id} size={24} />
       {text}
-      {value != null && (
-        <span className="num font-normal text-muted">{signed(value, cur, locale)}</span>
-      )}
+      {value != null && <span className="num font-normal text-muted">{signed(value, cur)}</span>}
     </span>
   );
   return (

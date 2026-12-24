@@ -18,8 +18,9 @@ import {
 } from "../components/shadcn/collapsible";
 import { DialogTitle } from "../components/shadcn/dialog";
 import { cx } from "../components/ui";
-import { hashrate, mainChip, signed } from "../lib/format";
-import { toastError, useLocale, useT } from "../lib/i18n";
+import { hashrate, mainChip } from "../lib/format";
+import { useMoney } from "../lib/currency";
+import { toastError, useT } from "../lib/i18n";
 import { useApp, useAppPick, useOwnMines, type ComputerPage } from "../lib/store";
 import Computer from "./Computer";
 import ComputerSettings, { Advanced } from "./ComputerSettings";
@@ -148,7 +149,7 @@ function Header({
   onClose: () => void;
 }) {
   const t = useT();
-  const locale = useLocale();
+  const { signed } = useMoney();
   const { fleet, target, status, selectDevice } = useAppPick(
     "fleet",
     "target",
@@ -173,7 +174,7 @@ function Header({
   const figures: [string, string][] = [
     [mining ? hashrate(status.stats?.hashrate10s ?? row?.hashrate) : "—", t("fleet.hashrate")],
     [mining && row?.powerW != null ? watts(row.powerW) : "—", t("day.draw")],
-    [mining && net != null ? signed(net, row!.currency, locale) : "—", t("computer.perDay")],
+    [mining && net != null ? signed(net, row!.currency) : "—", t("computer.perDay")],
   ];
   return (
     <header className="flex shrink-0 items-center gap-3 py-4 pr-4 pl-6">

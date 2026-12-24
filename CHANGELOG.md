@@ -4,16 +4,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
-- A new desktop interface. Three places instead of eight menu entries: Computers shows today on one line per computer (what it mined, what it will by its own rules, the electricity price and what the day leaves), with the picked computer's controls beside it; Earnings has a bar for each day of the month, with every computer's revenue and electricity; Coins compares what each coin leaves on each computer. All settings are in one place, in four tabs.
+## [1.0.0] - 2026-12-24
+
+The first stable release: a new app and console, fewer things that do more, and no feature that was never tried on real hardware. ASICs are no longer supported.
+
+Updating keeps your settings, wallets and history. Computers managed from one another should all be updated: an app still on 0.3.0 may not open the settings of a computer already on 1.0.
+
+- A new desktop interface. Two places instead of eight menu entries: Computers shows today on one line per computer (what it mined, what it will by its own rules, the electricity price and what the day leaves), with the picked computer's controls beside it; Earnings has a bar for each day of the month, with every computer's revenue and electricity. Everything about a computer opens in one window.
 - Antivirus: the app explains calmly why every miner gets flagged, and when an antivirus blocks one (also long after setup) it notifies you and the Dashboard unblocks it: Defender exclusion, verified download again, mining resumes. Other antivirus products get their own steps and the folder to allow.
 - The automatic coin choice counts electricity: it ranks coins by what is left after the energy they take, and switches when the gain is worth 10% of what the current coin brings in. Without an energy price nothing changes.
 - A slowdown no longer becomes the normal speed: the reference stays, the miner restarts once, and a drop that lasts half an hour is reported, also above 70%.
-- A speed far below what the card usually does (clocks locked for another coin) is flagged and no longer rules the coin out; `erebor coins remeasure` or the coin's sheet measures it again.
+- A speed far below what the card usually does (clocks locked for another coin) is flagged and no longer rules the coin out; `erebor coins remeasure` or the coin's row measures it again.
 - Cancelling the power search puts the previous limit back at once.
 - Administrator rights are asked for when needed: setting a power limit, starting the search or starting to mine with a limit asks for the permission there and then (Linux), and a limit allowed later applies without a restart.
 - `erebor gpu`, `gpu limit` and `gpu tune`; `erebor coins` shows the coins this computer can mine, best first, and sums up the others by reason; `erebor status` and the console say when mining is slow, waiting or ignoring the limit. Every error is a sentence with its fix, never a bare code.
 - `E` in the console changes the graphics card's level too.
 - SRBMiner 3.9.9.
+- A settings file that can't be read is kept as `config.json.broken` instead of being replaced by the defaults, wallets included.
 - One name per computer: the one in the list is also its name on the pool (letters and digits). A pool name chosen before becomes the computer's name if that was never changed.
 - What a computer is (PC, server, rig) is worked out from its hardware: the type to choose and `devices add --kind` are gone.
 - "Mine now" when a rule makes mining wait: it ignores the rules for 1 to 24 hours, then they count again. Computers with an older Erebor need the update first.
@@ -23,7 +30,17 @@ Simpler, with less that was never tried on real hardware:
 - Four coins, the ones that earn the most on current hardware: Pearl, Quantus and Conflux on the graphics card, Monero on the processor. The others and cpuminer-opt are gone; a saved choice of one returns to automatic, its wallet and pool are dropped from the settings.
 - ASIC support is removed: it was never tested on a real machine. ASICs already in the device list disappear with their history, and their saved logins are deleted.
 - Device groups, tags and mining profiles are removed (`erebor groups`, `erebor profiles`, `--group`, `devices tag`, CSV import, "Change settings" on a selection). Pick a computer to change its settings; all of them can be started or stopped at once.
-- Smart plug readings and the winter heating credit are removed. Time-of-use prices, dynamic tariffs and solar stay.
+- Smart plug readings, solar panels and the winter heating credit are removed. Time-of-use prices and dynamic tariffs stay.
+- Quiet hours for notifications are removed.
+- Earnings are no longer deleted after 90 days: older samples become 15-minute averages with the same totals, and Earnings goes back 12 months. The history of the managed computers can be kept for good too; how long is picked from a menu.
+- Exporting and importing the list of computers is removed (`erebor devices export`, `import`): on another computer every one had to be paired again anyway. So is choosing which computer manages the others.
+- A coin opens in its own row instead of a side panel: where its earnings go, its pool and the automatic choice, saved as they are changed (an address only once it is valid). What it takes is listed only when something is missing.
+- The terminal console looks like the app: what a day leaves and the speed in big figures, a line for the last five minutes, cards, the terminal's own colors. The logo at launch is gone, a view opens at once, and at Christmas it snows there too.
+- A computer's settings open from its name on top of Home's panel, instead of a bar under it.
+- One command for each thing. Gone: `erebor mining …` (use `start`, `stop`, `status`…), `device` (`config set name <NAME>`), `devices status` (`status --all`), `devices logs` (`logs <DEVICE>`) and `hardware` (`doctor`, `gpu`). Scripts that use them need the new spelling.
+- One currency for every amount, picked on the big figure of Home or Earnings and converted at the current rate, instead of two settings. The electricity bill keeps its own, picked beside the price.
+- A new first setup, one screen per step with the app's own controls and a picture that follows what you choose: it also asks the electricity price and whether to mine only when it pays or when the computer is idle. The quick tour is gone. New installs start in the dark theme.
+- Demo mode is in the app's settings, not in a computer's: it simulates the whole app.
 
 ## [0.3.0] - 2026-12-05
 

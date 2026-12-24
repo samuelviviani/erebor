@@ -15,9 +15,6 @@ document.elementFromPoint ??= () => null;
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= function () {};
 
-// The quick guide opens on first launch; tests that need it clear this flag.
-beforeEach(() => localStorage.setItem("erebor.guideSeen", "1"));
-
 // NumberFlow is a custom element jsdom can't run: render the same formatted text.
 vi.mock("@number-flow/react", () => ({
   default: ({

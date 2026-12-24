@@ -43,10 +43,12 @@ impl Fleet {
             params![cut, COMPACT_SPAN],
         )
         .map_err(db_err)?;
-        tx.execute("DELETE FROM samples WHERE ts < ?1", params![now - keep])
-            .map_err(db_err)?;
-        tx.execute("DELETE FROM events WHERE ts < ?1", params![now - keep])
-            .map_err(db_err)?;
+        if keep > 0 {
+            tx.execute("DELETE FROM samples WHERE ts < ?1", params![now - keep])
+                .map_err(db_err)?;
+            tx.execute("DELETE FROM events WHERE ts < ?1", params![now - keep])
+                .map_err(db_err)?;
+        }
         tx.commit().map_err(db_err)
     }
 
@@ -207,7 +209,7 @@ impl Fleet {
 
     /// Device problems to the Telegram bot and webhook, one message per burst: sent once
     /// nothing new has come for 20 s, so a power cut that takes 50 machines offline is one
-    /// message, not 50. Not in demo mode nor in the quiet hours.
+    /// message, not 50. Not in demo mode.
     pub(super) fn flush_outbox(&self) {
         let now = crate::now_unix();
         let batch = {
@@ -223,10 +225,7 @@ impl Fleet {
         let Ok(n) = serde_json::from_value::<crate::config::Notify>(cfg["notify"].clone()) else {
             return;
         };
-        if cfg["demoMode"] == true
-            || !crate::notify::has_channels(&n)
-            || crate::notify::quiet_now(&n)
-        {
+        if cfg["demoMode"] == true || !crate::notify::has_channels(&n) {
             return;
         }
         let names: HashMap<String, String> =

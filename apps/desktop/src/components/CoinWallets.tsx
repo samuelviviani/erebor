@@ -1,23 +1,22 @@
 import { CheckCircle2, CircleAlert, Download, ExternalLink, XCircle } from "lucide-react";
-import { RadioGroup, RadioGroupCard } from "./shadcn/radio-group";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   api,
   openExternal,
   type CoinOption,
   type CoinPool,
   type CoinPoolChoice,
-  type Requirement,
   type WalletError,
 } from "../lib/api";
 import { hashrate } from "../lib/format";
 import { toastError, useT } from "../lib/i18n";
-import { useApp, useAppPick } from "../lib/store";
-import { Checkbox } from "./shadcn/checkbox";
-import { CoinIcon } from "./CoinIcon";
+import { useApp } from "../lib/store";
+import { useLiveConfig } from "./LiveConfig";
 import { payoutMode } from "./PayoutChoice";
+import { Item } from "./rows";
+import { Checkbox } from "./shadcn/checkbox";
 import { MINER_LABEL } from "./shared";
-import { Button, cx, Explain, Field, Input, Modal, Notice, Segmented, Select, Toggle } from "./ui";
+import { Button, Field, Input, Notice, Segmented, Select, Switch } from "./ui";
 
 const NO_CHOICE: CoinPoolChoice = {
   pool: "",
@@ -47,60 +46,93 @@ export function poolName(choice: CoinPoolChoice | undefined, list: CoinPool[]) {
 }
 
 /**
- * Everything about one coin, saved together: whether the automatic choice may pick it,
- * and where its earnings go (the main payout, or an own address on a chosen pool).
+ * Everything about one coin, under its row: where its earnings go (the main payout, or an
+ * own address on a chosen pool) and whether the automatic choice may pick it. Applied as it
+ * is changed; an own address only once it is valid.
  */
-export function CoinSheet({
-  option,
-  pools,
-  onClose,
-}: {
-  option: CoinOption;
-  pools: CoinPool[];
-  onClose: () => void;
-}) {
+export function CoinEditor({ option, pools }: { option: CoinOption; pools: CoinPool[] }) {
   const t = useT();
-  const { config, saveConfig, toast } = useAppPick("config", "saveConfig", "toast");
-  const c = config!;
+  const toast = useApp((s) => s.toast);
+  const { c, save } = useLiveConfig();
+  // An address is checked before it is saved: over the settings as they are by then.
+  const latest = useRef(c);
+  latest.current = c;
   const { coin } = option;
   const saved = c.coinWallets?.[coin.id] ?? "";
   const savedChoice = c.coinPools?.[coin.id] ?? NO_CHOICE;
   const mode = payoutMode(c.wallet);
-  const payout = c.wallet ? t(`payout.${mode}.short`) : t("wallet.none");
   // Whether the main payout alone reaches this coin, as the engine decides it.
   const mainBlocked = option.mainPayoutBlocker != null;
 
   const [own, setOwn] = useState(!!saved || mainBlocked);
-  const [inAuto, setInAuto] = useState(!c.autoExclude?.includes(coin.id));
+  const wanted = useRef(own);
   const [value, setValue] = useState(saved);
-  const [choice, setCh] = useState<CoinPoolChoice>(savedChoice);
+  const [choice, setChoice] = useState<CoinPoolChoice>(savedChoice);
+  const [state, setState] = useState<{ ok: boolean; msg: string } | null>(null);
   // "" is the first listed pool (Kryptex when the coin is there); none listed: custom.
   const first = pools[0]?.pool ?? "custom";
   const ch = { ...choice, pool: choice.pool || first };
-  const [state, setState] = useState<{ ok: boolean; msg: string } | null>(null);
-  const [saving, setSaving] = useState(false);
-  const pool = pools.find((p) => p.pool === ch.pool);
-  const custom = ch.pool === "custom";
-  const regions = pool?.hosts.map(([r]) => r) ?? [];
 
+  const check = (address: string) =>
+    api.validateCoinWallet(coin.id, address).then(
+      () => ({ ok: true, msg: t("coinWallet.ok", { c: coin.name }) }),
+      (e: WalletError | string) => ({
+        ok: false,
+        msg: t(`wallet.err.${typeof e === "string" ? e : e.code}`),
+      }),
+    );
   useEffect(() => {
-    if (!own || !value.trim()) {
-      setState(null);
-      return;
-    }
-    const id = setTimeout(() => {
-      api
-        .validateCoinWallet(coin.id, value.trim())
-        .then(() => setState({ ok: true, msg: t("coinWallet.ok", { c: coin.name }) }))
-        .catch((e: WalletError | string) =>
-          setState({
-            ok: false,
-            msg: t(`wallet.err.${typeof e === "string" ? e : e.code}`),
-          }),
-        );
-    }, 250);
-    return () => clearTimeout(id);
+    const address = value.trim();
+    if (!own || !address) return setState(null);
+    let alive = true;
+    const id = setTimeout(() => check(address).then((r) => alive && setState(r)), 250);
+    return () => {
+      alive = false;
+      clearTimeout(id);
+    };
   }, [value, own]);
+
+  /** The own wallet and its pool, if they are complete and valid. */
+  const saveOwn = async (next: CoinPoolChoice = ch) => {
+    const address = value.trim();
+    const custom = next.pool === "custom";
+    if (!address || (custom && !(next.host.trim() && next.port > 0))) return;
+    const r = await check(address);
+    if (!wanted.current) return;
+    setState(r);
+    // Said also when the page was left meanwhile: that address is not in use.
+    if (!r.ok) return toast("error", `${coin.name}: ${r.msg}`);
+    const now = latest.current;
+    const regions = pools.find((p) => p.pool === next.pool)?.hosts.map(([x]) => x) ?? [];
+    const coinPools = {
+      ...now.coinPools,
+      [coin.id]: {
+        pool: next.pool === first ? "" : next.pool,
+        region: custom || !regions.includes(next.region) ? "" : next.region,
+        host: custom ? next.host.trim() : "",
+        port: custom ? next.port : 0,
+        tls: custom && next.tls,
+        backup: next.backup === next.pool ? "" : next.backup,
+      },
+    };
+    const coinWallets = { ...now.coinWallets, [coin.id]: address };
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    if (same(coinWallets, now.coinWallets) && same(coinPools, now.coinPools)) return;
+    await save({ ...now, coinWallets, coinPools });
+  };
+  const pick = (toOwn: boolean) => {
+    setOwn(toOwn);
+    wanted.current = toOwn;
+    // What was typed stays on the page: picking the wallet again brings it back.
+    if (toOwn) return void saveOwn();
+    const { [coin.id]: _w, ...coinWallets } = c.coinWallets ?? {};
+    const { [coin.id]: _p, ...coinPools } = c.coinPools ?? {};
+    if (saved) void save({ ...c, coinWallets, coinPools });
+  };
+  const setAuto = (on: boolean) => {
+    const others = (c.autoExclude ?? []).filter((id) => id !== coin.id);
+    void save({ ...c, autoExclude: on ? others : [...others, coin.id] });
+  };
 
   // The saved pool's public balance page, when it has one.
   const balance =
@@ -110,386 +142,231 @@ export function CoinSheet({
           encodeURIComponent(saved),
         )
       : undefined;
-  const customOk = !custom || (ch.host.trim() !== "" && ch.port > 0);
-  const ready = !own || (!!state?.ok && customOk);
 
-  const remeasure = async () => {
-    try {
-      await api.remeasureCoin(coin.id);
-      toast("info", t("sheet.remeasured", { c: coin.name }));
-      onClose();
-    } catch (e) {
-      toastError(e);
-    }
-  };
-  const save = async () => {
-    const wallets = { ...c.coinWallets };
-    const choices = { ...c.coinPools };
-    if (own) {
-      wallets[coin.id] = value.trim();
-      choices[coin.id] = {
-        ...ch,
-        pool: ch.pool === first ? "" : ch.pool,
-        region: custom || !regions.includes(ch.region) ? "" : ch.region,
-        host: custom ? ch.host.trim() : "",
-        port: custom ? ch.port : 0,
-        tls: custom && ch.tls,
-        backup: ch.backup === ch.pool ? "" : ch.backup,
-      };
-    } else {
-      delete wallets[coin.id];
-      delete choices[coin.id];
-    }
-    const exclude = new Set(c.autoExclude ?? []);
-    if (inAuto) exclude.delete(coin.id);
-    else exclude.add(coin.id);
-    setSaving(true);
-    try {
-      await saveConfig({
-        ...c,
-        coinWallets: wallets,
-        coinPools: choices,
-        autoExclude: [...exclude],
-      });
-      toast("info", t("sheet.saved", { c: coin.name }));
-      onClose();
-    } catch (e) {
-      toastError(e);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      sheet
-      onClose={onClose}
-      closeLabel={t("confirm.cancel")}
-      icon={<CoinIcon id={coin.id} size={40} />}
-      title={coin.name}
-      actions={
-        <>
-          {balance && (
-            <Button variant="ghost" className="mr-auto" onClick={() => openExternal(balance)}>
-              <ExternalLink className="size-4" /> {t("sheet.balance")}
-            </Button>
-          )}
-          <Button variant="ghost" onClick={onClose}>
-            {t("confirm.cancel")}
-          </Button>
-          <Button variant="default" onClick={save} loading={saving} disabled={!ready}>
-            {t("wallet.save")}
-          </Button>
-        </>
-      }
-    >
-      <p className="text-xs text-faint">
-        {coin.id} · {t("coin.algoLabel")} {coin.algo}
-      </p>
-      <div className="mt-5 space-y-6">
-        <Checklist option={option} />
-        {option.doubtfulHashrate != null && (
-          <Notice tone="warn" icon={<CircleAlert />}>
-            <div className="space-y-2">
-              <p>{t("sheet.doubtful", { h: hashrate(option.doubtfulHashrate) })}</p>
-              <Button size="sm" onClick={remeasure}>
-                {t("sheet.remeasure")}
-              </Button>
-            </div>
-          </Notice>
-        )}
-        <div className="rounded-xl border border-line px-3.5 py-1.5">
-          <Toggle
-            checked={inAuto}
-            onChange={setInAuto}
-            label={t("sheet.auto")}
-            description={t("sheet.auto.desc")}
-          />
-        </div>
-
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="flex items-center gap-1.5 text-sm font-medium text-fg">
-              {t("sheet.payTo")}
-              <Explain term="ownWallets" align="left" />
-            </p>
-            <Segmented
-              label={t("sheet.payTo")}
-              value={own ? "own" : "main"}
-              onChange={(v) => setOwn(v === "own")}
-              options={[
-                { value: "main", label: t("sheet.main") },
-                { value: "own", label: t("sheet.own", { c: coin.id }) },
-              ]}
-            />
-          </div>
-
-          {!own ? (
-            <p
-              className={cx(
-                "rounded-xl px-3.5 py-3 text-sm",
-                mainBlocked ? "bg-warn/10 text-fg" : "bg-surface-2",
-              )}
-            >
-              {mainBlocked ? (
-                t("sheet.main.blocked", { p: payout, c: coin.id })
-              ) : (
-                <>
-                  <span className="font-medium text-fg">{payout}</span> ·{" "}
-                  {c.wallet ? t(`wallet.oneLine.${mode}`) : t("coins.payout.missing")}
-                </>
-              )}
-            </p>
-          ) : (
-            <OwnRoute
-              coinId={coin.id}
-              coinName={coin.name}
-              pools={pools}
-              value={value}
-              setValue={setValue}
-              state={state}
-              ch={ch}
-              setCh={setCh}
-              regions={regions}
-            />
-          )}
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-/** Address, pool, region, custom stratum and backup for one coin. */
-function OwnRoute({
-  coinId,
-  coinName,
-  pools,
-  value,
-  setValue,
-  state,
-  ch,
-  setCh,
-  regions,
-}: {
-  coinId: string;
-  coinName: string;
-  pools: CoinPool[];
-  value: string;
-  setValue: (v: string) => void;
-  state: { ok: boolean; msg: string } | null;
-  ch: CoinPoolChoice;
-  setCh: (c: CoinPoolChoice) => void;
-  regions: string[];
-}) {
-  const t = useT();
   const pool = pools.find((p) => p.pool === ch.pool);
   const custom = ch.pool === "custom";
+  const regions = pool?.hosts.map(([r]) => r) ?? [];
+  const change = (next: CoinPoolChoice) => {
+    setChoice(next);
+    void saveOwn(next);
+  };
+  const about = pool
+    ? [
+        pool.feePercent != null ? t("adv.fee", { v: pool.feePercent }) : t("adv.fee.kryptex"),
+        pool.scheme,
+        pool.minPayout != null && t("adv.minShort", { v: pool.minPayout, c: coin.id }),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : t("adv.custom.login");
+
   return (
-    <div className="space-y-5">
-      <Field
-        label={t("coinWallet.address", { c: coinName })}
-        hint={
-          state ? (
-            <span className={state.ok ? "text-go" : "text-danger"} role="status">
-              {state.ok ? (
-                <CheckCircle2 className="mr-1 inline size-3.5" />
-              ) : (
-                <XCircle className="mr-1 inline size-3.5" />
-              )}
-              {state.msg}
-            </span>
-          ) : pool && !pool.needsAddress ? (
-            t("adv.p2pool.address")
-          ) : (
-            t("coinWallet.hint")
-          )
-        }
-      >
-        <Input
-          className="font-mono text-xs"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          spellCheck={false}
-          autoComplete="off"
-        />
-      </Field>
-
-      <div>
-        <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-fg">
-          {t("adv.pool")}
-          <Explain term="poolChoice" align="left" />
-        </p>
-        <RadioGroup
-          value={ch.pool}
-          aria-label={t("adv.pool")}
-          className="divide-y divide-line overflow-hidden rounded-2xl border border-line"
-        >
-          {[...pools.map((p) => p.pool), "custom"].map((id) => {
-            const p = pools.find((x) => x.pool === id);
-            const on = ch.pool === id;
-            return (
-              <RadioGroupCard
-                value={id}
-                key={id}
-                onClick={() => setCh({ ...ch, pool: id, region: "" })}
-                className={cx(
-                  "flex w-full items-center gap-3 px-3.5 py-2.5 text-left",
-                  on ? "bg-accent-soft/60" : "hover:bg-surface-2/60",
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-fg">
-                    {p?.name ?? t("adv.custom")}
-                  </span>
-                  <span className="block text-xs text-faint">
-                    {p
-                      ? [
-                          p.feePercent != null
-                            ? t("adv.fee", { v: p.feePercent })
-                            : t("adv.fee.kryptex"),
-                          p.scheme,
-                          p.minPayout != null
-                            ? t("adv.minShort", { v: p.minPayout, c: coinId })
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")
-                      : t("adv.custom.desc")}
-                  </span>
-                </span>
-                <span
-                  className={cx(
-                    "size-4 shrink-0 rounded-full border",
-                    on ? "border-accent bg-accent-solid" : "border-line",
-                  )}
-                />
-              </RadioGroupCard>
-            );
+    <div className="space-y-1 pt-1 pb-3">
+      <Missing option={option} />
+      <Segmented
+        label={t("sheet.payTo")}
+        value={own ? "own" : "main"}
+        onChange={(v) => pick(v === "own")}
+        options={[
+          { value: "main", label: t("sheet.main") },
+          { value: "own", label: t("sheet.own", { c: coin.id }) },
+        ]}
+      />
+      {!own && mainBlocked && (
+        <p className="pt-2 text-sm text-warn">
+          {t("sheet.main.blocked", {
+            p: c.wallet ? t(`payout.${mode}.short`) : t("wallet.none"),
+            c: coin.id,
           })}
-        </RadioGroup>
-      </div>
-
-      {regions.length > 1 && (
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="flex items-center gap-1.5 text-sm text-muted">
-            {t("adv.region")}
-            <Explain term="poolChoice" align="left" />
-          </span>
-          <Segmented
-            label={t("adv.region")}
-            value={regions.includes(ch.region) ? ch.region : regions[0]}
-            onChange={(region) => setCh({ ...ch, region })}
-            options={regions.map((r) => ({
-              value: r,
-              label: t(`region.${r}`),
-            }))}
-          />
+        </p>
+      )}
+      {own && (
+        <div className="page-in">
+          <div className="pt-3 pb-1">
+            <Field
+              label={t("coinWallet.address", { c: coin.name })}
+              hint={
+                state ? (
+                  <span className={state.ok ? "text-go" : "text-danger"} role="status">
+                    {state.ok ? (
+                      <CheckCircle2 className="mr-1 inline size-3.5" aria-hidden />
+                    ) : (
+                      <XCircle className="mr-1 inline size-3.5" aria-hidden />
+                    )}
+                    {state.msg}
+                  </span>
+                ) : pool?.needsAddress === false ? (
+                  t("adv.p2pool.address")
+                ) : (
+                  t(saved || mainBlocked ? "coinWallet.hint" : "sheet.own.pending")
+                )
+              }
+            >
+              <Input
+                className="font-mono text-xs"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                onBlur={() => (value.trim() ? void saveOwn() : setValue(saved))}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                spellCheck={false}
+                autoComplete="off"
+              />
+            </Field>
+            {balance && (
+              <Button size="sm" className="mt-3" onClick={() => openExternal(balance)}>
+                <ExternalLink /> {t("sheet.balance")}
+              </Button>
+            )}
+          </div>
+          <Item label={t("adv.pool")} hint={about}>
+            <Select
+              label={t("adv.pool")}
+              className="w-auto"
+              value={ch.pool}
+              onChange={(id) => change({ ...ch, pool: id, region: "" })}
+              items={[
+                ...pools.map((p) => ({ value: p.pool, label: p.name })),
+                { value: "custom", label: t("adv.custom") },
+              ]}
+            />
+          </Item>
+          {custom && (
+            <div className="flex items-center gap-2.5 pb-3">
+              <Input
+                aria-label={t("adv.custom.host")}
+                placeholder="pool.example.com"
+                className="min-w-0 flex-1 font-mono text-xs"
+                value={ch.host}
+                onChange={(e) => setChoice({ ...ch, host: e.target.value })}
+                onBlur={() => void saveOwn()}
+                spellCheck={false}
+              />
+              <Input
+                aria-label={t("adv.custom.port")}
+                placeholder="3333"
+                inputMode="numeric"
+                className="w-20 font-mono text-xs"
+                value={ch.port || ""}
+                onChange={(e) =>
+                  setChoice({
+                    ...ch,
+                    port: Math.min(65535, Number(e.target.value.replace(/\D/g, "")) || 0),
+                  })
+                }
+                onBlur={() => void saveOwn()}
+              />
+              <label className="flex items-center gap-2 text-sm text-muted">
+                <Checkbox
+                  checked={ch.tls}
+                  onCheckedChange={(v) => change({ ...ch, tls: v === true })}
+                />
+                TLS
+              </label>
+            </div>
+          )}
+          {regions.length > 1 && (
+            <Item label={t("adv.region")}>
+              <Select
+                label={t("adv.region")}
+                className="w-auto"
+                value={regions.includes(ch.region) ? ch.region : regions[0]}
+                onChange={(region) => change({ ...ch, region })}
+                items={regions.map((r) => ({ value: r, label: t(`region.${r}`) }))}
+              />
+            </Item>
+          )}
+          <Item label={t("adv.backup")}>
+            <Select
+              label={t("adv.backup")}
+              className="w-auto"
+              value={ch.backup}
+              onChange={(backup) => change({ ...ch, backup })}
+              items={[
+                { value: "", label: t("adv.backup.none") },
+                ...pools
+                  .filter((p) => p.pool !== ch.pool && p.needsAddress)
+                  .map((p) => ({ value: p.pool, label: p.name })),
+              ]}
+            />
+          </Item>
         </div>
       )}
-
-      {custom && (
-        <div className="flex flex-wrap items-center gap-3">
-          <Input
-            aria-label={t("adv.custom.host")}
-            placeholder="pool.example.com"
-            className="w-56 font-mono text-xs"
-            value={ch.host}
-            onChange={(e) => setCh({ ...ch, host: e.target.value })}
-            spellCheck={false}
-          />
-          <Input
-            aria-label={t("adv.custom.port")}
-            placeholder="3333"
-            inputMode="numeric"
-            className="w-24 font-mono text-xs"
-            value={ch.port || ""}
-            onChange={(e) =>
-              setCh({
-                ...ch,
-                port: Math.min(65535, Number(e.target.value.replace(/\D/g, "")) || 0),
-              })
-            }
-          />
-          <label className="flex items-center gap-2 text-sm text-muted">
-            <Checkbox checked={ch.tls} onCheckedChange={(v) => setCh({ ...ch, tls: v === true })} />
-            TLS
-          </label>
-          <p className="w-full text-xs text-faint">{t("adv.custom.login")}</p>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="flex items-center gap-1.5 text-sm text-muted">
-          {t("adv.backup")}
-          <Explain term="backupPool" align="left" />
-        </span>
-        <Select
-          label={t("adv.backup")}
-          className="w-auto"
-          value={ch.backup}
-          onChange={(backup) => setCh({ ...ch, backup })}
-          items={[
-            { value: "", label: t("adv.backup.none") },
-            ...pools
-              .filter((p) => p.pool !== ch.pool && p.needsAddress)
-              .map((p) => ({ value: p.pool, label: p.name })),
-          ]}
+      <Item label={t("sheet.auto")} hint={t("sheet.auto.desc")}>
+        <Switch
+          aria-label={t("sheet.auto")}
+          checked={!c.autoExclude?.includes(coin.id)}
+          onCheckedChange={setAuto}
         />
-      </div>
+      </Item>
     </div>
   );
 }
 
-const REQ_ICON = {
-  ok: <CheckCircle2 className="size-4 shrink-0 text-go" aria-hidden />,
-  warn: <CircleAlert className="size-4 shrink-0 text-warn" aria-hidden />,
-  missing: <XCircle className="size-4 shrink-0 text-danger" aria-hidden />,
-};
-
-/** What mining this coin takes on this PC, met or not: hardware, system, miner, payout. */
-function Checklist({ option }: { option: CoinOption }) {
+/**
+ * What mining this coin still takes on this computer; nothing when it is all there. Not
+ * what stops it (its row says that), nor where it is paid (just below).
+ */
+function Missing({ option }: { option: CoinOption }) {
   const t = useT();
   const toast = useApp((s) => s.toast);
   const { coin } = option;
-  const [installing, setInstalling] = useState(false);
-  const text = (r: Requirement) =>
-    r.status === "missing"
-      ? t(`coin.blocker.${r.code}`)
-      : t(`req.${r.code}`, { m: MINER_LABEL[coin.miner], c: coin.id });
-  const install = async () => {
-    setInstalling(true);
+  const [busy, setBusy] = useState(false);
+  const miner = MINER_LABEL[coin.miner];
+  const lacks = option.requirements.filter(
+    (r) => r.status !== "ok" && r.kind !== "payout" && r.code !== option.blocker,
+  );
+  const slow = option.doubtfulHashrate;
+  if (!lacks.length && slow == null) return null;
+  const act = async (f: () => Promise<unknown>, done: string) => {
+    setBusy(true);
     try {
-      await api.installMiner(coin.miner);
-      toast("info", t("req.installing", { m: MINER_LABEL[coin.miner] }));
+      await f();
+      toast("info", done);
     } catch (e) {
       toastError(e);
-      setInstalling(false);
+      setBusy(false);
     }
   };
   return (
-    <div>
-      <p className="mb-2 text-sm font-medium text-fg">{t("req.title")}</p>
-      <ul className="divide-y divide-line rounded-xl border border-line">
-        {option.requirements.map((r) => (
-          <li key={r.kind} className="flex min-h-11 items-center gap-2.5 px-3.5 py-2 text-sm">
-            {REQ_ICON[r.status]}
-            <span className={cx("min-w-0 flex-1", r.status === "ok" ? "text-muted" : "text-fg")}>
-              {text(r)}
-            </span>
-            {r.code === "miner_missing" && (
+    <div className="pb-3">
+      <Notice tone="warn" icon={<CircleAlert />}>
+        <div className="space-y-3">
+          {lacks.map((r) => (
+            <div key={r.kind} className="flex items-center justify-between gap-3">
+              <p>
+                {r.status === "missing"
+                  ? t(`coin.blocker.${r.code}`)
+                  : t(`req.${r.code}`, { m: miner, c: coin.id })}
+              </p>
+              {r.code === "miner_missing" && (
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    act(() => api.installMiner(coin.miner), t("req.installing", { m: miner }))
+                  }
+                >
+                  <Download /> {t("req.install")}
+                </Button>
+              )}
+            </div>
+          ))}
+          {slow != null && (
+            <div className="space-y-2">
+              <p>{t("sheet.doubtful", { h: hashrate(slow) })}</p>
               <Button
-                variant="outline"
-                className="h-8 px-3"
-                onClick={install}
-                disabled={installing}
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  act(() => api.remeasureCoin(coin.id), t("sheet.remeasured", { c: coin.name }))
+                }
               >
-                <Download className="size-3.5" /> {t("req.install")}
+                {t("sheet.remeasure")}
               </Button>
-            )}
-          </li>
-        ))}
-      </ul>
+            </div>
+          )}
+        </div>
+      </Notice>
     </div>
   );
 }

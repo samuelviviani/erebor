@@ -5,12 +5,13 @@
 //! desktop app owns the engine (no controller on the socket) the view opens the registry
 //! itself and polls it in the background, as the CLI does.
 
-use crate::{dim, fmt, plain, rule, ACCENT, DIM, FG, OK};
+use crate::look::{self, Figure};
+use crate::{dim, fmt, hero_height, plain, ACCENT, DIM, FG, OK};
 use erebor_core::controller::{self, Conn, DeviceKind, DeviceRow, Fleet, Mining, OpResult};
 use erebor_core::ipc;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Cell, Paragraph, Row, Table, TableState};
 use ratatui::Frame;
 use serde_json::{json, Value};
@@ -314,7 +315,7 @@ fn opt(v: Option<String>) -> String {
 pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
     let rows = d.visible();
     let [top, _, table, detail] = Layout::vertical([
-        Constraint::Length(2),
+        Constraint::Length(hero_height(area)),
         Constraint::Length(1),
         Constraint::Min(3),
         Constraint::Length(4),
@@ -339,15 +340,26 @@ pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
             Color::Yellow,
         ));
     }
+    let figures: Vec<Figure> = o["money"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| {
+            // Without an energy price, what they bring in.
+            let net = m["netDay"].as_f64();
+            let n = net.or(m["revenueDay"].as_f64())?;
+            Some(Figure {
+                number: format!("{n:+.2}"),
+                unit: format!(
+                    "{}/day{}",
+                    m["currency"].as_str().unwrap_or(""),
+                    if net.is_some() { " net" } else { "" }
+                ),
+                color: if n < 0.0 { Color::Red } else { FG },
+            })
+        })
+        .collect();
     let mut l2 = vec![dim(" ")];
-    for m in o["money"].as_array().into_iter().flatten() {
-        if let Some(n) = m["netDay"].as_f64() {
-            l2.push(plain(
-                format!("net {n:.2} {}/day   ", m["currency"].as_str().unwrap_or("")),
-                if n < 0.0 { Color::Red } else { OK },
-            ));
-        }
-    }
     l2.extend(
         o["hashrate"]
             .as_array()
@@ -355,7 +367,7 @@ pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
             .flatten()
             .flat_map(|h| {
                 [
-                    plain(fmt::hashrate(h["hashrate"].as_f64()), ACCENT),
+                    plain(fmt::hashrate(h["hashrate"].as_f64()), FG),
                     dim(format!(
                         " {} ×{}   ",
                         h["algo"].as_str().unwrap_or(""),
@@ -364,7 +376,7 @@ pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
                 ]
             }),
     );
-    f.render_widget(Paragraph::new(vec![Line::from(l1), Line::from(l2)]), top);
+    look::hero(f, top, Line::from(l1), &figures, Line::from(l2));
 
     if let Some(e) = &d.error {
         let (m, h) = fmt::explain(e);
@@ -373,6 +385,10 @@ pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
             Line::styled(format!(" {}", h.unwrap_or("")), Style::new().fg(FG)),
         ];
         f.render_widget(Paragraph::new(lines), table);
+        return;
+    }
+    if d.overview.is_null() {
+        f.render_widget(Paragraph::new(dim(" Reading the devices…")), table);
         return;
     }
     if d.rows.len() <= 1 {
@@ -417,12 +433,12 @@ pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
         let (st, sc) = state(r);
         let (iss, err) = issue(r).unwrap_or_default();
         let ic = if err { Color::Red } else { Color::Yellow };
-        let mark = if d.marked.contains(&r.id) { "●" } else { " " };
+        let mark = if d.marked.contains(&r.id) { "✓" } else { " " };
         Row::new(pick(vec![
             Cell::from(plain(format!(" {mark}"), ACCENT)),
             Cell::from(r.name.clone()),
             Cell::from(dim(kind(r.kind))),
-            Cell::from(plain(st, sc)),
+            Cell::from(plain(format!("● {st}"), sc)),
             Cell::from(plain(opt(r.hashrate.map(|h| fmt::hashrate(Some(h)))), FG)),
             Cell::from(dim(opt(r.algo.clone()))),
             Cell::from(plain(
@@ -449,7 +465,7 @@ pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
         Constraint::Length(2),
         Constraint::Fill(1),
         Constraint::Length(7),
-        Constraint::Length(12),
+        Constraint::Length(14),
         Constraint::Length(11),
         Constraint::Length(10),
         Constraint::Length(5),
@@ -468,56 +484,50 @@ pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
         Table::new(body, widths)
             .header(head)
             .column_spacing(1)
-            .row_highlight_style(
-                Style::new()
-                    .bg(Color::Rgb(40, 40, 48))
-                    .add_modifier(Modifier::BOLD),
-            ),
+            .highlight_symbol(Span::styled("▌", Style::new().fg(ACCENT)))
+            .row_highlight_style(Style::new().add_modifier(Modifier::BOLD)),
         table,
         &mut ts,
     );
 
     // The device under the cursor, in full.
-    let mut lines = vec![rule(
-        &format!(
-            "{} · sort: {}{}{}",
-            if d.marked.is_empty() {
-                "Selected".to_string()
-            } else {
-                format!("{} marked", d.marked.len())
-            },
-            d.sort.label(),
-            if d.filter.is_empty() && !d.filtering {
-                String::new()
-            } else {
-                format!(
-                    " · filter: {}{}",
-                    d.filter,
-                    if d.filtering { "▏" } else { "" }
-                )
-            },
-            if rows.len() < d.rows.len() {
-                format!(" · {} of {}", rows.len(), d.rows.len())
-            } else {
-                String::new()
-            }
-        ),
-        area.width,
-    )];
+    let note = format!(
+        "{}sort: {}{}{}",
+        if d.marked.is_empty() {
+            String::new()
+        } else {
+            format!("{} marked · ", d.marked.len())
+        },
+        d.sort.label(),
+        if d.filter.is_empty() && !d.filtering {
+            String::new()
+        } else {
+            format!(
+                " · filter: {}{}",
+                d.filter,
+                if d.filtering { "▏" } else { "" }
+            )
+        },
+        if rows.len() < d.rows.len() {
+            format!(" · {} of {}", rows.len(), d.rows.len())
+        } else {
+            String::new()
+        }
+    );
+    let mut lines = vec![];
+    let mut name = "";
     if let Some(r) = rows.get(d.cursor) {
-        lines.push(Line::from(vec![
-            plain(format!(" {}", r.name), ACCENT),
-            dim(format!(
-                "  {} · {} · {}{}",
-                r.address,
-                r.hardware,
-                opt(r.os.clone()),
-                r.version
-                    .as_ref()
-                    .map(|v| format!(" · erebor {v}"))
-                    .unwrap_or_default()
-            )),
-        ]));
+        name = &r.name;
+        lines.push(Line::from(vec![dim(format!(
+            " {} · {} · {}{}",
+            r.address,
+            r.hardware,
+            opt(r.os.clone()),
+            r.version
+                .as_ref()
+                .map(|v| format!(" · erebor {v}"))
+                .unwrap_or_default()
+        ))]));
         lines.push(Line::from(vec![
             dim(" "),
             plain(
@@ -538,11 +548,14 @@ pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
         ]));
         if let Some(e) = &r.error {
             let (m, h) = fmt::explain(e);
-            lines[2] = Line::styled(
+            lines[1] = Line::styled(
                 format!(" ✗ {m}{}", h.map(|h| format!(" → {h}")).unwrap_or_default()),
                 Style::new().fg(Color::Red),
             );
         }
     }
-    f.render_widget(Paragraph::new(lines), detail);
+    f.render_widget(
+        Paragraph::new(lines).block(look::card(name, &note, area.width)),
+        detail,
+    );
 }

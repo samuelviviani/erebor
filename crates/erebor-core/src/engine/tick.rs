@@ -1,5 +1,5 @@
 //! The periodic work `tick()` does every `TICK`: sampling, dev fee, safety rules,
-//! holds (idle, price, solar) and the schedule.
+//! holds (idle, price) and the schedule.
 
 use super::*;
 
@@ -223,7 +223,7 @@ impl Engine {
             btc_per_hash: self
                 .coin_market(self.coin.id)
                 .map(|m| m.btc_per_hash(self.coin)),
-            price_kwh: self.energy_price(self.coin, true),
+            price_kwh: self.energy_price(),
         };
         // The dev-fee ledger is saved with the sample, in the same commit.
         let saved = match serde_json::to_string(&self.devfee.ledger()) {
@@ -418,36 +418,17 @@ impl Engine {
         }
     }
 
-    /// What a kWh costs for mining `coin` right now: the user's band (or base) price,
-    /// the share covered by solar surplus at the feed-in price.
-    pub(super) fn energy_price(&self, coin: &Coin, mining: bool) -> Option<f64> {
+    /// What a kWh costs right now: the market price, else the user's band (or base) price.
+    pub(super) fn energy_price(&self) -> Option<f64> {
         use chrono::{Datelike, Local, Timelike};
-        let e = &self.config.energy;
         let now = Local::now();
-        let grid = self.spot_price().or_else(|| {
+        self.spot_price().or_else(|| {
             energy::grid_price(
-                e,
+                &self.config.energy,
                 now.weekday().num_days_from_monday() as usize,
                 (now.hour() * 60 + now.minute()) as u16,
             )
-        });
-        let solar = self.solar_export().map(|w| {
-            (
-                energy::solar_share(w, self.mining_watts(coin, mining), mining),
-                e.solar.feed_in_price,
-            )
-        });
-        energy::effective_price(grid, solar)
-    }
-
-    /// Fresh meter reading (exported W), when solar is set up.
-    pub(super) fn solar_export(&self) -> Option<f64> {
-        self.config
-            .energy
-            .solar
-            .enabled
-            .then(|| self.solar.fresh())
-            .flatten()
+        })
     }
 
     /// Dynamic tariff price per kWh now (market + surcharge, never below 0), when set up
@@ -483,10 +464,6 @@ impl Engine {
         }
     }
 
-    pub fn set_solar(&mut self, reading: Result<f64, String>) {
-        self.solar.set(reading);
-    }
-
     /// Would mining the coin lose money at today's price? `None`: not enough data,
     /// and nothing changes on a guess.
     fn unprofitable_now(&self) -> Option<bool> {
@@ -506,7 +483,7 @@ impl Engine {
             .filter(|h| *h > 0.0)?;
         let w = self.mining_watts(coin, mining)?;
         let mut params = self.params();
-        params.price_per_kwh = Some(self.energy_price(coin, mining)?);
+        params.price_per_kwh = Some(self.energy_price()?);
         let fee = self.devfee.status().percent;
         let profit = if coin.id == "XMR" {
             let ph = self
@@ -543,7 +520,7 @@ impl Engine {
         match self.unprofitable_now() {
             Some(bad) if bad != self.econ_bad => {
                 let since = *self.econ_flip.get_or_insert_with(Instant::now);
-                // Prices move by the hour and solar by the minute: act on a steady change.
+                // Prices and estimates move: act on a steady change.
                 if fresh
                     || !self.config.energy.stop_if_unprofitable
                     || since.elapsed() >= ECON_STEADY

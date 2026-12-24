@@ -1,3 +1,4 @@
+import type { Currency } from "./currency";
 import { useEffect, useState } from "react";
 import { toast as sonner } from "sonner";
 import { create } from "zustand";
@@ -49,14 +50,6 @@ export function minesHere(c: AppConfig | null | undefined) {
 /** Whether this computer (the one running the app) mines, whichever computer is shown. */
 export function useOwnMines() {
   return useApp((s) => minesHere(s.target == null ? s.config : s.ownConfig));
-}
-
-/**
- * The mining sections (Home, coins, energy, computer) make sense unless they would show
- * this computer and it only manages the others.
- */
-export function useLocalMining() {
-  return useApp((s) => s.target != null || minesHere(s.config));
 }
 
 /** The pages show another computer (picked on Home). */
@@ -152,9 +145,6 @@ interface AppStore {
   setCoinBusy: (id: string | null) => void;
   /** Until when a saved change is restarting the miner (ms epoch), for the status bar. */
   restartUntil: number;
-  /** Quick guide (beginner tour) visibility. */
-  guide: boolean;
-  setGuide: (open: boolean) => void;
   setPage: (p: Page) => void;
   /** The place last shown: what an open computer lies over, and where closing it goes. */
   place: Place;
@@ -173,6 +163,11 @@ interface AppStore {
   /** Device-management mode: the user asked to set this computer up for mining. */
   setupLocal: boolean;
   setSetupLocal: (on: boolean) => void;
+  /** The currency amounts are shown in; null: the one this computer counts in. */
+  currency: Currency | null;
+  setCurrency: (c: Currency) => void;
+  /** Dollars for a euro, from the last market data read (`noteMarket`). */
+  usdPerEur: number | null;
   /** Every managed device, refreshed while a device page is open. */
   fleet: FleetList | null;
   refreshFleet: () => Promise<void>;
@@ -195,6 +190,21 @@ interface AppStore {
   setConfig: (c: AppConfig) => void;
   /** A Sonner toast; the same message again updates it with "×count" instead of stacking. */
   toast: (level: ToastLevel, text: string) => void;
+}
+
+const CURRENCY_KEY = "erebor.currency";
+export function readCurrency(): Currency | null {
+  try {
+    const c = localStorage.getItem(CURRENCY_KEY);
+    return c === "EUR" || c === "USD" ? c : null;
+  } catch {
+    return null;
+  }
+}
+/** Bitcoin's price in both currencies is the exchange rate too. */
+export function noteMarket(s: Status) {
+  const b = s.market?.btc;
+  if (b && b.eur > 0 && b.usd > 0) useApp.setState({ usdPerEur: b.usd / b.eur });
 }
 
 const TARGET_KEY = "erebor.target";
@@ -263,8 +273,6 @@ export const useApp = create<AppStore>((set, get) => ({
   coinBusy: null,
   setCoinBusy: (coinBusy) => set({ coinBusy }),
   restartUntil: 0,
-  guide: false,
-  setGuide: (guide) => set({ guide }),
   setPage: (page) =>
     set({ page, ...(page === "dashboard" || page === "stats" ? { place: page } : {}) }),
   deviceId: null,
@@ -311,11 +319,27 @@ export const useApp = create<AppStore>((set, get) => ({
       return;
     }
     try {
+      const was = get().ownConfig?.demoMode;
       const o = await own.updateConfig(next);
+      if (was !== o.demoMode) {
+        // Demo mode has its own device list: the picked computer isn't in it.
+        await get().selectDevice(null);
+        return await get().refreshFleet();
+      }
       const c = get().config;
       set({ ownConfig: o, config: c && { ...c, language: o.language, theme: o.theme } });
     } catch (e) {
       throw errorText(e);
+    }
+  },
+  currency: readCurrency(),
+  usdPerEur: null,
+  setCurrency: (currency) => {
+    set({ currency });
+    try {
+      localStorage.setItem(CURRENCY_KEY, currency);
+    } catch {
+      /* per-viewer convenience only */
     }
   },
   setupLocal: false,
@@ -411,6 +435,7 @@ export const useApp = create<AppStore>((set, get) => ({
       // A reply for the computer shown before a switch.
       if (get().target !== target) return;
       set({ status, history: [...get().history, toSample(status)].slice(-HISTORY) });
+      noteMarket(status);
       // Jobs (install, benchmark) change protected config fields in the backend.
       if (status.job?.done && prev?.job && !prev.job.done)
         set({ config: view(await api.getConfig()) });
@@ -474,7 +499,7 @@ export const useApp = create<AppStore>((set, get) => ({
 
 /** The theme actually shown: "system" follows the operating system, live. */
 export function useResolvedTheme(): "dark" | "light" {
-  const theme = useApp((s) => s.config?.theme ?? "light");
+  const theme = useApp((s) => s.config?.theme ?? "dark");
   const [query] = useState(() =>
     typeof window.matchMedia === "function"
       ? window.matchMedia("(prefers-color-scheme: light)")

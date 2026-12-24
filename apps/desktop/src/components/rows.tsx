@@ -1,11 +1,10 @@
-import { type ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "./shadcn/input-group";
 import { ToggleGroup, ToggleGroupItem } from "./shadcn/toggle-group";
 import type { AppConfig } from "../lib/api";
 import { minutesToTime, timeToMinutes } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
-import { Field, FieldContent, FieldDescription, FieldTitle } from "./shadcn/field";
 import {
   Item as ShItem,
   ItemActions,
@@ -90,31 +89,6 @@ export function Sub({ children }: { children: ReactNode }) {
   return <div className="space-y-3 py-3 pl-5 text-base">{children}</div>;
 }
 
-/** One field inside a `Sub`: its name, the control and a plain hint under it. */
-export function SubField({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <Field className="grid gap-y-1.5">
-      <FieldTitle className="font-normal text-muted">{label}</FieldTitle>
-      <FieldContent className="min-w-0 items-start">
-        {children}
-        {hint && (
-          <FieldDescription className="mt-1 text-xs leading-relaxed text-faint">
-            {hint}
-          </FieldDescription>
-        )}
-      </FieldContent>
-    </Field>
-  );
-}
-
 /** A short number with its unit around it, e.g. "€ [0,25] /kWh". Saved when leaving the field. */
 export function NumberField({
   label,
@@ -127,7 +101,7 @@ export function NumberField({
   label: string;
   value: number | null;
   onCommit: (v: number | null) => void;
-  prefix?: string;
+  prefix?: ReactNode;
   suffix?: string;
   placeholder?: string;
 }) {
@@ -166,7 +140,7 @@ export function NumberField({
   );
 }
 
-/** On/off chips for days or months: tinted when on, outlined when off. */
+/** The days it counts on: a circle each, tinted when on. */
 export function Toggles({
   labels,
   value,
@@ -182,17 +156,16 @@ export function Toggles({
       spacing={1.5}
       value={labels.map((_, i) => String(i)).filter((i) => value[+i])}
       onValueChange={(on) => onChange(labels.map((_, i) => on.includes(String(i))))}
-      className="flex-wrap"
     >
       {labels.map((d, i) => (
         <ToggleGroupItem
           key={i}
           value={String(i)}
-          variant="outline"
-          size="sm"
-          className="press min-w-11 rounded-full! border-transparent px-2.5 text-xs text-muted h-9! min-w-12! shadow-none hover:bg-fill hover:text-fg data-[state=on]:bg-accent-solid data-[state=on]:text-accent-fg"
+          aria-label={d}
+          title={d}
+          className="press size-8! min-w-0! rounded-full! bg-fill p-0! text-sm font-semibold text-muted hover:bg-surface-3 hover:text-fg data-[state=on]:bg-accent-soft data-[state=on]:text-accent"
         >
-          {d}
+          {d[0]}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
@@ -232,37 +205,100 @@ export function TextField({
   );
 }
 
-/** "from [08:00] to [19:00]", saved when leaving each field. */
+const DAY = 1440;
+/** The bar's steps; the exact minute can be typed. */
+const STEP = 15;
+
+/**
+ * Hours of the day: "[19:00] – [08:00]" to type, and the day as a bar whose two ends are
+ * dragged. Past midnight the bar is lit at both sides. `aside`: what goes with the hours.
+ */
 export function TimeRange({
   start,
   end,
   onStart,
   onEnd,
+  aside,
 }: {
   start: number;
   end: number;
   onStart: (m: number) => void;
   onEnd: (m: number) => void;
+  aside?: ReactNode;
 }) {
   const t = useT();
+  // Followed while an end is dragged, saved when it is let go.
+  const [drag, setDrag] = useState<{ which: "start" | "end"; m: number } | null>(null);
+  const from = drag?.which === "start" ? drag.m : start;
+  const to = drag?.which === "end" ? drag.m : end;
+  const commit = () => {
+    if (!drag) return;
+    if (drag.which === "start" && drag.m !== start) onStart(drag.m);
+    if (drag.which === "end" && drag.m !== end) onEnd(drag.m);
+    setDrag(null);
+  };
+  const time = (label: string, value: number, save: (m: number) => void) => (
+    <Input
+      key={value}
+      type="time"
+      aria-label={label}
+      className="num w-auto"
+      defaultValue={minutesToTime(value)}
+      onBlur={(e) => {
+        const m = timeToMinutes(e.target.value);
+        if (e.target.value && m !== value) save(m);
+      }}
+    />
+  );
+  // Midnight as an end is the right edge of the day (saved as 0).
+  const until = to === 0 ? DAY : to;
+  const thumb = (which: "start" | "end", label: string, value: number) => (
+    <input
+      type="range"
+      min={which === "end" ? STEP : 0}
+      max={which === "end" ? DAY : DAY - STEP}
+      step={STEP}
+      value={value}
+      aria-label={label}
+      aria-valuetext={minutesToTime(value % DAY)}
+      onChange={(e) => setDrag({ which, m: Number(e.target.value) % DAY })}
+      onPointerUp={commit}
+      onKeyUp={commit}
+      onBlur={commit}
+      className={`range hours-${which}`}
+    />
+  );
+  const lit =
+    from < until
+      ? [[from, until]]
+      : [
+          [0, until],
+          [from, DAY],
+        ];
   return (
-    <span className="inline-flex flex-wrap items-center gap-2 text-muted">
-      {t("settings.schedule.from")}
-      <Input
-        type="time"
-        aria-label={t("settings.schedule.from")}
-        className="w-auto"
-        defaultValue={minutesToTime(start)}
-        onBlur={(e) => onStart(timeToMinutes(e.target.value))}
-      />
-      {t("settings.schedule.to")}
-      <Input
-        type="time"
-        aria-label={t("settings.schedule.to")}
-        className="w-auto"
-        defaultValue={minutesToTime(end)}
-        onBlur={(e) => onEnd(timeToMinutes(e.target.value))}
-      />
-    </span>
+    <div>
+      <div className="flex flex-wrap items-center gap-2 text-muted">
+        {time(t("settings.schedule.from"), from, onStart)}
+        <span aria-hidden>–</span>
+        {time(t("settings.schedule.to"), to, onEnd)}
+        {aside && <span className="ml-auto">{aside}</span>}
+      </div>
+      <div className="hours mt-3.5">
+        {lit.map(([a, b], i) => (
+          <span
+            key={i}
+            className="hours-lit"
+            style={{ "--a": a / DAY, "--b": b / DAY } as CSSProperties}
+          />
+        ))}
+        {thumb("start", t("settings.schedule.start"), from)}
+        {thumb("end", t("settings.schedule.end"), until)}
+      </div>
+      <div className="num mt-1 flex justify-between px-[5px] text-xs text-muted" aria-hidden>
+        {["00", "06", "12", "18", "24"].map((h) => (
+          <span key={h}>{h}</span>
+        ))}
+      </div>
+    </div>
   );
 }

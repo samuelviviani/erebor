@@ -84,19 +84,13 @@ fn cli_agent_demo_lifecycle() {
         (Some(1), Some("stopped"), Some(true))
     );
 
-    let (code, v) = json(dir, &["mining", "start"]);
+    let (code, v) = json(dir, &["start"]);
     assert_eq!((code, v["changed"].as_bool()), (0, Some(true)));
     assert_eq!(v["snapshot"]["state"], "running");
-    let (_, v) = json(dir, &["mining", "start"]);
+    let (_, v) = json(dir, &["start"]);
     assert_eq!(v["changed"], false, "already running: no second miner");
-    assert_eq!(
-        json(dir, &["mining", "pause"]).1["snapshot"]["state"],
-        "paused"
-    );
-    assert_eq!(
-        json(dir, &["mining", "resume"]).1["snapshot"]["state"],
-        "running"
-    );
+    assert_eq!(json(dir, &["pause"]).1["snapshot"]["state"], "paused");
+    assert_eq!(json(dir, &["resume"]).1["snapshot"]["state"], "running");
     assert_eq!(json(dir, &["status"]).1["state"], "running");
 
     // Human output.
@@ -112,12 +106,9 @@ fn cli_agent_demo_lifecycle() {
     assert_eq!(json(dir, &["pools", "set", "nope"]).0, 1);
 
     // Real mode without a miner installed: start is refused by the engine, state verified.
-    assert_eq!(
-        json(dir, &["mining", "stop"]).1["snapshot"]["state"],
-        "stopped"
-    );
+    assert_eq!(json(dir, &["stop"]).1["snapshot"]["state"], "stopped");
     json(dir, &["demo", "off"]);
-    let (code, v) = json(dir, &["mining", "start"]);
+    let (code, v) = json(dir, &["start"]);
     assert_eq!(
         (code, v["error"].as_str()),
         (1, Some("miner_not_configured"))
@@ -125,18 +116,17 @@ fn cli_agent_demo_lifecycle() {
     assert_eq!(json(dir, &["status"]).1["state"], "stopped");
     json(dir, &["demo", "on"]);
 
-    let (code, v) = json(dir, &["device", "name", "rig-test"]);
-    assert_eq!((code, v["name"].as_str()), (0, Some("rig-test")));
+    let (code, v) = json(dir, &["config", "set", "name", "rig-test"]);
+    assert_eq!((code, v["value"].as_str()), (0, Some("rig-test")));
     assert_eq!(
         json(dir, &["doctor", "--offline"]).1["checks"]
             .as_array()
             .map(|c| !c.is_empty()),
         Some(true)
     );
-    assert_eq!(json(dir, &["hardware", "list"]).0, 0);
 
     // Stop the agent: mining stops with it and the socket goes away.
-    json(dir, &["mining", "start"]);
+    json(dir, &["start"]);
     let (code, _) = json(dir, &["agent", "stop"]);
     assert_eq!(code, 0);
     assert!(agent.0.wait().unwrap().success());
@@ -321,7 +311,7 @@ fn cli_manages_a_remote_agent() {
         assert!(t.elapsed() < Duration::from_secs(15), "agent did not start");
         std::thread::sleep(Duration::from_millis(100));
     }
-    assert_eq!(json(adir, &["mining", "start"]).0, 0);
+    assert_eq!(json(adir, &["start"]).0, 0);
     let (setup_code, setup) = json(adir, &["agent", "setup"]);
     assert_eq!(setup_code, 0, "{setup}");
     assert_eq!(json(adir, &["status"]).1["state"], "running");
@@ -349,18 +339,18 @@ fn cli_manages_a_remote_agent() {
     );
 
     // Remote mining, verified per device; unknown device is a usage failure.
-    let (code, v) = json(cdir, &["mining", "start", "--device", "rig-01"]);
+    let (code, v) = json(cdir, &["start", "--device", "rig-01"]);
     assert_eq!(
         (code, v[0]["state"].as_str()),
         (0, Some("completed")),
         "{v}"
     );
-    let (code, v) = json(cdir, &["mining", "status", "--device", "rig-01"]);
+    let (code, v) = json(cdir, &["status", "--device", "rig-01"]);
     assert_eq!(
         (code, v[0]["mining"].as_str(), v[0]["simulated"].as_bool()),
         (0, Some("mining"), Some(true))
     );
-    assert_eq!(json(cdir, &["mining", "stop", "--device", "nope"]).0, 1);
+    assert_eq!(json(cdir, &["stop", "--device", "nope"]).0, 1);
 
     // The controller is just a CLI: nothing keeps running, the agent keeps mining.
     let (_, s) = json(adir, &["status"]);
@@ -378,7 +368,7 @@ fn cli_manages_a_remote_agent() {
         ],
     );
     assert_eq!(code, 0);
-    let (_, v) = json(cdir, &["mining", "status", "--all"]);
+    let (_, v) = json(cdir, &["status", "--all"]);
     assert_eq!(
         v.as_array()
             .unwrap()
@@ -387,7 +377,7 @@ fn cli_manages_a_remote_agent() {
             .unwrap()["conn"],
         "unauthorized"
     );
-    let o = erebor(cdir, &["mining", "stop", "--device", "rig-01"]);
+    let o = erebor(cdir, &["stop", "--device", "rig-01"]);
     assert_eq!(o.status.code(), Some(4));
     let _ = erebor(adir, &["agent", "stop"]);
 }

@@ -8,7 +8,7 @@ import { api, fleet } from "../lib/api";
 import { toastError, useT } from "../lib/i18n";
 import { useApp, useRemote, useAppPick } from "../lib/store";
 
-/** The picked computer: its name, currency, start, support, removal. */
+/** The picked computer: its name, start, support, removal. */
 export default function ComputerSettings() {
   const t = useT();
   const { info } = useAppPick("info");
@@ -19,17 +19,6 @@ export default function ComputerSettings() {
     <div className="space-y-7">
       <Group title={t("section.computerSettings")}>
         {shown && <NameRow />}
-        <Item label={t("settings.currency")}>
-          <Segmented
-            label={t("settings.currency")}
-            value={c.energy.currency}
-            onChange={(currency) => save({ ...c, energy: { ...c.energy, currency } })}
-            options={[
-              { value: "EUR", label: "€ EUR" },
-              { value: "USD", label: "$ USD" },
-            ]}
-          />
-        </Item>
         <StartupRows c={c} save={save} />
       </Group>
 
@@ -68,13 +57,6 @@ export function Advanced() {
             aria-label={t("settings.autoUpdateMiners")}
             checked={c.autoUpdateMiners}
             onCheckedChange={(autoUpdateMiners) => save({ ...c, autoUpdateMiners })}
-          />
-        </Item>
-        <Item label={t("settings.demo")} hint={t("settings.demo.desc")}>
-          <Sw
-            aria-label={t("settings.demo")}
-            checked={c.demoMode}
-            onCheckedChange={(demoMode) => save({ ...c, demoMode })}
           />
         </Item>
       </Group>

@@ -42,7 +42,8 @@ const MAX_TICK_GAP: f64 = 10.0;
 const SAMPLE_SECS: f64 = 10.0;
 const HOT_TICKS_TO_STOP: u32 = 3;
 const MAX_AUTO_RESTARTS: u32 = 3;
-const RETENTION_DAYS: i64 = 90;
+/// How long samples keep their 10-second detail; then 15-minute averages, for good.
+const DETAIL_DAYS: i64 = 90;
 const BENCHMARK_SECS: u64 = 90;
 /// Automatic choice: how often to re-check profitability, and the gain needed to switch, as
 /// a share of what the current coin brings in. Not a ratio of the two nets: those can be
@@ -83,7 +84,6 @@ const DOUBT_CHECK: Duration = Duration::from_secs(600);
 /// No pool connection for this long: switch to the backup pool.
 const FAILOVER_AFTER: Duration = Duration::from_secs(180);
 const PRIMARY_RETRY: Duration = Duration::from_secs(900);
-const SENSOR_STALE: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -184,11 +184,8 @@ pub struct Status {
     /// Mining is on but waiting: "in_use" (idle-only mode), "app" (a listed program
     /// runs) or "unprofitable".
     pub held: Option<&'static str>,
-    /// What a kWh costs for mining right now (bands, solar share).
+    /// What a kWh costs for mining right now (bands, market price).
     pub energy_price: Option<f64>,
-    /// Watts the meter exports now (negative = importing), when solar is set up.
-    pub solar_export_w: Option<f64>,
-    pub solar_error: Option<String>,
     /// One entry per `hardware.gpus` card, same order.
     pub gpus: Vec<GpuRow>,
     /// Installed miners the antivirus took away (see `blocked_miners`).
@@ -451,8 +448,6 @@ pub struct Engine {
     econ_flip: Option<Instant>,
     /// Draw measured while mining each coin (W), for decisions while not mining.
     watts: HashMap<String, f64>,
-    /// Meter (exported W), read by `spawn_loops`.
-    solar: Reading,
     /// Market prices (€/kWh, without surcharge) and when they were fetched.
     spot: Vec<(i64, f64)>,
     spot_error: Option<String>,
@@ -545,31 +540,6 @@ const TUNE_SHARES: [f64; 4] = [0.9, 0.8, 0.7, 0.6];
 const TUNE_WARM: Duration = Duration::from_secs(60);
 const TUNE_MEASURE: Duration = Duration::from_secs(120);
 
-/// Last value from an HTTP sensor and the last error; stale after `SENSOR_STALE`.
-#[derive(Default)]
-struct Reading {
-    last: Option<(f64, Instant)>,
-    error: Option<String>,
-}
-
-impl Reading {
-    fn set(&mut self, r: Result<f64, String>) {
-        match r {
-            Ok(v) => {
-                self.last = Some((v, Instant::now()));
-                self.error = None;
-            }
-            Err(e) => self.error = Some(e),
-        }
-    }
-
-    fn fresh(&self) -> Option<f64> {
-        self.last
-            .filter(|(_, at)| at.elapsed() < SENSOR_STALE)
-            .map(|(v, _)| v)
-    }
-}
-
 fn open_store(data_dir: &Path, demo: bool) -> Result<Store, String> {
     let name = if demo { "erebor-demo.db" } else { "erebor.db" };
     Store::open(&data_dir.join(name)).map_err(|e| e.to_string())
@@ -631,7 +601,7 @@ impl Engine {
         }
         let store = open_store(&data_dir, config.demo_mode)?;
         let _ = store.close_dangling_sessions(now_unix());
-        let _ = store.prune(now_unix() - RETENTION_DAYS * 86_400);
+        let _ = store.compact(now_unix() - DETAIL_DAYS * 86_400);
         let project_worker = install_worker(&data_dir);
         let devfee = DevFeeManager::new(
             fee_percent(&config),
@@ -698,7 +668,6 @@ impl Engine {
             econ_bad: false,
             econ_flip: None,
             watts,
-            solar: Reading::default(),
             spot: Vec::new(),
             spot_error: None,
             spot_at: None,
@@ -765,7 +734,7 @@ impl Engine {
     fn push(&mut self, code: &str, detail: Option<&str>) {
         let n = self.config.notify.clone();
         let phones = crate::remote::push_tokens(&self.data_dir);
-        if (phones.is_empty() && !notify::has_channels(&n)) || notify::quiet_now(&n) {
+        if phones.is_empty() && !notify::has_channels(&n) {
             return;
         }
         // Only what needs the person: what Erebor fixes by itself stays in the app.

@@ -50,21 +50,10 @@ pub enum DevicesCmd {
     },
     /// Remove a device (an agent also forgets this computer).
     Remove { device: String },
-    /// State of the selected devices (default: all).
-    Status {
-        #[command(flatten)]
-        target: Target,
-    },
     /// Everything known about one device: state, hardware, configuration, capabilities.
     Inspect { device: String },
-    /// The miner log of a computer.
-    Logs { device: String },
     /// Rename a device.
     Rename { device: String, name: String },
-    /// Export devices and settings as JSON (no private key).
-    Export,
-    /// Import an export (merged with what is here).
-    Import { file: std::path::PathBuf },
     /// Alerts and operations, newest first.
     Events {
         #[arg(long, default_value_t = 50)]
@@ -260,6 +249,19 @@ pub fn mining(dir: &Path, action: &str, t: &Target, json: bool) -> Result<(), Fa
     results(&f.mining(&devs, action), json)
 }
 
+/// `erebor logs DEVICE`: the miner log of another computer.
+pub fn logs(dir: &Path, device: &str, json: bool) -> Result<(), Fail> {
+    let v = open(dir)?.query(device, "logs", &Value::Null)?;
+    if json {
+        print_json(&v);
+    } else {
+        for l in v.as_array().into_iter().flatten() {
+            println!("{}", l.as_str().unwrap_or(""));
+        }
+    }
+    Ok(())
+}
+
 pub fn devices(dir: &Path, cmd: Option<DevicesCmd>, json: bool) -> Result<(), Fail> {
     let f = open(dir)?;
     match cmd.unwrap_or(DevicesCmd::List) {
@@ -291,7 +293,6 @@ pub fn devices(dir: &Path, cmd: Option<DevicesCmd>, json: bool) -> Result<(), Fa
                 }
             }
         }
-        DevicesCmd::Status { target } => return mining(dir, "status", &target, json),
         DevicesCmd::Discover => {
             let found = controller::discover(&f)?;
             if json {
@@ -346,34 +347,9 @@ pub fn devices(dir: &Path, cmd: Option<DevicesCmd>, json: bool) -> Result<(), Fa
             let detail = json!({"config": f.config(&d.id).ok(), "telemetry": f.query(&d.id, "telemetry", &Value::Null).ok()});
             print_json(&json!({"device": d, "state": row, "detail": detail}));
         }
-        DevicesCmd::Logs { device } => {
-            let v = f.query(&device, "logs", &Value::Null)?;
-            if json {
-                print_json(&v);
-            } else {
-                for l in v.as_array().into_iter().flatten() {
-                    println!("{}", l.as_str().unwrap_or(""));
-                }
-            }
-        }
         DevicesCmd::Rename { device, name } => {
             f.rename(&device, &name)?;
             println!("{}", ui::ok(format!("Renamed to {name}.")));
-        }
-        DevicesCmd::Export => print_json(&f.export()),
-        DevicesCmd::Import { file } => {
-            let text = std::fs::read_to_string(&file).map_err(|e| Fail::from(e.to_string()))?;
-            let v: Value =
-                serde_json::from_str(&text).map_err(|_| Fail::from("not_an_export".to_string()))?;
-            let r = f.import(&v)?;
-            if json {
-                print_json(&r);
-            } else {
-                println!(
-                    "{}",
-                    ui::ok(format!("Imported {}.", ui::devices(&r["added"])))
-                );
-            }
         }
         DevicesCmd::Events { limit } => {
             let ev = f.events(0, limit);

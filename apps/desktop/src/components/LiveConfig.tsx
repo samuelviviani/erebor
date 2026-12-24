@@ -57,8 +57,12 @@ export function LiveConfig({ own = false, children }: { own?: boolean; children:
     return done;
   };
   const save = async (next: AppConfig) => {
-    const s = useApp.getState().status;
-    const active = s?.state === "running" || s?.state === "paused";
+    const { status: s, target: shown, fleet } = useApp.getState();
+    // `status` is the picked computer's: this one's own is in the list.
+    const active =
+      own && shown != null
+        ? fleet?.devices.find((d) => d.id === "local")?.mining === "mining"
+        : s?.state === "running" || s?.state === "paused";
     if (!active || !restarts(c, next)) return apply(next);
     asked.current = true;
     setAsk(next);

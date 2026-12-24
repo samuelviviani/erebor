@@ -35,18 +35,13 @@ export function btc(v: number | null | undefined): string {
   return `${v.toFixed(6)} BTC`;
 }
 
-/** Bitcoin with all 8 decimals, never in satoshis: the unit people see on Kryptex. */
-export function btcFull(v: number | null | undefined, locale = "it-IT"): string {
-  if (v == null || !Number.isFinite(v)) return DASH;
-  return `${v.toLocaleString(locale, { minimumFractionDigits: 8, maximumFractionDigits: 8 })} BTC`;
-}
-
 export function money(v: number | null | undefined, currency: string, locale = "it-IT"): string {
   if (v == null || !Number.isFinite(v)) return DASH;
   const abs = Math.abs(v);
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
+    currencyDisplay: "narrowSymbol",
     minimumFractionDigits: 2,
     maximumFractionDigits: abs < 1 ? 4 : 2,
   }).format(v);
@@ -60,6 +55,7 @@ export function signed(v: number | null | undefined, currency: string, locale = 
   const s = new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
+    currencyDisplay: "narrowSymbol",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(n);

@@ -1,65 +1,77 @@
-import { Clock, Minus, MousePointer2Off, Plus, TrendingUp, type LucideIcon } from "lucide-react";
+import { Clock, MousePointer2Off, TrendingUp, type LucideIcon } from "lucide-react";
 import { useId } from "react";
-import { minutesToTime } from "../lib/format";
+import type { AppConfig } from "../lib/api";
+import { minutesToTime, money } from "../lib/format";
 import { useLocale, useT } from "../lib/i18n";
 import { useAppPick } from "../lib/store";
 import { useLiveConfig } from "./LiveConfig";
-import { cx } from "./ui";
+import { Switch } from "./shadcn/switch";
+import { cx, Select } from "./ui";
 
-/** The values the − and + go through: near ones where they matter, far ones quickly. */
+/** The values offered: near ones where they matter, then further apart. */
 const IDLE = [1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240];
 const PROFIT = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10];
 
 /**
  * The two rules changed by the day: mine only while nobody uses the computer, only when it
- * pays. Off, a tile says what happens instead; on, its value is set right there.
+ * pays. Off, a row says what happens instead; on, its value is a menu in that same place.
  */
-export function RuleTiles() {
+export function Rules({ c, save }: { c: AppConfig; save: (next: AppConfig) => void }) {
   const t = useT();
   const locale = useLocale();
-  const { c, save } = useLiveConfig();
-  const { status, setPage } = useAppPick("status", "setPage");
-  const title = useId();
-  const { energy: e, performance: p, schedule: s } = c;
+  const { energy: e, performance: p } = c;
   const setIdle = (idleMinutes: number | null) =>
     save({ ...c, performance: { ...p, idleMinutes } });
   const setPays = (patch: Partial<typeof e>) => save({ ...c, energy: { ...e, ...patch } });
+  const time = (m: number) =>
+    [m >= 60 && `${Math.floor(m / 60)} h`, m % 60 > 0 && `${m % 60} min`].filter(Boolean).join(" ");
+  return (
+    <div className="divide-y divide-line rounded-2xl bg-fill">
+      <Rule
+        icon={MousePointer2Off}
+        text={t("day.when.idle")}
+        name={t("settings.idle")}
+        otherwise={t("day.when.idle.off")}
+        on={p.idleMinutes != null}
+        onToggle={(on) => setIdle(on ? 5 : null)}
+        values={IDLE}
+        value={p.idleMinutes ?? 5}
+        onPick={setIdle}
+        show={(m) => t("day.when.idle.after", { t: time(m) })}
+      />
+      <Rule
+        icon={TrendingUp}
+        text={t("day.when.pays")}
+        name={t("settings.stopUnprofitable.short")}
+        otherwise={t("day.when.pays.off")}
+        on={e.stopIfUnprofitable}
+        onToggle={(stopIfUnprofitable) => setPays({ stopIfUnprofitable })}
+        values={PROFIT}
+        value={e.minProfitPerDay}
+        onPick={(minProfitPerDay) => setPays({ minProfitPerDay })}
+        show={(v) =>
+          v === 0
+            ? t("day.when.pays.any")
+            : t("day.when.pays.from", { v: money(v, e.currency ?? "EUR", locale) })
+        }
+      />
+    </div>
+  );
+}
+
+/** Those rules in Home's panel, and the hours when they are set. */
+export function RuleTiles() {
+  const t = useT();
+  const { c, save } = useLiveConfig();
+  const { status, setPage } = useAppPick("status", "setPage");
+  const title = useId();
+  const { performance: p, schedule: s } = c;
   return (
     <section aria-labelledby={title}>
       <h3 id={title} className="mb-2 text-sm text-muted">
         {t("day.when")}
       </h3>
-      <div className="grid grid-cols-2 gap-2">
-        <Tile
-          icon={MousePointer2Off}
-          text={t("day.when.idle")}
-          name={t("settings.idle")}
-          otherwise={t("day.when.idle.off")}
-          on={p.idleMinutes != null}
-          onToggle={(on) => setIdle(on ? 5 : null)}
-          steps={IDLE}
-          value={p.idleMinutes ?? 5}
-          onStep={setIdle}
-          show={`${p.idleMinutes ?? 5} min`}
-          unit={t("day.when.idle.unit")}
-        />
-        <Tile
-          icon={TrendingUp}
-          text={t("day.when.pays")}
-          name={t("settings.stopUnprofitable.short")}
-          otherwise={t("day.when.pays.off")}
-          on={e.stopIfUnprofitable}
-          onToggle={(stopIfUnprofitable) => setPays({ stopIfUnprofitable })}
-          steps={PROFIT}
-          value={e.minProfitPerDay}
-          onStep={(minProfitPerDay) => setPays({ minProfitPerDay })}
-          show={e.minProfitPerDay.toLocaleString(locale, {
-            style: "currency",
-            currency: e.currency ?? "EUR",
-          })}
-          unit={t("day.when.pays.unit")}
-        />
-      </div>
+      <Rules c={c} save={save} />
       {p.idleMinutes != null && status?.idleSecs === null && (
         <p className="mt-2 text-sm leading-relaxed text-warn">{t("settings.idle.unsupported")}</p>
       )}
@@ -81,18 +93,17 @@ export function RuleTiles() {
   );
 }
 
-function Tile({
+function Rule({
   icon: Icon,
   text,
   name,
   otherwise,
   on,
   onToggle,
-  steps,
+  values,
   value,
-  onStep,
+  onPick,
   show,
-  unit,
 }: {
   icon: LucideIcon;
   text: string;
@@ -100,65 +111,45 @@ function Tile({
   otherwise: string;
   on: boolean;
   onToggle: (on: boolean) => void;
-  steps: number[];
+  values: number[];
   value: number;
-  onStep: (value: number) => void;
-  show: string;
-  unit: string;
+  onPick: (value: number) => void;
+  show: (value: number) => string;
 }) {
-  const t = useT();
-  const less = steps.filter((x) => x < value).at(-1);
-  const more = steps.find((x) => x > value);
-  const step = (label: string, to: number | undefined, Sign: LucideIcon) => (
-    <button
-      type="button"
-      aria-label={`${label}: ${name}`}
-      disabled={to == null}
-      onClick={() => to != null && onStep(to)}
-      className="press grid size-7 shrink-0 place-items-center rounded-full bg-surface-3 transition-colors hover:bg-line-strong disabled:opacity-35"
-    >
-      <Sign className="size-3.5" strokeWidth={2.4} aria-hidden />
-    </button>
-  );
+  const id = useId();
+  // One set elsewhere (the terminal, the phone) may not be among them.
+  const all = values.includes(value) ? values : [...values, value].sort((a, b) => a - b);
   return (
-    <div
-      className={cx(
-        "rounded-2xl bg-fill outline-2 -outline-offset-2 transition-[outline-color]",
-        on ? "outline-accent-solid" : "outline-transparent",
-      )}
-    >
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label={name}
-        onClick={() => onToggle(!on)}
-        className={cx(
-          "press flex w-full flex-col items-start rounded-2xl px-3 pt-3 text-left",
-          !on && "h-[112px] hover:bg-surface-3",
-        )}
-      >
-        <Icon
-          className={cx("size-5 transition-colors", on ? "text-accent" : "text-muted")}
-          strokeWidth={1.8}
-          aria-hidden
-        />
-        <span className="mt-1.5 text-[15px] leading-5 font-semibold">{text}</span>
-        {!on && <span className="mt-1 text-sm text-muted">{otherwise}</span>}
-      </button>
-      {/* As tall as when it is off: nothing under it moves. */}
-      {on && (
-        <div className="page-in flex h-[54px] items-center justify-between px-2">
-          {step(t("less"), less, Minus)}
-          <span className="min-w-0 text-center" aria-live="polite">
-            <span className="num block text-sm leading-4 font-semibold whitespace-nowrap">
-              {show}
-            </span>
-            <span className="block text-2xs leading-3 whitespace-nowrap text-muted">{unit}</span>
-          </span>
-          {step(t("more"), more, Plus)}
+    <div className="flex h-[62px] items-center gap-3 pr-3 pl-3.5">
+      <Icon
+        className={cx("size-5 shrink-0 transition-colors", on ? "text-accent" : "text-muted")}
+        strokeWidth={1.8}
+        aria-hidden
+      />
+      <div className="min-w-0 flex-1">
+        <label htmlFor={id} className="block truncate text-[15px] leading-5 font-semibold">
+          {text}
+        </label>
+        {/* As tall on as off: nothing under it moves. */}
+        <div key={String(on)} className="page-in flex h-6 items-center">
+          {on ? (
+            <Select
+              label={name}
+              size="sm"
+              className="num -ml-1.5 h-6! w-auto max-w-full gap-1 rounded-md bg-transparent px-1.5 py-0 text-sm text-accent [&_svg]:size-3.5! [&_svg]:text-accent!"
+              value={String(value)}
+              onChange={(v) => onPick(Number(v))}
+              items={all.map((v) => ({
+                value: String(v),
+                label: <span className="num">{show(v)}</span>,
+              }))}
+            />
+          ) : (
+            <span className="truncate text-sm text-muted">{otherwise}</span>
+          )}
         </div>
-      )}
+      </div>
+      <Switch id={id} aria-label={name} checked={on} onCheckedChange={onToggle} />
     </div>
   );
 }

@@ -34,7 +34,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./shadcn/select";
-import { Sheet, SheetContent } from "./shadcn/sheet";
 import { Switch } from "./shadcn/switch";
 import { ToggleGroup, ToggleGroupItem } from "./shadcn/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./shadcn/tooltip";
@@ -464,10 +463,10 @@ export function Row({ label, children }: { label: ReactNode; children: ReactNode
   );
 }
 
-/** Modal sheet (shadcn Dialog): Escape and a click outside close it, focus stays inside. */
 /** The floating panels (notifications, "Stop for…"): frosted glass over the page. */
 export const PANEL = "glass flex flex-col gap-0 overflow-hidden rounded-2xl p-0 outline-none";
 
+/** Modal window (shadcn Dialog): Escape and a click outside close it, focus stays inside. */
 export function Modal({
   open,
   onClose,
@@ -477,7 +476,6 @@ export function Modal({
   actions,
   closeLabel,
   wide,
-  sheet,
 }: {
   open: boolean;
   onClose: () => void;
@@ -487,15 +485,10 @@ export function Modal({
   actions?: ReactNode;
   closeLabel: string;
   wide?: boolean;
-  /** A panel from the right (shadcn Sheet) for long forms, instead of a centred dialog. */
-  sheet?: boolean;
 }) {
-  // Sheet is built on the same Radix Dialog: only the root and the panel differ.
-  const Root = sheet ? Sheet : Dialog;
-  const Content = sheet ? SheetContent : DialogContent;
   return (
-    <Root open={open} onOpenChange={(o) => !o && onClose()}>
-      <Content
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
         // No focus ring on the first control at open; Tab still reaches every one.
@@ -506,12 +499,8 @@ export function Modal({
         tabIndex={-1}
         className={cx(
           "flex flex-col gap-0 overflow-hidden border-line bg-surface p-0 shadow-[var(--shadow-lg)] outline-none",
-          sheet
-            ? "w-full sm:max-w-[560px]"
-            : cx(
-                "max-h-[calc(100vh-48px)] rounded-3xl",
-                wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]",
-              ),
+          "max-h-[calc(100vh-48px)] rounded-3xl",
+          wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]",
         )}
       >
         <DialogHeader className="flex-row items-start gap-4 px-7 pt-7">
@@ -531,12 +520,7 @@ export function Modal({
           </DialogClose>
         </DialogHeader>
         {children && (
-          <div
-            className={cx(
-              "mt-3 min-h-0 overflow-y-auto px-7 pb-1 text-sm leading-relaxed text-muted",
-              sheet && "flex-1",
-            )}
-          >
+          <div className="mt-3 min-h-0 overflow-y-auto px-7 pb-1 text-sm leading-relaxed text-muted">
             {children}
           </div>
         )}
@@ -545,8 +529,8 @@ export function Modal({
         ) : (
           <div className="h-7" />
         )}
-      </Content>
-    </Root>
+      </DialogContent>
+    </Dialog>
   );
 }
 

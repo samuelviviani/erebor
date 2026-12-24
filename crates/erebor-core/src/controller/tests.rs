@@ -49,7 +49,7 @@ fn manages_agents_and_this_pc_together() {
         .unwrap();
     assert_eq!(d1.kind, DeviceKind::GpuRig);
     let d2 = f.add_agent(&s2.addr.to_string(), &code2, None).unwrap();
-    let g = f
+    let _g = f
         .add_agent(&gw.addr.to_string(), &code3, Some(DeviceKind::Server))
         .unwrap();
     assert_eq!(
@@ -142,17 +142,28 @@ fn manages_agents_and_this_pc_together() {
     assert!(!h["points"].as_array().unwrap().is_empty());
     f.compact().unwrap();
 
-    // Export, import elsewhere; what an older version exported (ASICs, groups) is left out.
-    let mut ex = f.export();
-    assert_eq!(ex["devices"].as_array().unwrap().len(), 3);
-    ex["devices"].as_array_mut().unwrap().push(
-        json!({"id": "asic:10.0.0.1:4028", "kind": "asic", "name": "s19", "address": "10.0.0.1:4028"}),
-    );
-    ex["groups"] = json!([{"id": 1, "name": "Hall A"}]);
-    let other = tempfile::tempdir().unwrap();
-    let f2 = Fleet::open(other.path(), None).unwrap();
-    assert_eq!(f2.import(&ex).unwrap()["added"], 3);
-    assert_eq!(f2.device(&g.id).unwrap().kind, DeviceKind::Server);
+    // Past the retention it goes; with 0 it stays for good.
+    let count = || {
+        f.db()
+            .query_row("SELECT COUNT(*) FROM samples", [], |r| r.get::<_, i64>(0))
+            .unwrap()
+    };
+    let keep = |retention_days| {
+        f.set_settings(&Settings {
+            retention_days,
+            ..f.settings()
+        })
+    };
+    f.db()
+        .execute("UPDATE samples SET ts = ts - 400 * 86400", [])
+        .unwrap();
+    keep(0).unwrap();
+    f.compact().unwrap();
+    assert!(count() > 0);
+    keep(365).unwrap();
+    f.compact().unwrap();
+    assert_eq!(count(), 0);
+    assert!(keep(-1).is_err());
 
     // Removing a device revokes this controller on the agent.
     f.remove(&d1.id).unwrap();
@@ -460,10 +471,6 @@ fn a_laptop_drives_the_farms_always_on_controller() {
         "{devices:?}"
     );
     assert!(devices.iter().all(|d| d["id"] != LOCAL_ID));
-    assert_eq!(
-        ctl("fleet_export", Value::Null),
-        Err(json!("not_allowed_remotely"))
-    );
     assert_eq!(
         ctl("get_config", Value::Null),
         Err(json!("not_allowed_remotely"))

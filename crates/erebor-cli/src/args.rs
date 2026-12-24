@@ -93,17 +93,6 @@ pub(crate) enum Cmd {
         #[arg(short, long, conflicts_with = "device")]
         follow: bool,
     },
-    /// Old spelling of start/stop/restart/pause/resume/status, kept for scripts.
-    #[command(hide = true)]
-    Mining {
-        #[command(subcommand)]
-        action: MiningCmd,
-    },
-    /// Detected CPU, GPUs and sensors.
-    Hardware {
-        #[command(subcommand)]
-        cmd: HardwareCmd,
-    },
     /// Mining pools.
     Pools {
         #[command(subcommand)]
@@ -126,13 +115,8 @@ pub(crate) enum Cmd {
         #[command(subcommand)]
         cmd: MinerCmd,
     },
-    /// This computer's name and id.
-    Device {
-        #[command(subcommand)]
-        cmd: DeviceCmd,
-    },
     /// Other computers, servers and rigs managed from here (pairing, state,
-    /// logs, export). Without a subcommand: the list.
+    /// events). Without a subcommand: the list.
     Devices {
         #[command(subcommand)]
         cmd: Option<fleet::DevicesCmd>,
@@ -159,7 +143,7 @@ pub(crate) enum ConfigCmd {
     /// One setting (a section prints all its keys).
     Get { key: String },
     /// Change one setting; the engine validates it. VALUE is JSON (`true`, `0.25`,
-    /// `null`, `[..]`) or plain text.
+    /// `null`, `[..]`) or plain text. `name` is this computer's name, also on the pool.
     Set { key: String, value: String },
 }
 
@@ -174,28 +158,15 @@ pub(crate) enum CoinsCmd {
     Set { coin: String },
 }
 
-#[derive(Subcommand, Debug, Clone)]
+/// What the everyday commands ask of the engine, here or on other devices.
+#[derive(Debug, Clone)]
 pub(crate) enum MiningCmd {
-    /// Start mining (this computer, or --device/--all).
-    Start(#[command(flatten)] fleet::Target),
-    /// Stop mining.
-    Stop(#[command(flatten)] fleet::Target),
-    /// Pause mining (the miner stays loaded; resume is instant). This computer only.
+    Start(fleet::Target),
+    Stop(fleet::Target),
     Pause,
-    /// Resume paused mining. This computer only.
     Resume,
-    /// Stop and start again.
-    Restart(#[command(flatten)] fleet::Target),
-    /// Mining state of this computer, or of --device/--all.
-    Status(#[command(flatten)] fleet::Target),
-}
-
-#[derive(Subcommand, Debug)]
-pub(crate) enum HardwareCmd {
-    /// CPU and GPUs.
-    List,
-    /// Everything detected, live sensors and capabilities.
-    Info,
+    Restart(fleet::Target),
+    Status(fleet::Target),
 }
 
 #[derive(Subcommand, Debug)]
@@ -273,14 +244,6 @@ pub(crate) enum Kind {
     Xmrig,
     Srbminer,
     Lolminer,
-}
-
-#[derive(Subcommand, Debug)]
-pub(crate) enum DeviceCmd {
-    /// Name, id, OS and CPU of this device.
-    Show,
-    /// Set this computer's name (default: the hostname).
-    Name { name: String },
 }
 
 #[derive(ValueEnum, Debug, Clone, Copy, PartialEq)]

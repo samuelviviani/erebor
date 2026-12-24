@@ -190,6 +190,7 @@ pub struct Issue {
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub currency: String,
+    /// How long samples and events are kept; 0: for good.
     pub retention_days: i64,
     pub discovery: bool,
 }
@@ -380,7 +381,7 @@ impl Fleet {
     }
 
     pub fn set_settings(&self, s: &Settings) -> Result<(), String> {
-        if s.retention_days < 1 {
+        if s.retention_days < 0 {
             return Err("invalid_settings".into());
         }
         let v = serde_json::to_string(s).map_err(|e| e.to_string())?;

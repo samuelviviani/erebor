@@ -480,7 +480,7 @@ impl Engine {
     /// per watt among limits that keep at least 90% of the stock hashrate.
     fn best_limit(&self, results: &[(Option<u32>, f64, f64)]) -> Option<u32> {
         let coin = self.coin;
-        let price = self.energy_price(coin, true);
+        let price = self.energy_price();
         let per_hash = self.coin_market(coin.id).map(|m| m.btc_per_hash(coin));
         let fee = self.devfee.status().percent;
         let score = |&(_, h, w): &(Option<u32>, f64, f64)| -> Option<f64> {

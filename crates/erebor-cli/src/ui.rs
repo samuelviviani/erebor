@@ -71,7 +71,7 @@ pub const MAIN: &[(&str, &str)] = &[
     ),
     (
         "devices",
-        "Other computers managed from here: add, list, logs",
+        "Other computers managed from here: add, list, rename",
     ),
     ("coins", "What this computer can mine · coins set <ID|auto>"),
     ("power", "How hard to work: eco, balanced or max"),
@@ -107,15 +107,16 @@ pub const ADVANCED: &[(&str, &[(&str, &str)])] = &[
             ("pause", "Pause mining (resume is instant)"),
             ("resume", "Resume paused mining"),
             ("onboard", "The guided setup again, every option reviewed"),
-            ("config", "Every setting by name: config get|set <key>"),
+            (
+                "config",
+                "Every setting by name, `name` included: config get|set <key>",
+            ),
             ("pools", "Mining pools: list, test, choose"),
             ("miner", "Install a miner program (verified releases)"),
-            ("hardware", "CPU, GPUs and sensors detected"),
             (
                 "gpu",
                 "Graphics card power: gpu limit <WATTS|off>, gpu tune",
             ),
-            ("device", "This computer's name and id"),
             ("logs", "What the engine has been doing (-f to follow)"),
             ("export", "Mining history as CSV"),
             ("demo", "Simulated mining, nothing real: demo on|off"),

@@ -10,3 +10,4 @@ erebor-core = { path = "../erebor-core" }
 ratatui = "0.30"
 crossterm = "0.29"
 serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }

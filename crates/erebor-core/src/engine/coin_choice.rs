@@ -250,7 +250,7 @@ impl Engine {
         // One price for every coin compared: the one paid now.
         let cost = self
             .expected_watts(coin)
-            .zip(self.energy_price(self.coin, self.is_active()))
+            .zip(self.energy_price())
             .zip(self.btc_price().filter(|p| *p > 0.0))
             .map(|((w, kwh), btc)| earnings::energy_cost(w, 24.0, kwh) / btc);
         let share = 1.0 - self.devfee.status().percent / 100.0;
@@ -381,7 +381,7 @@ impl Engine {
         let mining = live.is_some();
         let watts = self.mining_watts(coin, mining);
         let energy_cost_per_day = watts
-            .zip(self.energy_price(coin, mining))
+            .zip(self.energy_price())
             .map(|(w, price)| earnings::energy_cost(w, 24.0, price));
         Some(Projection {
             hashrate,

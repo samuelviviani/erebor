@@ -28,7 +28,7 @@ use erebor_core::config::{AppConfig, PoolConfig, AUTO_COIN};
 use erebor_core::hardware::Monitor;
 use erebor_core::ipc::{self, Action};
 use erebor_core::miner::MinerKind;
-use erebor_core::{autostart, install, pools, wallet};
+use erebor_core::{autostart, pools, wallet};
 use erebor_tui::fmt::{self, explain};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -202,8 +202,6 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
             }
             Ok(())
         }
-        Cmd::Mining { action } => mining(dir, action, json),
-        Cmd::Hardware { cmd } => hardware(cmd, json),
         Cmd::Wallet { cmd } => wallet_cmd(dir, cmd, json),
         Cmd::Pools { cmd } => pools_cmd(dir, cmd, json),
         Cmd::Monitor => erebor_tui::run(dir.to_path_buf()).map_err(Fail::from),
@@ -212,7 +210,7 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
         Cmd::Logs {
             device: Some(device),
             ..
-        } => fleet::devices(dir, Some(fleet::DevicesCmd::Logs { device }), json),
+        } => fleet::logs(dir, &device, json),
         Cmd::Logs {
             device: None,
             follow,
@@ -253,36 +251,6 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
         Cmd::Miner {
             cmd: MinerCmd::Install { kind },
         } => miner_install(dir, kind, json),
-        Cmd::Device { cmd } => {
-            let v = match cmd {
-                DeviceCmd::Show => call(dir, "device_info", Value::Null)?,
-                DeviceCmd::Name { name } => call(dir, "set_device_name", json!({ "name": name }))?,
-            };
-            if json {
-                print_json(&v);
-            } else if v.get("device").is_some() {
-                row("Device", v["device"]["name"].as_str().unwrap_or("?"));
-                row("ID", v["device"]["id"].as_str().unwrap_or("?"));
-                row("Hostname", v["hostname"].as_str().unwrap_or("?"));
-                row(
-                    "OS",
-                    format!(
-                        "{} {}",
-                        v["hardware"]["osName"].as_str().unwrap_or("?"),
-                        v["hardware"]["osVersion"].as_str().unwrap_or("")
-                    ),
-                );
-                row("CPU", v["hardware"]["cpuBrand"].as_str().unwrap_or("?"));
-                row(
-                    "Mining",
-                    fmt::state(v["snapshot"]["state"].as_str().unwrap_or("")),
-                );
-                row("Schema", v["schema"].clone());
-            } else {
-                println!("Device name set: {}", v["name"].as_str().unwrap_or("?"));
-            }
-            Ok(())
-        }
     }
 }
 
@@ -290,12 +258,7 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
 /// Read-only ones (status, doctor, lists) never start anything.
 fn needs_engine(cmd: &Cmd) -> bool {
     // Mining on other devices goes to their agents, not to this computer's engine.
-    if let Cmd::Start(t)
-    | Cmd::Restart(t)
-    | Cmd::Mining {
-        action: MiningCmd::Start(t) | MiningCmd::Restart(t),
-    } = cmd
-    {
+    if let Cmd::Start(t) | Cmd::Restart(t) = cmd {
         return !t.is_set();
     }
     matches!(
@@ -304,7 +267,6 @@ fn needs_engine(cmd: &Cmd) -> bool {
             | Cmd::Power { level: Some(_) }
             | Cmd::Demo { .. }
             | Cmd::Miner { .. }
-            | Cmd::Device { .. }
             | Cmd::Coins { .. }
             | Cmd::Gpu {
                 cmd: Some(GpuCmd::Limit { .. })

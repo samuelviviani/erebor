@@ -120,7 +120,7 @@ statistics go to a separate database (`erebor-demo.db`).
 ### Device identity and snapshot
 
 - `<data dir>/device.json`: a random 128-bit id generated once (never derived from hardware
-  serials) and a name (default: hostname), shown by `erebor device show`.
+  serials) and a name (default: hostname), shown by `erebor config get name`.
 - `fleet::Snapshot` (schema 1) is the typed status that `erebor status --json` prints
   ([format](CLI.md#json-output)). New optional fields don't bump the schema; removing a
   field or changing its meaning does. `ipc::PROTOCOL_VERSION` versions the socket protocol.

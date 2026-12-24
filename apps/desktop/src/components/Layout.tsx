@@ -3,10 +3,9 @@ import { FlaskConical, Settings2 } from "lucide-react";
 import { useEffect, type MouseEvent, type ReactNode } from "react";
 import { inApp } from "../lib/api";
 import { useT } from "../lib/i18n";
-import { useApp, useLocalMining, useResolvedTheme, type Place } from "../lib/store";
+import { useApp, useResolvedTheme, type Place } from "../lib/store";
 import { IS_MAC } from "../lib/utils";
 import { Attention } from "./Attention";
-import { Guide } from "./Guide";
 import { NotificationsMenu } from "./Notifications";
 import { Kbd } from "./shadcn/kbd";
 import { Toaster } from "./shadcn/sonner";
@@ -127,7 +126,6 @@ function Toolbar({ page }: { page: Place }) {
 
 /** `page`: the place shown; what is open over it is in `children` too. */
 export function Layout({ page, children }: { page: Place; children: ReactNode }) {
-  const local = useLocalMining();
   useShortcuts();
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -138,8 +136,6 @@ export function Layout({ page, children }: { page: Place; children: ReactNode })
         </div>
       </div>
       <Toaster position="bottom-right" closeButton />
-      {/* The beginner tour is about mining on this computer. */}
-      {local && <Guide />}
     </div>
   );
 }

@@ -1632,7 +1632,7 @@ dependencies = [
 
 [[package]]
 name = "erebor-agent"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "ctrlc",
  "erebor-core",
@@ -1643,7 +1643,7 @@ dependencies = [
 
 [[package]]
 name = "erebor-cli"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "anstream",
  "anstyle",
@@ -1661,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "erebor-core"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -1689,7 +1689,7 @@ dependencies = [
 
 [[package]]
 name = "erebor-desktop"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "erebor-core",
  "serde_json",
@@ -1706,7 +1706,7 @@ dependencies = [
 
 [[package]]
 name = "erebor-mobile"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "erebor-core",
  "serde_json",
@@ -1715,8 +1715,9 @@ dependencies = [
 
 [[package]]
 name = "erebor-tui"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
+ "chrono",
  "crossterm",
  "erebor-core",
  "ratatui",

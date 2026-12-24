@@ -1,4 +1,4 @@
-//! Read-only views: `status`, `hardware`, `logs` and the CSV `export`.
+//! Read-only views: `status`, `logs` and the CSV `export`.
 
 use super::*;
 use anstream::{eprintln, println};
@@ -155,102 +155,6 @@ pub(super) fn status(dir: &Path, json: bool) -> Result<(), Fail> {
             "manual · mine always: erebor service on"
         },
     );
-    Ok(())
-}
-
-pub(super) fn hardware(cmd: HardwareCmd, json: bool) -> Result<(), Fail> {
-    let mut m = Monitor::new();
-    let hw = m.detect();
-    match cmd {
-        HardwareCmd::List => {
-            if json {
-                print_json(&hw);
-                return Ok(());
-            }
-            row(
-                "CPU",
-                format!(
-                    "{} · {} cores / {} threads · {}",
-                    hw.cpu_brand,
-                    hw.physical_cores.map_or("?".into(), |c| c.to_string()),
-                    hw.logical_threads,
-                    hw.arch
-                ),
-            );
-            if hw.gpus.is_empty() {
-                row("GPU", "none detected");
-            }
-            for (i, g) in hw.gpus.iter().enumerate() {
-                let vram = g.vram_mb.map(|v| format!(" · {v} MB")).unwrap_or_default();
-                row(&format!("GPU {i}"), format!("{}{vram}", g.name));
-            }
-        }
-        HardwareCmd::Info => {
-            let live = m.live();
-            let caps = json!({
-                "platform": install::platform_key(),
-                "temperature": hw.temperature_supported,
-                "power": hw.power_supported,
-                "gpuMining": hw.gpu_mining_supported,
-                "xmrigBuild": install::manifest_for(MinerKind::Xmrig).asset_for_platform().is_ok(),
-                "srbminerBuild": install::manifest_for(MinerKind::Srbminer).asset_for_platform().is_ok(),
-            });
-            if json {
-                print_json(&json!({"hardware": hw, "live": live, "capabilities": caps}));
-                return Ok(());
-            }
-            row(
-                "OS",
-                format!("{} {} · {}", hw.os_name, hw.os_version, hw.arch),
-            );
-            row("CPU", &hw.cpu_brand);
-            row(
-                "Cores",
-                format!(
-                    "{} physical / {} threads",
-                    hw.physical_cores.map_or("?".into(), |c| c.to_string()),
-                    hw.logical_threads
-                ),
-            );
-            row("RAM", format!("{:.1} GB", hw.ram_total_bytes as f64 / 1e9));
-            row("CPU temp", fmt::temp(live.cpu_temp_c));
-            row(
-                "Power",
-                live.power_w
-                    .map_or(fmt::NA.into(), |w| format!("{w:.0} W (measured)")),
-            );
-            for g in &hw.gpus {
-                row(
-                    "GPU",
-                    format!(
-                        "{} · vendor {} · driver {} · VRAM {}",
-                        g.name,
-                        g.vendor.as_deref().unwrap_or(fmt::NA),
-                        g.driver.as_deref().unwrap_or(fmt::NA),
-                        g.vram_mb.map_or(fmt::NA.into(), |v| format!("{v} MB"))
-                    ),
-                );
-            }
-            for g in &live.gpus {
-                row(
-                    "",
-                    format!(
-                        "{}: {} · {}",
-                        g.name,
-                        fmt::temp(g.temp_c),
-                        g.power_w.map_or(fmt::NA.into(), |w| format!("{w:.0} W"))
-                    ),
-                );
-            }
-            let yn = |b: bool| if b { "yes" } else { "no" };
-            row("Platform", install::platform_key());
-            row("Temp sensor", yn(hw.temperature_supported));
-            row("Power sensor", yn(hw.power_supported));
-            row("GPU mining", yn(hw.gpu_mining_supported));
-            row("XMRig build", yn(caps["xmrigBuild"] == true));
-            row("SRBMiner build", yn(caps["srbminerBuild"] == true));
-        }
-    }
     Ok(())
 }
 

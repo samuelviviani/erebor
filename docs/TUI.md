@@ -9,42 +9,46 @@ erebor            # opens the console (first run: guided setup)
 erebor dashboard  # same thing (alias of erebor monitor)
 ```
 
-If Erebor is not already running in the background, it starts. The logo shows for a moment
-on open (any key skips it).
+If Erebor is not already running in the background, it starts.
 
-Three views: `1` **This computer**, `2` **Devices**, `3` **Log** (or Tab). The top two lines
-are always there: the views (Devices with how many need attention, `⚠3`), then this
-computer's state, coin, algorithm, `DEMO` and its live hashrate.
+Three views: `1` **This computer**, `2` **Devices**, `3` **Log** (or Tab). The top line
+is always there: the views, Devices with how many need attention (`⚠3`). It keeps your
+terminal's own background and text color, light or dark. From December 1st to January 6th it
+snows, only where nothing is written.
 
 ## 1 · This computer
 
 ```text
- ▲ EREBOR   1 This computer  2 Devices 13 ⚠3  3 Log                                v0.3.0
- ● Running  1h 02m 03s   Monero (XMR) · rx/0 · auto   4.25 kH/s
-── Mining ──────────────────────────────────────────────────────────────────────────────
- Hashrate  4.25 kH/s                           Earnings  0.82 EUR/day  24.60 EUR/month
- Shares    148 ✓  2 ✗  1.3% rejected           Net       0.50 EUR/day  power 0.32 EUR/day
- Pool      ● xmr.kryptex.network:7029          Power     96 W
- Worker    rig01                               CPU use   balanced · 50% of threads
- Miner     XMRig 6.27.0
-── Hashrate · 5 min · avg 4.24 kH/s · min 4.10 kH/s · max 4.31 kH/s ────────────────────
-▆▆▆▆▆▆▇▇▇▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆
-── Hardware · stop above 85 °C ─────────────────────────────────────────────────────────
-                               TEMP     POWER    LOAD
- CPU                           67 °C
- GPU 0  RTX 3070               58 °C    120 W    98%
-── Log · 3 for full screen ─────────────────────────────────────────────────────────────
+ Erebor    1 This computer    2 Devices 13 ⚠3   3 Log                             v1.0.0
+
+ ● Running  1h 02m 03s   Monero (XMR) · rx/0 · auto
+  ▄  █▀█   █▀▀ █▀█                          █ █   ▀▀█ █▀▀
+ ▀█▀ █ █   ▀▀█ █ █                          ▀▀█   █▀▀ ▀▀█
+     ▀▀▀ ▀ ▀▀▀ ▀▀▀  EUR/day net               ▀ ▀ ▀▀▀ ▀▀▀  kH/s
+ 0.82 EUR/day earned · 0.32 electricity · 24.60 EUR/month
+╭ Hashrate 4.25 kH/s ──────── 5 min · avg 4.24 kH/s · min 4.10 kH/s · max 4.31 kH/s ╮
+│⠤⠤⠤⠤⠒⠒⠒⠒⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤│
+╰───────────────────────────────────────────────────────────────────────────────────╯
+╭ Mining ────────────────────────────────╮╭ Hardware ─────────── stops above 85 °C ╮
+│ Shares    148 ✓  2 ✗  1.3% rejected    ││ Power  96 W                            │
+│ Pool      ● xmr.kryptex.network:7029   ││ CPU                 67 °C              │
+│ Worker    rig01                        ││ GPU 0  RTX 3070     58 °C  120 W  98%  │
+│ Miner     XMRig 6.27.0                 ││                                        │
+│ CPU use   balanced · 50% of threads    ││                                        │
+╰────────────────────────────────────────╯╰────────────────────────────────────────╯
+ Log
  [12:01:05] pool   accepted (148/2) diff 120001 (41 ms)
 
  P pause   X stop   R restart   C coin   E power   Tab view   ? help   Q quit
 ```
 
-- **Mining**: hashrate, shares, pool (● connected, ◌ connecting), worker, miner; estimated
-  earnings per day and month, net after electricity (needs `energy.pricePerKwh`), power, CPU
-  share.
-- **Hashrate · 5 min**: the engine's last 5 minutes of readings (the same the app charts),
-  with average, minimum and maximum: a drop or an unstable miner shows at a glance.
-- **Hardware**: CPU and each GPU with temperature (yellow 15 °C below the limit, red at
+- **On top**: what a day leaves after electricity (needs `energy.pricePerKwh`; without it,
+  what it earns) and the speed. In a terminal under 22 rows they are plain text.
+- **Hashrate**: the engine's last 5 minutes of readings (the same the app charts), with
+  average, minimum and maximum: a drop or an unstable miner shows at a glance. Left out when
+  there is no room for it.
+- **Mining**: shares, pool (● connected, ◌ connecting), worker, miner, CPU or GPU share.
+- **Hardware**: power, CPU and each GPU with temperature (yellow 15 °C below the limit, red at
   5 °C), power and load.
 - `C` opens the **coin chooser**: Auto first, then what this computer can mine, best
   estimate first, with the measured hashrate; coins it can't mine are greyed with the
@@ -58,15 +62,19 @@ same rows as `erebor status --all`:
 
 ```text
  8 devices · 7 online · 6 mining · 980 W   ⚠ 2 need attention
- net 2.10 EUR/day   7.32 kH/s rx/0 ×3   193.50 TH/s pearlhash ×2
+  ▄  ▀▀█   ▀█  █▀█
+ ▀█▀ █▀▀    █  █ █
+     ▀▀▀ ▀ ▀▀▀ ▀▀▀  EUR/day net
+ 7.32 kH/s rx/0 ×3   193.50 TH/s pearlhash ×2
 
    NAME            KIND    STATE        HASHRATE     ALGO       TEMP  POWER   NET/DAY  ISSUE
- ● rig-04          GPU rig offline      —            —          —     —       —        offline
-   rig-02          GPU rig mining       67.50 TH/s   pearlhash  86°C  118 W   0.18     hot 86 °C
-   rig-01          GPU rig mining       126.00 TH/s  pearlhash  61°C  160 W   0.47
-── 1 marked · sort: problems first ─────────────────────────────────────────────────────
- rig-04  10.0.0.21:7420 · GPU rig · —
- ✗ the device does not answer
+▌✓ rig-04          GPU rig ● offline    —            —          —     —       —        offline
+   rig-02          GPU rig ● mining     67.50 TH/s   pearlhash  86°C  118 W   0.18     hot 86 °C
+   rig-01          GPU rig ● mining     126.00 TH/s  pearlhash  61°C  160 W   0.47
+╭ rig-04 ────────────────────────────────────────────── 1 marked · sort: problems first ╮
+│ 10.0.0.21:7420 · GPU rig · —                                                          │
+│ ✗ the device does not answer                                                          │
+╰───────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
 - Totals on top: devices online and mining, power, net per day, hashrate per algorithm.

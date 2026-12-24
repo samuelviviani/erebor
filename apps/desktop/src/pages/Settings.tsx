@@ -1,34 +1,19 @@
-import { Download, Upload } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { LiveConfig, useLiveConfig } from "../components/LiveConfig";
 import { blurField, CloseButton, OverlayWindow } from "../components/OverlayWindow";
-import { Group, Item, NumberField, TextField, type Props } from "../components/rows";
+import { Group, Item, TextField, type Props } from "../components/rows";
 import { DialogTitle } from "../components/shadcn/dialog";
-import {
-  Button,
-  ConfirmDialog,
-  cx,
-  Flag,
-  Input,
-  Segmented,
-  Select,
-  Switch as Sw,
-} from "../components/ui";
+import { Button, ConfirmDialog, cx, Flag, Segmented, Select, Switch as Sw } from "../components/ui";
 import {
   api,
-  controllerId,
   errorText,
   fleet,
   inApp,
   local,
   own as ownApi,
-  ownFleet,
-  setController,
   systemNotify,
-  type DeviceRow,
   type FleetSettings,
 } from "../lib/api";
-import { minutesToTime } from "../lib/format";
 import { toastError, useT } from "../lib/i18n";
 import { minesHere, useApp, useAppPick } from "../lib/store";
 
@@ -58,6 +43,7 @@ export default function Settings() {
             <div className="space-y-7">
               <ThisComputer />
               <Devices />
+              <Demo />
               <p className="px-1 text-xs leading-relaxed text-faint">
                 Erebor {(ownInfo ?? info)?.version}. {t("settings.privacy.desc")}{" "}
                 {t("settings.licenses.desc")}
@@ -226,10 +212,17 @@ function Channels() {
   return <NotifyGroup c={c} save={save} own />;
 }
 
-/** The computers this app manages: where their list lives, how long their figures stay. */
+/** How long the history can be kept, in days; the ones with a name of their own. */
+const KEEP: Record<number, string> = { 365: "fleet.keep.year", 730: "fleet.keep.years" };
+const keeps = (now: number) => {
+  // One set by an older version may not be among them. 0 is for good: last.
+  const days = [...new Set([7, 30, 90, 180, 365, 730, now])].filter(Boolean);
+  return [...days.sort((a, b) => a - b), 0];
+};
+
+/** The computers this app manages: how long their figures stay, whether to look for more. */
 function Devices() {
   const t = useT();
-  const { toast, fleet: data } = useAppPick("toast", "fleet");
   const [s, setS] = useState<FleetSettings | null>(null);
   const read = () => fleet.settings().then(setS);
   useEffect(() => {
@@ -245,54 +238,20 @@ function Devices() {
       read().catch(() => {});
     }
   };
-  const exportAll = async () => {
-    try {
-      const v = await fleet.exportAll();
-      const url = URL.createObjectURL(
-        new Blob([JSON.stringify(v, null, 2)], { type: "application/json" }),
-      );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "erebor-devices.json";
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (e) {
-      toastError(e);
-    }
-  };
-  const importFile = async (f: File | undefined) => {
-    if (!f) return;
-    try {
-      const r = await fleet.importAll(JSON.parse(await f.text()));
-      toast("info", t("fleet.import.done", { n: r.added }));
-    } catch (e) {
-      toastError(e);
-    }
-  };
   return (
     <Group title={t("section.devices")}>
-      <ControllerPicker />
       {s && (
         <>
-          <Item label={t("fleet.settings.currency")}>
-            <Segmented
-              label={t("fleet.settings.currency")}
-              value={s.currency}
-              onChange={(currency) => void set({ currency })}
-              options={[
-                { value: "EUR", label: "€ EUR" },
-                { value: "USD", label: "$ USD" },
-              ]}
-            />
-          </Item>
           <Item label={t("fleet.settings.retention")} hint={t("fleet.settings.retention.hint")}>
-            <NumberField
+            <Select
               label={t("fleet.settings.retention")}
-              value={s.retentionDays}
-              suffix={t("fleet.settings.days")}
-              onCommit={(v) =>
-                v != null && void set({ retentionDays: Math.min(3650, Math.max(1, Math.round(v))) })
-              }
+              className="w-auto"
+              value={String(s.retentionDays)}
+              onChange={(v) => void set({ retentionDays: Number(v) })}
+              items={keeps(s.retentionDays).map((n) => ({
+                value: String(n),
+                label: n ? t(KEEP[n] ?? "fleet.keep.days", { n }) : t("fleet.keep.forever"),
+              }))}
             />
           </Item>
           <Item label={t("fleet.settings.discovery")} hint={t("fleet.settings.discovery.hint")}>
@@ -304,79 +263,32 @@ function Devices() {
           </Item>
         </>
       )}
-      <Item
-        label={t("fleet.settings.backup")}
-        hint={t("fleet.settings.backup.hint", { fp: data?.identity ?? "—" })}
-      >
-        <div className="flex gap-2">
-          <Button size="sm" onClick={exportAll}>
-            <Download /> {t("fleet.settings.export")}
-          </Button>
-          <label className="inline-flex">
-            <input
-              type="file"
-              accept="application/json,.json"
-              className="sr-only"
-              onChange={(e) => importFile(e.target.files?.[0])}
-            />
-            <span className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border border-line-strong bg-surface-2 px-3 text-xs font-medium hover:bg-surface-3">
-              <Upload className="size-3.5" /> {t("fleet.settings.import")}
-            </span>
-          </label>
-        </div>
+    </Group>
+  );
+}
+
+/** The whole app on made-up data: every computer in it, not only this one. */
+function Demo() {
+  const t = useT();
+  const { c, save } = useLiveConfig();
+  return (
+    <Group>
+      <Item label={t("settings.demo")} hint={t("settings.demo.desc")}>
+        <Sw
+          aria-label={t("settings.demo")}
+          checked={c.demoMode}
+          onCheckedChange={(demoMode) => save({ ...c, demoMode })}
+        />
       </Item>
     </Group>
   );
 }
 
 /**
- * Whose device controller the Devices pages show: this computer's, or the always-on one of
- * a paired computer (a farm's control box running `erebor agent`). Reloads the app on a
- * change, so nothing on screen mixes the two.
- */
-function ControllerPicker() {
-  const t = useT();
-  const [computers, setComputers] = useState<DeviceRow[] | null>(null);
-  useEffect(() => {
-    ownFleet
-      .list()
-      .then((l) => setComputers(l.devices.filter((d) => d.kind !== "local_pc")))
-      .catch(() => setComputers([]));
-  }, []);
-  const current = controllerId() ?? "";
-  if (!computers || (computers.length === 0 && !current)) return null;
-  return (
-    <Item label={t("fleet.controller")} hint={t("fleet.controller.hint")}>
-      <Select
-        label={t("fleet.controller")}
-        className="w-52"
-        value={current}
-        onChange={(v) => {
-          setController(v || null);
-          location.reload();
-        }}
-        items={[
-          { value: "", label: t("fleet.controller.here") },
-          ...computers.map((d) => ({ value: d.id, label: d.name })),
-          ...(current && !computers.some((d) => d.id === current)
-            ? [{ value: current, label: current }]
-            : []),
-        ]}
-      />
-    </Item>
-  );
-}
-
-const minutes = (v: string) => {
-  const [h, m] = v.split(":").map(Number);
-  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
-};
-
-/**
  * Where problems are pushed: system notifications (sent by this app's notifier, also from
  * the tray), the phones paired with the computer, a Telegram bot and a webhook (the engine
  * and the device controller send those, also with no window open). "Test" sends on every
- * channel that is on. Another computer shown: its own channels and quiet hours.
+ * channel that is on. Another computer shown: its own channels.
  */
 /** `own`: this app's notifications (system ones too); else another computer's own. */
 export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
@@ -398,18 +310,6 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
       toastError(e);
     }
   };
-  const time = (label: string, value: number, key: "quietStart" | "quietEnd") => (
-    <Input
-      type="time"
-      aria-label={label}
-      className="num w-28"
-      value={minutesToTime(value)}
-      onChange={(e) => {
-        const m = minutes(e.target.value);
-        if (m != null) set({ [key]: m });
-      }}
-    />
-  );
   return (
     <Group
       title={t(own ? "section.notifications" : "notify.channels")}
@@ -428,22 +328,6 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
           />
         </Item>
       )}
-      <Item label={t("notify.quiet")} hint={t("notify.quiet.hint")}>
-        <div className="flex items-center gap-2">
-          {n.quiet && (
-            <>
-              {time(t("notify.quiet"), n.quietStart, "quietStart")}
-              <span className="text-faint">–</span>
-              {time(t("notify.quiet"), n.quietEnd, "quietEnd")}
-            </>
-          )}
-          <Sw
-            aria-label={t("notify.quiet")}
-            checked={n.quiet}
-            onCheckedChange={(quiet) => set({ quiet })}
-          />
-        </div>
-      </Item>
       {!remote && (
         <Item label={t("notify.monthly")} hint={t("notify.monthly.hint")}>
           <Sw

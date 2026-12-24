@@ -14,18 +14,6 @@ fn command_line_parses() {
         }
     ));
     assert!(matches!(
-        p(&["--json", "hardware", "list"]).unwrap().cmd.unwrap(),
-        Cmd::Hardware {
-            cmd: HardwareCmd::List
-        }
-    ));
-    assert!(matches!(
-        p(&["mining", "pause"]).unwrap().cmd.unwrap(),
-        Cmd::Mining {
-            action: MiningCmd::Pause
-        }
-    ));
-    assert!(matches!(
         p(&["agent", "start", "--foreground"]).unwrap().cmd.unwrap(),
         Cmd::Agent {
             cmd: AgentCmd::Start { foreground: true }
@@ -87,11 +75,16 @@ fn command_line_parses() {
         }
     ));
     assert!(p(&["logs", "rig-07", "-f"]).is_err());
-    // The old spelling still works for scripts.
-    assert!(matches!(
-        p(&["mining", "start", "--all"]).unwrap().cmd.unwrap(),
-        Cmd::Mining { action: MiningCmd::Start(t) } if t.all
-    ));
+    // One way for each thing: what these did is in start/stop, status --all, logs, config.
+    for gone in [
+        "mining start",
+        "device show",
+        "hardware list",
+        "devices status",
+        "devices logs x",
+    ] {
+        assert!(p(&gone.split(' ').collect::<Vec<_>>()).is_err(), "{gone}");
+    }
     assert!(!needs_engine(&p(&["start", "--all"]).unwrap().cmd.unwrap()));
     assert!(needs_engine(&p(&["start"]).unwrap().cmd.unwrap()));
     assert!(matches!(
@@ -101,7 +94,6 @@ fn command_line_parses() {
         }
     ));
     assert!(p(&["power", "turbo"]).is_err());
-    assert!(p(&["mining"]).is_err());
     assert!(p(&[]).unwrap().cmd.is_none());
     assert!(p(&["demo", "maybe"]).is_err());
 }

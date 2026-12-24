@@ -1,6 +1,5 @@
-//! lolMiner specifics (GPU coins SRBMiner does not mine: Alephium, Conflux, Nexa, Kaspa,
-//! Tari SHA3x and C29). The process is driven by `srbminer::ExternalMiner`; here: the fixed
-//! command line and the statistics parser.
+//! lolMiner specifics (Conflux, which SRBMiner does not mine). The process is driven by
+//! `srbminer::ExternalMiner`; here: the fixed command line and the statistics parser.
 
 use crate::miner::{LaunchSpec, MinerStats};
 use serde_json::Value;

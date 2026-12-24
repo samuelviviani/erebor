@@ -995,14 +995,13 @@ fn dynamic_tariff_price_replaces_the_bands_while_known() {
     let d = tempfile::tempdir().unwrap();
     let (mut e, _) = engine(d.path(), false);
     e.config.energy.price_per_kwh = Some(0.30);
-    let coin = e.coin;
-    assert_eq!(e.energy_price(coin, false), Some(0.30));
+    assert_eq!(e.energy_price(), Some(0.30));
     e.config.energy.dynamic.enabled = true;
     e.config.energy.dynamic.surcharge = 0.12;
     assert!(e.spot_due().is_some());
     e.set_spot(Ok(vec![(now_unix() - 60, 0.05)]));
     assert!(e.spot_due().is_none(), "fetched at most once an hour");
-    let p = e.energy_price(coin, false).unwrap();
+    let p = e.energy_price().unwrap();
     assert!(
         (p - 0.17).abs() < 1e-9,
         "market 0.05 + surcharge 0.12, got {p}"
@@ -1010,10 +1009,10 @@ fn dynamic_tariff_price_replaces_the_bands_while_known() {
     // Negative market prices: mining never counts as paid to run.
     e.config.energy.dynamic.surcharge = 0.0;
     e.set_spot(Ok(vec![(now_unix() - 60, -0.20)]));
-    assert_eq!(e.energy_price(coin, false), Some(0.0));
+    assert_eq!(e.energy_price(), Some(0.0));
     // No price for this hour: back to the user's own price.
     e.set_spot(Ok(vec![(now_unix() - 7200, 0.05)]));
-    assert_eq!(e.energy_price(coin, false), Some(0.30));
+    assert_eq!(e.energy_price(), Some(0.30));
 }
 
 #[test]

@@ -219,7 +219,6 @@ pub struct Energy {
     /// Prices by time of day from the user's own bill. The first band that covers the
     /// current time wins; outside every band `price_per_kwh` applies.
     pub bands: Vec<PriceBand>,
-    pub solar: Solar,
     /// Hourly (or 15-minute) market prices, for people on a dynamic tariff.
     pub dynamic: DynamicPrice,
     /// Mining waits while it loses money at the current price and resumes when it pays.
@@ -271,30 +270,12 @@ impl Default for DynamicPrice {
     }
 }
 
-/// A power meter read over HTTP (Home Assistant, Shelly, an inverter's local API…).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Solar {
-    pub enabled: bool,
-    /// Answers JSON, e.g. `http://homeassistant.local:8123/api/states/sensor.grid_power`.
-    pub url: String,
-    /// Sent as `Authorization: Bearer …` when not empty (Home Assistant).
-    pub token: String,
-    /// Dotted path to the watts in the JSON: `state`, `total_act_power`, `emeters.0.power`.
-    pub field: String,
-    /// The value is positive while exporting. Off: meter convention, negative = exporting.
-    pub export_positive: bool,
-    /// What exported energy earns (per kWh): the cost of using it instead.
-    pub feed_in_price: f64,
-}
-
 impl Default for Energy {
     fn default() -> Self {
         Self {
             price_per_kwh: None,
             currency: "EUR".into(),
             bands: Vec::new(),
-            solar: Solar::default(),
             dynamic: DynamicPrice::default(),
             stop_if_unprofitable: false,
             min_profit_per_day: 0.0,
@@ -445,7 +426,7 @@ pub struct CoinPoolChoice {
     pub backup: String,
 }
 
-/// Where and when problems are pushed: system notifications, paired phones, a Telegram
+/// Where problems are pushed: system notifications, paired phones, a Telegram
 /// bot, a webhook (both empty: off).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -456,10 +437,6 @@ pub struct Notify {
     pub webhook: String,
     /// System notifications from the desktop app.
     pub desktop: bool,
-    /// No notification between `quiet_start` and `quiet_end` (minutes from midnight).
-    pub quiet: bool,
-    pub quiet_start: u16,
-    pub quiet_end: u16,
     /// On the 1st of the month: what last month mined, cost and left.
     pub monthly_summary: bool,
 }
@@ -471,24 +448,8 @@ impl Default for Notify {
             telegram_chat: String::new(),
             webhook: String::new(),
             desktop: true,
-            quiet: false,
-            quiet_start: 23 * 60,
-            quiet_end: 7 * 60,
             monthly_summary: true,
         }
-    }
-}
-
-impl Notify {
-    /// Inside the quiet hours at `minute` (from local midnight)? Windows may cross midnight.
-    pub fn is_quiet(&self, minute: u16) -> bool {
-        let (s, e) = (self.quiet_start, self.quiet_end);
-        self.quiet
-            && if s <= e {
-                minute >= s && minute < e
-            } else {
-                minute >= s || minute < e
-            }
     }
 }
 
@@ -499,7 +460,7 @@ impl Default for AppConfig {
             onboarding_completed: false,
             demo_mode: false,
             language: "en".into(),
-            theme: "light".into(),
+            theme: "dark".into(),
             coin: AUTO_COIN.into(),
             wallet: String::new(),
             pool: PoolConfig::default(),
@@ -652,13 +613,6 @@ impl AppConfig {
         {
             return Err("notify.webhook: invalid".into());
         }
-        let s = &self.energy.solar;
-        if !price_ok(s.feed_in_price) {
-            return Err("energy.solar.feedInPrice: invalid value".into());
-        }
-        if s.enabled && !(s.url.starts_with("http://") || s.url.starts_with("https://")) {
-            return Err("energy.solar.url: must start with http:// or https://".into());
-        }
         let dy = &self.energy.dynamic;
         if !crate::energy::PRICE_ZONES.contains(&dy.zone.as_str()) {
             return Err("energy.dynamic.zone: unknown".into());
@@ -676,9 +630,6 @@ impl AppConfig {
                 .any(|a| a.trim().is_empty() || a.len() > 64 || a.contains(['/', '\\']))
         {
             return Err("performance.pauseApps: up to 30 program names, no paths".into());
-        }
-        if self.notify.quiet_start >= 1440 || self.notify.quiet_end >= 1440 {
-            return Err("notify.quiet: minutes must be < 1440".into());
         }
         if !self.energy.min_profit_per_day.is_finite() {
             return Err("energy.minProfitPerDay: invalid".into());
@@ -744,10 +695,14 @@ impl AppConfig {
     }
 
     pub fn load(path: &Path) -> Self {
-        let mut c: Self = std::fs::read_to_string(path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let mut c: Self = match std::fs::read(path) {
+            Ok(data) => serde_json::from_slice(&data).unwrap_or_else(|_| {
+                // The next save would replace it, wallets included: keep what was there.
+                let _ = std::fs::rename(path, path.with_extension("json.broken"));
+                Self::default()
+            }),
+            Err(_) => Self::default(),
+        };
         // v1 always mined XMR without asking: move it to automatic choice.
         if c.version < 2 && c.coin == "XMR" {
             c.coin = AUTO_COIN.into();
@@ -797,7 +752,7 @@ impl AppConfig {
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let tmp = path.with_extension("json.tmp");
         let data = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        // Owner-only: it holds the Telegram bot token, the webhook and the meter token.
+        // Owner-only: it holds the Telegram bot token and the webhook.
         let _ = std::fs::remove_file(&tmp);
         let mut o = std::fs::OpenOptions::new();
         o.write(true).create_new(true);
@@ -849,6 +804,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("config.json");
         assert_eq!(AppConfig::load(&p), AppConfig::default());
+        // An unreadable file is put aside, never overwritten.
+        std::fs::write(&p, "{\"wallet\": \"mine").unwrap();
+        assert_eq!(AppConfig::load(&p), AppConfig::default());
+        let kept = std::fs::read_to_string(dir.path().join("config.json.broken")).unwrap();
+        assert!(kept.contains("mine") && !p.exists());
         let mut c = AppConfig {
             onboarding_completed: true,
             ..Default::default()

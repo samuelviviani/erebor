@@ -1,4 +1,3 @@
-
 <div align="center">
 
 <picture>
@@ -11,7 +10,7 @@
 <h3>Mining. Made simple.</h3>
 
 <p>
-Every machine. Every coin. Everything in one place.<br>
+Every machine. The coin that pays. Everything in one place.<br>
 A better way to manage cryptocurrency mining.
 </p>
 
@@ -77,7 +76,7 @@ Your hardware deserves software you can verify.
 
 See your estimated earnings after electricity, pool fees and miner fees.
 
-With support for time-of-use tariffs and solar surplus, every detail matters.
+With support for time-of-use tariffs, every detail matters.
 
 </td>
 <td width="50%" valign="top">
@@ -104,7 +103,7 @@ Your entire mining setup, beautifully organised.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/devices-light.png">
-  <img src="docs/screenshots/devices-dark.png" alt="What each coin leaves a day on each computer" width="880">
+  <img src="docs/screenshots/devices-dark.png" alt="What every computer earned, day by day" width="880">
 </picture>
 
 <p>
@@ -166,11 +165,11 @@ An engine built for efficiency.
 
 </div>
 
-| | Platform | |
-|---|---|---|
-| **Desktop** | Windows 10/11, macOS, Ubuntu 22.04+ | [Download →](https://samuelviviani.com/erebor/download/) |
-| **Command line** | Linux, macOS, WSL2 | [Installation →](#command-line) |
-| **Remote agent** | Windows, macOS, Linux | [Get started →](https://samuelviviani.com/erebor/docs/agent/) |
+|                  | Platform                            |                                                               |
+| ---------------- | ----------------------------------- | ------------------------------------------------------------- |
+| **Desktop**      | Windows 10/11, macOS, Ubuntu 22.04+ | [Download →](https://samuelviviani.com/erebor/download/)      |
+| **Command line** | Linux, macOS, WSL2                  | [Installation →](#command-line)                               |
+| **Remote agent** | Windows, macOS, Linux               | [Get started →](https://samuelviviani.com/erebor/docs/agent/) |
 
 ### Command line
 
@@ -212,14 +211,14 @@ flowchart LR
 
 ### Project structure
 
-| Component | Purpose |
-|---|---|
-| [`erebor-core`](crates/erebor-core) | Shared mining engine |
+| Component                             | Purpose                                   |
+| ------------------------------------- | ----------------------------------------- |
+| [`erebor-core`](crates/erebor-core)   | Shared mining engine                      |
 | [`erebor-agent`](crates/erebor-agent) | Background services and remote management |
-| [`erebor-cli`](crates/erebor-cli) | Command-line interface |
-| [`erebor-tui`](crates/erebor-tui) | Terminal dashboard |
-| [`desktop`](apps/desktop) | Desktop application |
-| [`docs`](docs) | Documentation and technical references |
+| [`erebor-cli`](crates/erebor-cli)     | Command-line interface                    |
+| [`erebor-tui`](crates/erebor-tui)     | Terminal dashboard                        |
+| [`desktop`](apps/desktop)             | Desktop application                       |
+| [`docs`](docs)                        | Documentation and technical references    |
 
 ### Development
 

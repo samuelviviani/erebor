@@ -105,8 +105,6 @@ export interface AppConfig {
     currency: "EUR" | "USD";
     /** Prices from the user's bill by time of day; the first match wins. */
     bands: PriceBand[];
-    /** January = 0. */
-    solar: Solar;
     /** Day-ahead market price for a zone plus a surcharge (set from the CLI). */
     dynamic: { enabled: boolean; zone: string; surcharge: number };
     stopIfUnprofitable: boolean;
@@ -173,15 +171,6 @@ export interface PriceBand {
   price: number;
 }
 
-export interface Solar {
-  enabled: boolean;
-  url: string;
-  token: string;
-  field: string;
-  exportPositive: boolean;
-  feedInPrice: number;
-}
-
 export interface Notify {
   telegramToken: string;
   telegramChat: string;
@@ -189,10 +178,6 @@ export interface Notify {
   webhook: string;
   /** System notifications from the desktop app. */
   desktop: boolean;
-  /** No notification between `quietStart` and `quietEnd` (minutes from midnight). */
-  quiet: boolean;
-  quietStart: number;
-  quietEnd: number;
   monthlySummary: boolean;
 }
 
@@ -373,8 +358,6 @@ export interface Status {
   /** What a kWh costs for mining right now. */
   energyPrice: number | null;
   /** Watts exported by the meter (negative = importing). */
-  solarExportW: number | null;
-  solarError: string | null;
   /** Same order as `hardware.gpus`. */
   gpus: { hashrate: number | null; expected: number | null }[];
   idleSecs: number | null;
@@ -521,35 +504,6 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>("call", { cmd, args });
 }
 
-/**
- * Whose device controller the Devices pages use: this computer's (`null`), or the always-on
- * one of a paired computer (a farm's control box), by its device id. Kept on this computer.
- */
-let controller: string | null = (() => {
-  try {
-    return localStorage.getItem("erebor.controller");
-  } catch {
-    return null;
-  }
-})();
-export const controllerId = () => controller;
-export const setController = (id: string | null) => {
-  controller = id;
-  try {
-    if (id == null) localStorage.removeItem("erebor.controller");
-    else localStorage.setItem("erebor.controller", id);
-  } catch {
-    // Private storage off: the choice lasts until the app closes.
-  }
-};
-
-/** A `fleet_*` command for the controller in use. */
-function devices<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  return controller == null
-    ? call<T>(cmd, args)
-    : call<T>("fleet_controller", { id: controller, cmd, args: args ?? null });
-}
-
 /** Computer the pages are showing: `null` = this one, else a device id (`fleet_engine`). */
 let target: string | null = null;
 
@@ -557,7 +511,7 @@ let target: string | null = null;
 function engineOf<T>(id: string, cmd: string, args?: Record<string, unknown>): Promise<T> {
   return id === "local"
     ? call<T>(cmd, args)
-    : devices<T>("fleet_engine", { id, cmd, args: args ?? null });
+    : call<T>("fleet_engine", { id, cmd, args: args ?? null });
 }
 
 /** What the pages about every computer read and change, by device id. */
@@ -781,6 +735,7 @@ export interface Alerts {
 
 export interface FleetSettings {
   currency: string;
+  /** 0: kept for good. */
   retentionDays: number;
   discovery: boolean;
 }
@@ -797,41 +752,32 @@ export interface FleetHistory {
   hashrate: Record<string, { ts: number; hashrate: number }[]>;
 }
 
-/** This computer's own controller, whichever one the Devices pages use. */
-export const ownFleet = {
-  list: () => call<FleetList>("fleet_list"),
-};
-
 export const fleet = {
   /** `qrSvg`: the code as a QR for Erebor Mobile (`erebor://pair?code=…`). */
   pairThisComputer: () =>
     call<{ code: string; expiresAt: number; qrSvg?: string | null }>("desktop_pair"),
-  list: () => devices<FleetList>("fleet_list"),
+  list: () => call<FleetList>("fleet_list"),
   /** `address` empty: the code alone finds the computer, from any network. */
   addAgent: (address: string, code: string, kind?: DeviceKind) =>
-    devices<unknown>("fleet_add_agent", { address, code, kind }),
-  remove: (id: string) => devices<void>("fleet_remove", { id }),
-  rename: (id: string, name: string) => devices<void>("fleet_rename", { id, name }),
+    call<unknown>("fleet_add_agent", { address, code, kind }),
+  remove: (id: string) => call<void>("fleet_remove", { id }),
+  rename: (id: string, name: string) => call<void>("fleet_rename", { id, name }),
   /** Look again at once for the computers that do not answer. */
-  refresh: () => devices<void>("fleet_refresh"),
+  refresh: () => call<void>("fleet_refresh"),
   mining: (ids: string[], action: "start" | "stop" | "restart") =>
-    devices<OpResult[]>("fleet_mining", { ids, action }),
-  config: (id: string) => devices<AppConfig>("fleet_config", { id }),
-  setConfig: (id: string, config: AppConfig) =>
-    devices<unknown>("fleet_set_config", { id, config }),
+    call<OpResult[]>("fleet_mining", { ids, action }),
+  config: (id: string) => call<AppConfig>("fleet_config", { id }),
+  setConfig: (id: string, config: AppConfig) => call<unknown>("fleet_set_config", { id, config }),
   query: <T>(
     id: string,
     cmd: "logs" | "coins" | "stats" | "miners" | "telemetry" | "audit",
     args?: unknown,
-  ) => devices<T>("fleet_query", { id, cmd, args }),
+  ) => call<T>("fleet_query", { id, cmd, args }),
   history: (id: string | null, rangeSecs: number) =>
-    devices<FleetHistory>("fleet_history", { id, rangeSecs }),
-  events: (sinceId = 0, limit = 200) => devices<FleetEvent[]>("fleet_events", { sinceId, limit }),
-  settings: () => devices<FleetSettings>("fleet_settings"),
-  setSettings: (settings: FleetSettings) =>
-    devices<FleetSettings>("fleet_set_settings", { settings }),
-  exportAll: () => devices<unknown>("fleet_export"),
-  importAll: (data: unknown) => devices<{ added: number }>("fleet_import", { data }),
+    call<FleetHistory>("fleet_history", { id, rangeSecs }),
+  events: (sinceId = 0, limit = 200) => call<FleetEvent[]>("fleet_events", { sinceId, limit }),
+  settings: () => call<FleetSettings>("fleet_settings"),
+  setSettings: (settings: FleetSettings) => call<FleetSettings>("fleet_set_settings", { settings }),
 };
 
 /** A system notification from the window (test button, updater); asks permission once. */

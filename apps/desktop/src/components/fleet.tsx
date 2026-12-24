@@ -1,7 +1,7 @@
 import { CircleCheck, CircleX, Cpu, Gpu, Monitor, Server } from "lucide-react";
 import { useEffect } from "react";
 import { type DeviceKind, type DeviceRow, type OpResult } from "../lib/api";
-import { money } from "../lib/format";
+import { useMoney } from "../lib/currency";
 import { translateError, useLang, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { Button, Modal } from "./ui";
@@ -109,6 +109,7 @@ export function useIssue() {
   const t = useT();
   const lang = useLang();
   const ago = useAgo();
+  const { money } = useMoney();
   return (r: DeviceRow): Issue | null => {
     const i = r.issue;
     if (!i) return null;
@@ -128,7 +129,7 @@ export function useIssue() {
         case "rejected":
           return t("fleet.why.rejected", { p: Math.round(v) });
         case "loss":
-          return t("fleet.why.loss", { v: money(v, r.currency, lang) });
+          return t("fleet.why.loss", { v: money(v, r.currency) });
       }
     })();
     return { level: i.level, text };

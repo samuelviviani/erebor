@@ -1,5 +1,12 @@
 import type { AppConfig, DeviceRow, FleetHistory, SeriesPoint, Status } from "./api";
 
+export const COIN_NAME: Record<string, string> = {
+  PRL: "Pearl",
+  XMR: "Monero",
+  CFX: "Conflux",
+  QUANTUS: "Quantus",
+};
+
 /** Today on the timeline: minutes from midnight, 0 to 1440. */
 export const DAY = 1440;
 export interface Block {
@@ -36,12 +43,12 @@ export function midnight(d: Date) {
 }
 
 /**
- * Price through the day. A market tariff or solar has no known future: the price of now
+ * Price through the day. A market tariff has no known future: the price of now
  * for the hours ahead.
  */
 export function priceAt(c: AppConfig, s: Status | null, now: Date, minute: number) {
-  const live = c.energy.dynamic?.enabled || c.energy.solar?.enabled;
-  if (live && minute >= minuteOf(now) && s?.energyPrice != null) return s.energyPrice;
+  if (c.energy.dynamic?.enabled && minute >= minuteOf(now) && s?.energyPrice != null)
+    return s.energyPrice;
   return gridPrice(c.energy, weekdayOf(now), minute) ?? s?.energyPrice ?? null;
 }
 

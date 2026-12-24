@@ -26,7 +26,7 @@ export function defaultConfig(): AppConfig {
     onboardingCompleted: false,
     demoMode: false,
     language: "en",
-    theme: "light",
+    theme: "dark",
     coin: "AUTO",
     wallet: "",
     pool: {
@@ -55,14 +55,6 @@ export function defaultConfig(): AppConfig {
       pricePerKwh: null,
       currency: "EUR",
       bands: [],
-      solar: {
-        enabled: false,
-        url: "",
-        token: "",
-        field: "",
-        exportPositive: false,
-        feedInPrice: 0,
-      },
       dynamic: { enabled: false, zone: "DE-LU", surcharge: 0.15 },
       stopIfUnprofitable: false,
       minProfitPerDay: 0,
@@ -83,9 +75,6 @@ export function defaultConfig(): AppConfig {
       telegramChat: "",
       webhook: "",
       desktop: true,
-      quiet: false,
-      quietStart: 1380,
-      quietEnd: 420,
       monthlySummary: true,
     },
     alerts: {
@@ -359,8 +348,6 @@ export function installMockBackend(
             }
           : { otherMiners: [], gpuPowerCapped: null, gpuLimitIgnored: null, gpuLimitFix: null },
       energyPrice: st.config.energy.pricePerKwh,
-      solarExportW: st.config.energy.solar.enabled ? 420 : null,
-      solarError: null,
       gpus: [{ hashrate: st.running ? 2.9e9 : null, expected: 3.1e9 }],
       idleSecs: 0,
       resumeInSecs: null,

@@ -1,13 +1,15 @@
 import { Download } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CoinIcon } from "../components/CoinIcon";
+import { HeroMoney } from "../components/Currency";
 import { niceStep, useFleetPolling } from "../components/fleet";
 import { Split } from "../components/Layout";
 import { payoutMode } from "../components/PayoutChoice";
 import { RealBalanceLink } from "../components/shared";
 import { cx, Select } from "../components/ui";
 import { api, on, type AppConfig, type DeviceRow, type StatsReport, type Status } from "../lib/api";
-import { dateTime, duration, money, signed } from "../lib/format";
+import { useMoney } from "../lib/currency";
+import { dateTime, duration } from "../lib/format";
 import { toastError, useLocale, useT } from "../lib/i18n";
 import { useAppPick, useOwnMines, useRemote } from "../lib/store";
 import { everyVisible } from "../lib/visible";
@@ -15,7 +17,7 @@ import { everyVisible } from "../lib/visible";
 const DAY = 86_400;
 /** `get_stats` gives 60 buckets: 60 days ending at a midnight are one bucket a day. */
 const SPAN = 60 * DAY;
-const MONTHS = 6;
+const MONTHS = 12;
 
 /** Midnight at the start of a day, unix seconds; day 0 and 32 roll over like `Date`. */
 const at = (year: number, month: number, day: number) =>
@@ -42,6 +44,12 @@ const worth = (r: StatsReport): Sum => ({
   revenue: r.earnings.netValue ?? 0,
   cost: r.earnings.energyCost ?? 0,
 });
+
+const sumOf = (list: Sum[]): Sum =>
+  list.reduce((s, x) => ({ revenue: s.revenue + x.revenue, cost: s.cost + x.cost }), {
+    revenue: 0,
+    cost: 0,
+  });
 
 /**
  * Every computer's month. The days come from its series, valued at that period's average
@@ -82,13 +90,13 @@ export default function Earnings() {
   const locale = useLocale();
   useFleetPolling();
   const ownMines = useOwnMines();
-  const { fleet: data, config, toast } = useAppPick("fleet", "config", "toast");
+  const { fleet: data, toast } = useAppPick("fleet", "toast");
   const rows = useMemo(
     () => (data?.devices ?? []).filter((d) => d.id !== "local" || ownMines),
     [data, ownMines],
   );
   const up = rows.filter((r) => r.id === "local" || r.conn === "online");
-  const cur = config?.energy.currency ?? "EUR";
+  const { cur, to, money, signed } = useMoney();
   const today = new Date();
   const [back, setBack] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
@@ -122,16 +130,20 @@ export default function Earnings() {
     };
   }, [key, y, m]);
 
+  /** A computer's figures, from the currency it counts in to the one shown. */
+  const shown = (id: string, x: Sum): Sum => {
+    const from =
+      states[id]?.config.energy.currency ?? rows.find((r) => r.id === id)?.currency ?? cur;
+    return { revenue: to(x.revenue, from) ?? 0, cost: to(x.cost, from) ?? 0 };
+  };
   const all = Object.values(months);
-  const total = all.reduce(
-    (s, x) => ({ revenue: s.revenue + x.total.revenue, cost: s.cost + x.total.cost }),
-    { revenue: 0, cost: 0 },
-  );
+  const total = sumOf(Object.entries(months).map(([id, x]) => shown(id, x.total)));
   const priced = all.some((x) => x.priced);
   const bars = Array.from({ length: last }, (_, i) =>
-    all.reduce((s, x) => {
+    Object.entries(months).reduce((s, [id, x]) => {
       const d = x.days.get(i + 1);
-      return s + (d ? d.revenue - d.cost : 0);
+      const v = d && shown(id, d);
+      return s + (v ? v.revenue - v.cost : 0);
     }, 0),
   );
   const name = (d: Date, long = true) =>
@@ -160,7 +172,7 @@ export default function Earnings() {
           end={at(y, m, day + 1)}
           rows={rows}
           today={back === 0 && day === today.getDate()}
-          cur={cur}
+          shown={shown}
           total={total}
           priced={priced}
         />
@@ -172,9 +184,7 @@ export default function Earnings() {
             {t(priced || !all.length ? "month.net" : "month.revenue", { m: name(month) })}
             {rows.length > 1 && ` · ${t("month.everyComputer")}`}
           </h1>
-          <p className="num text-hero font-bold">
-            {all.length ? signed(total.revenue - total.cost, cur, locale) : "—"}
-          </p>
+          <HeroMoney value={all.length ? total.revenue - total.cost : null} />
         </div>
         <div className="flex items-center gap-2.5 pb-1">
           <Select
@@ -208,8 +218,8 @@ export default function Earnings() {
         values={bars}
         picked={day}
         until={back === 0 ? today.getDate() : last}
-        fmt={(v) => signed(v, cur, locale)}
-        axis={(v) => money(v, cur, locale)}
+        fmt={(v) => signed(v)}
+        axis={(v) => money(v)}
         label={(d) =>
           new Date(y, m, d).toLocaleDateString(locale, { day: "numeric", month: "long" })
         }
@@ -219,7 +229,7 @@ export default function Earnings() {
         <p className="px-3 text-muted">{t("earn.empty")}</p>
       )}
 
-      <Mined paid={up.flatMap((x) => states[x.id] ?? [])} cur={cur} />
+      <Mined paid={up.flatMap((x) => states[x.id] ?? [])} />
       <Sessions rows={up} />
     </Split>
   );
@@ -323,7 +333,7 @@ function DayPanel({
   end,
   rows,
   today,
-  cur,
+  shown,
   total,
   priced,
 }: {
@@ -331,12 +341,13 @@ function DayPanel({
   end: number;
   rows: DeviceRow[];
   today: boolean;
-  cur: string;
+  shown: (id: string, x: Sum) => Sum;
   total: Sum;
   priced: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
+  const { money } = useMoney();
   const [got, setGot] = useState<Record<string, StatsReport>>({});
   useEffect(() => {
     let alive = true;
@@ -353,9 +364,7 @@ function DayPanel({
     v
       .toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       .replace("-", "−");
-  const sums = Object.values(got).map(worth);
-  const revenue = sums.reduce((s, x) => s + x.revenue, 0);
-  const cost = sums.reduce((s, x) => s + x.cost, 0);
+  const { revenue, cost } = sumOf(Object.entries(got).map(([id, r]) => shown(id, worth(r))));
   const cell = "num py-3 pl-2 text-right";
   return (
     <>
@@ -380,7 +389,7 @@ function DayPanel({
         </thead>
         <tbody>
           {rows.map((r) => {
-            const s = got[r.id] && worth(got[r.id]);
+            const s = got[r.id] && shown(r.id, worth(got[r.id]));
             const known = got[r.id]?.earnings.energyCost != null;
             return (
               <tr key={r.id} className="border-b border-line">
@@ -414,11 +423,11 @@ function DayPanel({
       <dl className="mt-auto space-y-2 border-t border-line pt-4">
         <div className="flex justify-between">
           <dt className="text-muted">{t("month.sumRevenue")}</dt>
-          <dd className="num font-semibold">{money(total.revenue, cur, locale)}</dd>
+          <dd className="num font-semibold">{money(total.revenue)}</dd>
         </div>
         <div className="flex justify-between">
           <dt className="text-muted">{t("month.sumPower")}</dt>
-          <dd className="num font-semibold">{priced ? money(total.cost, cur, locale) : "—"}</dd>
+          <dd className="num font-semibold">{priced ? money(total.cost) : "—"}</dd>
         </div>
       </dl>
     </>
@@ -426,8 +435,9 @@ function DayPanel({
 }
 
 /** Coins mined so far and where they go. The balance itself is the pool's to say. */
-function Mined({ paid, cur }: { paid: Paid[]; cur: string }) {
+function Mined({ paid }: { paid: Paid[] }) {
   const t = useT();
+  const { cur, money } = useMoney();
   const locale = useLocale();
   // Per coin: how much on every computer together, and every place it goes to.
   const amounts = new Map<string, { amount: number; to: Set<string> }>();
@@ -468,10 +478,7 @@ function Mined({ paid, cur }: { paid: Paid[]; cur: string }) {
                 {btc.toLocaleString(locale, { minimumFractionDigits: 8, maximumFractionDigits: 8 })}{" "}
                 BTC
                 {price != null && (
-                  <span className="font-normal text-muted">
-                    {" "}
-                    ≈ {money(btc * price, cur, locale)}
-                  </span>
+                  <span className="font-normal text-muted"> ≈ {money(btc * price)}</span>
                 )}
               </span>
               <span className="block text-sm text-muted">

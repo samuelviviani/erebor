@@ -363,9 +363,6 @@ fn fleet_for(data_dir: &Path) -> Option<crate::ipc::FleetCall> {
         .map(|(_, f)| f.clone())
 }
 
-/// `fleet_*` commands a paired controller may not run here: the registry export holds
-/// secrets, and an import would replace the farm's devices wholesale.
-const CONTROLLER_DENIED: &[&str] = &["fleet_export", "fleet_import"];
 /// The audit log's name for a request, `None` for one that only reads. Everything not
 /// listed as read-only is recorded, refused or not: a new command is audited until someone
 /// decides it only reads, never silently skipped. Recording is not permission (`dispatch`
@@ -621,7 +618,7 @@ pub fn dispatch(ctx: &Ctx, controller_fp: &str, cmd: &str, args: &Value) -> Resu
         }
         // The desktop pages on another computer: same commands, same engine rules.
         "controller" => match args["cmd"].as_str() {
-            Some(c) if c.starts_with("fleet_") && !CONTROLLER_DENIED.contains(&c) => {
+            Some(c) if c.starts_with("fleet_") => {
                 let f = fleet_for(&ctx.data_dir).ok_or_else(|| Value::from("no_controller"))?;
                 f(c, &args["args"])
             }

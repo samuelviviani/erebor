@@ -6,7 +6,7 @@ their data never mixes with real data: demo agents use the demo database.
 
 ## Demo mode in the app
 
-With demo mode on (first start → "Try demo mode", or Settings → Advanced → Demo mode), the
+With demo mode on (first start → "Try demo mode", or the app's Settings → Demo mode), the
 Devices section shows a simulated infrastructure: the layout below, paired automatically,
 with a week of made-up history so the charts and totals are populated, alerts included (the
 offline server). It lives in its own registry (`<data dir>/demo-fleet/`,

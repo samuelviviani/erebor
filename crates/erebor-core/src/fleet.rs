@@ -165,8 +165,8 @@ pub struct Snapshot {
     pub power_source: String,
     pub dev_fee: DevFeeSummary,
     pub earnings: Option<EarningsSummary>,
-    /// Electricity price per kWh in use now (its Energy settings: price, bands,
-    /// solar), in the earnings' currency; `null` when none is set.
+    /// Electricity price per kWh in use now (its Energy settings: price,
+    /// bands), in the earnings' currency; `null` when none is set.
     pub energy_price: Option<f64>,
     /// Its own temperature limit (`safety.maxTempC`): mining pauses above it.
     pub max_temp_c: Option<f32>,

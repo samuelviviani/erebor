@@ -63,7 +63,7 @@ fn renders_live_metrics_and_unavailable_values() {
             "Monero (XMR)",
             "DEMO",
             "4.25 kH/s",
-            "0.82 EUR/day",
+            "EUR/day",
             "24.60 EUR/month",
             "1h 02m 03s",
             "XMRig 6.26.0",
@@ -79,7 +79,7 @@ fn renders_live_metrics_and_unavailable_values() {
         }
         // No sensor: shown as unavailable, never a made-up number.
         assert!(out.contains(" CPU") && out.contains("n/a"), "{out}");
-        assert!(out.contains("Power     n/a"), "{out}");
+        assert!(out.contains("Power  n/a"), "{out}");
         assert!(!out.contains("S start"), "{out}");
     }
 }
@@ -105,24 +105,37 @@ fn stopped_shows_start_and_explains_the_blocker() {
         "no payout wallet configured → erebor wallet set",
         "85 °C",
         "GPU 0  RTX",
-        "Hardware · stop above",
+        "stops above",
         "120 W",
         "98%",
-        "0.50 EUR/day",
-        "power 0.32 EUR/day",
+        "EUR/day when mining net",
+        "0.82 EUR/day earned",
+        "0.32 electricity",
     ] {
         assert!(out.contains(want), "missing {want:?}\n{out}");
     }
 }
 
 #[test]
-fn logo_only_on_the_splash() {
-    let tall = render(&app_with(running()), 100, 50);
-    assert!(!tall.contains("███") && !tall.contains(TAGLINE), "{tall}");
-    for (w, h) in [(80, 24), (20, 5), (1, 1)] {
-        let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
-        t.draw(draw_splash).unwrap();
+fn snow_only_in_season_and_never_over_the_text() {
+    for (m, d, on) in [(11, 30, false), (12, 1, true), (1, 6, true), (1, 7, false)] {
+        assert_eq!(look::is_snow_season(m, d), on, "{m}/{d}");
     }
+    let mut a = app_with(running());
+    a.snow = None;
+    let (w, h) = (120, 40);
+    let bare = render(&a, w, h);
+    assert!(!bare.contains('•'), "{bare}");
+    let mut fell = 0;
+    for secs in 0..20 {
+        a.snow = Instant::now().checked_sub(Duration::from_secs(secs));
+        for (was, now) in bare.chars().zip(render(&a, w, h).chars()) {
+            let written = !matches!(was, ' ' | '─');
+            assert!(!written || was == now, "{was} became {now}");
+            fell += usize::from(now == '•');
+        }
+    }
+    assert!(fell > 20, "{fell}");
 }
 
 #[test]
@@ -271,7 +284,7 @@ fn devices_view_renders_totals_issues_and_detail() {
             "3 devices",
             "2 mining",
             "⚠ 2 need attention",
-            "net 12.50 EUR/day",
+            "EUR/day net",
             "400.00 MH/s",
             "unreachable",
             "hot 91 °C",

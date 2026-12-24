@@ -104,22 +104,7 @@ impl Engine {
                 .as_ref()
                 .filter(|_| self.is_active())
                 .map(|s| s.percent),
-            energy_price: {
-                let coin = if self.is_active() {
-                    self.coin
-                } else {
-                    self.wanted_coin()
-                };
-                self.energy_price(coin, self.is_active())
-            },
-            solar_export_w: self.solar_export(),
-            solar_error: self
-                .config
-                .energy
-                .solar
-                .enabled
-                .then(|| self.solar.error.clone())
-                .flatten(),
+            energy_price: self.energy_price(),
             gpus: self.gpu_rows(),
             blocked: self.blocked_miners(),
             spot_prices: if self.config.energy.dynamic.enabled {

@@ -20,15 +20,16 @@ async function boot() {
     installMockBackend(
       demo
         ? { onboardingCompleted: true, demoMode: true, ...(cfg ? JSON.parse(cfg) : {}) }
-        : undefined,
+        : cfg
+          ? JSON.parse(cfg)
+          : undefined,
       // ?demo: the site's screenshot set, a PC mining Pearl managed from this one.
       // ?fleet: four computers with their own day (the design's); ?devices: the simulated fleet (offline server, losing rig…).
       { devices: q.has("fleet") ? "fleet" : q.has("devices") ? true : demo ? "site" : false },
     );
-    // ?page=coins opens a section directly (no tour), for screenshots.
+    // ?page=coins opens a section directly, for screenshots.
     const page = q.get("page");
     if (page) {
-      localStorage.setItem("erebor.guideSeen", "1");
       const { useApp } = await import("./lib/store");
       // ?device=<id>: that computer picked, even one that doesn't answer.
       useApp.setState({ page: page as never, deviceId: q.get("device") });

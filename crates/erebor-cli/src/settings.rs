@@ -231,6 +231,9 @@ pub(super) fn set_key(cfg: &mut Value, key: &str, raw: &str) -> Result<(), Fail>
     Ok(())
 }
 
+/// This computer's name, as a `config` key.
+const NAME: &str = "name";
+
 pub(super) fn config_cmd(dir: &Path, cmd: ConfigCmd, json: bool) -> Result<(), Fail> {
     let to_value = |c: &AppConfig| serde_json::to_value(c).unwrap_or_default();
     let print = |v: &Value, prefix: &str| {
@@ -247,6 +250,29 @@ pub(super) fn config_cmd(dir: &Path, cmd: ConfigCmd, json: bool) -> Result<(), F
     };
     match cmd {
         ConfigCmd::Show => print(&to_value(&load_config(dir)?), ""),
+        // Not in config.json: the list, the pool and the other computers share one name.
+        ConfigCmd::Get { key } if key == NAME => {
+            let name = erebor_core::fleet::device(dir)?.name;
+            if json {
+                print_json(&json!(name));
+            } else {
+                println!("{name}");
+            }
+        }
+        ConfigCmd::Set { key, value } if key == NAME || key == "pool.worker" => {
+            let v = call(dir, "set_device_name", json!({ "name": value }))?;
+            if json {
+                print_json(&json!({ "key": key, "value": v["name"] }));
+            } else {
+                println!(
+                    "{}",
+                    ui::ok(format!(
+                        "name = {} (on the pool from the next mining start)",
+                        display(&v["name"])
+                    ))
+                );
+            }
+        }
         ConfigCmd::Get { key } => {
             let c = to_value(&load_config(dir)?);
             let v = at(&c, &key).ok_or_else(|| Fail::from(format!("unknown_key: {key}")))?;

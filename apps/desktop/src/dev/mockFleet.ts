@@ -284,9 +284,6 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
 
   const handle = (cmd: string, a: Record<string, any>): unknown => {
     switch (cmd) {
-      // Another computer's always-on controller: in the preview, the same simulated set.
-      case "fleet_controller":
-        return handle(a.cmd, a.args ?? {});
       case "fleet_list":
         devices = devices.map((d) => ({ ...d, issue: issueOf(d) }));
         return {
@@ -349,10 +346,6 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
       case "fleet_set_settings":
         settings = a.settings;
         return settings;
-      case "fleet_export":
-        return { erebor: "controller-export", version: 1, devices, settings };
-      case "fleet_import":
-        return { added: 0 };
       default:
         throw `mock: unknown command ${cmd}`;
     }

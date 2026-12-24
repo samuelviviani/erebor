@@ -382,6 +382,45 @@ a[href] {
   transform: scale(0.92);
 }
 
+/* The hours of a day (rows.tsx TimeRange): two sliders on one bar, only their thumbs catch
+   the pointer. `--a` and `--b` are where a lit stretch starts and ends, 0 to 1. */
+.hours {
+  position: relative;
+  height: 24px;
+}
+.hours::before,
+.hours-lit {
+  content: "";
+  position: absolute;
+  top: 8px;
+  height: 8px;
+  border-radius: 4px;
+}
+.hours::before {
+  inset-inline: 0;
+  background: var(--surface-3);
+}
+.hours-lit {
+  left: calc(100% * var(--a));
+  right: calc(100% * (1 - var(--b)));
+  background: var(--accent-solid);
+}
+.hours .range {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.hours .range::-webkit-slider-runnable-track {
+  background: none;
+}
+.hours .range::-webkit-slider-thumb {
+  pointer-events: auto;
+  cursor: grab;
+}
+.hours .range:active::-webkit-slider-thumb {
+  cursor: grabbing;
+}
+
 /* The menu bar panel: the window's own translucent material shows through. The launch
    window (Splash.tsx) is transparent too: its card draws the rounded corners. */
 :root[data-view="tray"] body,
@@ -471,6 +510,22 @@ a[href] {
 .sheet-prev {
   --from: -28px;
 }
+/* A row opening in place: what is under it moves along instead of jumping. */
+@keyframes unfold {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+  }
+}
+.unfold[data-state="open"] {
+  animation: unfold 0.26s var(--ease);
+}
+.unfold[data-state="closed"] {
+  animation: unfold 0.2s var(--ease) reverse;
+}
 /* Where the earnings go: a light runs along the wire. */
 .payout-wire {
   position: relative;
@@ -512,6 +567,47 @@ a[href] {
 /* Page change: a short fade. */
 .page-in {
   animation: pop-in 0.2s ease-out both;
+}
+
+/* The setup's example day draws itself once. */
+@keyframes grow-x {
+  from {
+    clip-path: inset(0 100% 0 0 round 12px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 12px);
+  }
+}
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+/* A coin's share running along its wire. */
+.coin-flow {
+  stroke-dasharray: 0 101;
+}
+@keyframes coin-flow {
+  from {
+    stroke-dasharray: 5 200;
+    stroke-dashoffset: 5;
+  }
+  to {
+    stroke-dasharray: 5 200;
+    stroke-dashoffset: -101;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .coin-flow {
+    animation: coin-flow 3s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+  .grow-x {
+    animation: grow-x 0.7s var(--ease) both;
+  }
+  .grow-y {
+    transform-origin: bottom;
+    animation: grow-y 0.5s var(--ease) both;
+  }
 }
 
 /* The launch window's logo breathes while Erebor loads or updates. */

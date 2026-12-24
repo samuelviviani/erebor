@@ -24,7 +24,7 @@ Install the agent as a service ([AGENT-LINUX.md](AGENT-LINUX.md): `install-agent
 farm's machines with `erebor devices …` on the box, or from a laptop (below).
 
 - Alerts reach Telegram and a webhook from the agent itself (Settings → Notifications on that
-  box, or `erebor settings set notify.telegramToken …`), one message per burst.
+  box, or `erebor config set notify.telegramToken …`), one message per burst.
 - A desktop app on the same box uses the agent's controller instead of opening its own.
 - **From a laptop or phone:** pair the box as a computer (Devices → Add), then Settings →
   Devices → _Devices managed by_ → the box. The Devices pages then show the farm, with
@@ -118,13 +118,13 @@ electricity, sensors, notifications. A computer that doesn't answer keeps its re
 
 ## Energy and profitability
 
-A computer has one electricity price: its own Energy settings (price, bands, dynamic tariff,
-solar), the same one its Home uses, so the two always agree. Cost = measured (or estimated)
+A computer has one electricity price: its own Energy settings (price, bands, dynamic tariff),
+the same one its Home uses, so the two always agree. Cost = measured (or estimated)
 power × 24 h × price. Revenue is the computer's own estimate from current network data, after
 pool and miner fees. None of these figures is a guaranteed income: the pool balance is what you are paid.
 
 Samples are stored once a minute while the app is open (`controller.db`), averaged into
-15-minute rows after two days, deleted after the retention (30 days by default).
+15-minute rows after two days, deleted after the retention (30 days by default, or kept for good).
 
 ## Alerts
 
@@ -150,9 +150,10 @@ Controllers add nothing on top of what each computer's own engine does.
 erebor devices                      # totals + table (JSON with --json)
 erebor devices discover             # agents on this LAN
 erebor devices add --code CODE   # HOST before --code: by address
-erebor devices status | inspect rig-01 | logs rig-01
+erebor devices inspect rig-01
+erebor logs rig-01
 erebor devices rename ID NAME | remove rig-01
-erebor devices events | export > devices.json | import devices.json
+erebor devices events
 erebor start --device rig-01 | stop -d rig-01 -d rig-02 | status --all
 ```
 

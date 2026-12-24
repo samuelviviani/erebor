@@ -34,9 +34,13 @@ const MIGRATIONS: &[&str] = &[
     // v2: several coins. Value is tracked in BTC (net of pool and miner fees).
     "ALTER TABLE samples ADD COLUMN coin TEXT NOT NULL DEFAULT 'XMR';
      ALTER TABLE samples ADD COLUMN btc_per_hash REAL;",
-    // v3: what a kWh cost when the sample was taken (bands, solar, heat credit).
+    // v3: what a kWh cost when the sample was taken (bands, market price).
     "ALTER TABLE samples ADD COLUMN price_kwh REAL;",
 ];
+
+/// Seconds an old row covers (`Store::compact`): a quarter of an hour never crosses a midnight
+/// anywhere.
+const COMPACT_SPAN: i64 = 900;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sample {
@@ -370,9 +374,40 @@ impl Store {
         tx.commit()
     }
 
-    pub fn prune(&self, before: i64) -> rusqlite::Result<usize> {
-        self.conn
-            .execute("DELETE FROM samples WHERE ts < ?1", params![before])
+    /// Samples before `before` averaged into 15-minute rows, so the history is kept for good
+    /// and stays small. Weighted, and never across a value that is missing for some: every
+    /// total (coins, value, energy, cost, time) stays the same. Each stretch is done once.
+    pub fn compact(&self, before: i64) -> rusqlite::Result<()> {
+        let to = before / COMPACT_SPAN * COMPACT_SPAN;
+        let from: i64 = self
+            .kv_get("compacted")?
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(i64::MIN);
+        if to <= from {
+            return Ok(());
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        let last: i64 = tx.query_row("SELECT COALESCE(MAX(rowid), 0) FROM samples", [], |r| {
+            r.get(0)
+        })?;
+        tx.execute(
+            "INSERT INTO samples (ts, secs, hashrate, target, accepted, rejected, xmr_per_hash, power_w, power_measured, temp_c, coin, btc_per_hash, price_kwh)
+             SELECT MIN(ts), SUM(secs), SUM(hashrate*secs) / SUM(secs), target, SUM(accepted), SUM(rejected),
+                    COALESCE(SUM(hashrate*secs*xmr_per_hash) / NULLIF(SUM(hashrate*secs), 0), AVG(xmr_per_hash)),
+                    SUM(power_w*secs) / SUM(secs), power_measured, AVG(temp_c), coin,
+                    COALESCE(SUM(hashrate*secs*btc_per_hash) / NULLIF(SUM(hashrate*secs), 0), AVG(btc_per_hash)),
+                    COALESCE(SUM(power_w*secs*price_kwh) / NULLIF(SUM(power_w*secs), 0), AVG(price_kwh))
+             FROM samples WHERE ts >= ?1 AND ts < ?2 AND secs > 0
+             GROUP BY ts / ?3, target, coin, power_measured, hashrate IS NULL, hashrate > 0,
+                      xmr_per_hash IS NULL, btc_per_hash IS NULL, power_w IS NULL, price_kwh IS NULL",
+            params![from, to, COMPACT_SPAN],
+        )?;
+        tx.execute(
+            "DELETE FROM samples WHERE ts >= ?1 AND ts < ?2 AND rowid <= ?3",
+            params![from, to, last],
+        )?;
+        self.kv_set("compacted", &to.to_string())?;
+        tx.commit()
     }
 
     pub fn clear(&self) -> rusqlite::Result<()> {
@@ -500,12 +535,68 @@ mod tests {
     }
 
     #[test]
-    fn prune_old_samples() {
+    fn old_samples_are_averaged_without_changing_a_total() {
         let s = Store::in_memory().unwrap();
-        s.insert_sample(&sample(1, Target::User, Some(1.0), None))
-            .unwrap();
-        s.insert_sample(&sample(100, Target::User, Some(1.0), None))
-            .unwrap();
-        assert_eq!(s.prune(50).unwrap(), 1);
+        for i in 0..400 {
+            let known = |every: i64, v: f64| (i % every != 0).then_some(v);
+            let who = if i % 9 == 0 {
+                Target::Project
+            } else {
+                Target::User
+            };
+            let mut a = sample(
+                i * 10,
+                who,
+                known(7, (i % 5) as f64 * 100.0),
+                known(6, 50.0 + (i % 13) as f64),
+            );
+            a.btc_per_hash = known(8, 1e-15 * (1 + i % 3) as f64);
+            a.price_kwh = known(4, 0.1 + 0.01 * (i % 10) as f64);
+            a.coin = if i < 200 { "XMR" } else { "PRL" }.into();
+            s.insert_sample(&a).unwrap();
+        }
+        let rows = |s: &Store| -> i64 {
+            s.conn
+                .query_row("SELECT COUNT(*) FROM samples", [], |r| r.get(0))
+                .unwrap()
+        };
+        let sums = |s: &Store| {
+            let t = s.totals(0, 10_000).unwrap();
+            let h = s.hash_stats(0, 10_000).unwrap();
+            let mut v = vec![
+                t.user_xmr * 1e9,
+                t.project_xmr * 1e9,
+                t.user_btc * 1e9,
+                t.priced_cost,
+                t.energy_joules,
+                t.unpriced_joules,
+                t.user_secs,
+                t.project_secs,
+                t.unknown_power_secs,
+                t.unknown_reward_secs,
+                t.unknown_value_secs,
+                t.other_coin_secs,
+                h.avg.unwrap(),
+                h.accepted as f64,
+            ];
+            v.extend(
+                s.coin_totals(0, 10_000)
+                    .unwrap()
+                    .iter()
+                    .map(|c| c.amount * 1e9),
+            );
+            v
+        };
+        let (n, before) = (rows(&s), sums(&s));
+        // Only what is old; the rest keeps its detail.
+        s.compact(2000).unwrap();
+        let half = rows(&s);
+        assert!(half < n && half > 200, "{half}");
+        s.compact(3600).unwrap();
+        s.compact(3600).unwrap();
+        assert!(rows(&s) < half);
+        for (a, b) in sums(&s).iter().zip(&before) {
+            assert!((a - b).abs() <= b.abs() * 1e-9, "{a} != {b}");
+        }
     }
 }

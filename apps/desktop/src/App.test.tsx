@@ -14,7 +14,6 @@ beforeEach(() => {
     info: null,
     page: "dashboard",
     loadError: null,
-    guide: false,
     history: [],
     coinBusy: null,
     place: "dashboard",
@@ -25,34 +24,38 @@ beforeEach(() => {
 });
 afterEach(() => clearMocks());
 
+const setUp = () => fireEvent.click(screen.getByRole("button", { name: "Set up this computer" }));
 const next = () => fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
-test("onboarding: three simple steps, Kryptex ID, miner installed automatically, no fee prompt", async () => {
+test("onboarding: a screen each, Kryptex ID, miner installed automatically, no fee prompt", async () => {
   const backend = installMockBackend();
   render(<App />);
-  expect(
-    await screen.findByText("Mine from your computer without becoming an expert"),
-  ).toBeInTheDocument();
+  await screen.findByText("Your hardware, at work when it pays.");
   expect(screen.queryByText(/of mining time supports the project/)).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   // Keys built from a prefix: a missing text would show its key.
   expect(screen.queryByText(/^onb\./)).not.toBeInTheDocument();
-  next();
+  setUp();
 
   // Account: invalid input is rejected, Next stays disabled until the ID/address is valid.
-  const [input, pcName] = screen.getAllByRole("textbox");
+  const [input] = screen.getAllByRole("textbox");
   fireEvent.change(input, { target: { value: "not an address" } });
   expect(await screen.findByText(/Not a valid address/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   fireEvent.change(input, { target: { value: "krxTEST01" } });
   expect(await screen.findByText(/Valid Kryptex ID/)).toBeInTheDocument();
-  // The PC name is set from the start (letters and digits only).
-  fireEvent.change(pcName, { target: { value: "Ufficio-1" } });
   next();
 
   // PC: the pinned miner is installed without asking.
-  expect(await screen.findByText("Getting your computer ready")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Your computer" })).toBeInTheDocument();
   await waitFor(() => expect(backend.calls).toContain("install_miner"));
+  // Meanwhile its name (letters and digits only) and what electricity costs.
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Ufficio-1" },
+  });
+  const price = screen.getByRole("textbox", { name: /price/i });
+  fireEvent.change(price, { target: { value: "0.25" } });
+  fireEvent.blur(price);
   expect(
     await screen.findByText("Your computer is ready.", {}, { timeout: 4000 }),
   ).toBeInTheDocument();
@@ -60,18 +63,20 @@ test("onboarding: three simple steps, Kryptex ID, miner installed automatically,
 
   // Ready: start mining in one click.
   expect(await screen.findByText("All set")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("switch", { name: "Mine only when it pays" }));
   fireEvent.click(screen.getByRole("button", { name: "Start mining" }));
   expect(await screen.findByRole("button", { name: "Stop" })).toBeInTheDocument();
   expect(backend.config.wallet).toBe("krxTEST01");
   expect(backend.config.pool.worker).toBe("Ufficio1");
+  expect(backend.config.energy).toMatchObject({ pricePerKwh: 0.25, stopIfUnprofitable: true });
   expect(backend.config.onboardingCompleted).toBe(true);
 });
 
 test("onboarding: a Monero address mines Monero to that wallet", async () => {
   installMockBackend();
   render(<App />);
-  await screen.findByText("Mine from your computer without becoming an expert");
-  next();
+  await screen.findByText("Your hardware, at work when it pays.");
+  setUp();
   fireEvent.change(screen.getAllByRole("textbox")[0], {
     target: { value: VALID_WALLET },
   });
@@ -82,9 +87,7 @@ test("onboarding: a Monero address mines Monero to that wallet", async () => {
 test("demo path: start and stop from Home", async () => {
   installMockBackend();
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Try demo mode" }));
-  // The set-up's last step starts it; Home then stops and starts it.
-  fireEvent.click(await screen.findByRole("button", { name: "Start mining" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Try the demo" }));
 
   expect(await screen.findByRole("button", { name: "Stop" })).toBeInTheDocument();
   expect(screen.getByRole("status", { name: /data is simulated/ })).toBeInTheDocument();
@@ -118,7 +121,7 @@ test("the app's settings and a computer are two windows over Home: each has only
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   await home();
   // A computer opens the same way: everything about it in one window.
-  fireEvent.click(screen.getByRole("button", { name: /^Open / }));
+  fireEvent.click(screen.getByRole("button", { name: /settings$/ }));
   const sheet = await screen.findByRole("dialog");
   for (const text of ["Payouts", "Time bands", "Hours", "GPU power limit", "Automatic restart"])
     expect(await within(sheet).findByText(text)).toBeInTheDocument();
@@ -158,7 +161,7 @@ test("demo banner: exit demo returns to the real onboarding when nothing real is
   });
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Exit demo" }));
-  expect(await screen.findByRole("button", { name: "Try demo mode" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Try the demo" })).toBeInTheDocument();
   expect(backend.config.demoMode).toBe(false);
   expect(backend.config.onboardingCompleted).toBe(false);
 });
@@ -182,10 +185,12 @@ test("rules: idle and only-when-it-pays among Home's controls, the hours in the 
   const idle = "Mine only when the PC is idle";
   fireEvent.click(await screen.findByRole("switch", { name: idle }));
   await waitFor(() => expect(backend.config.performance.idleMinutes).toBe(5));
-  // Quick steps add up instead of overwriting each other.
-  fireEvent.click(screen.getByRole("button", { name: `More: ${idle}` }));
-  fireEvent.click(screen.getByRole("button", { name: `More: ${idle}` }));
-  await waitFor(() => expect(backend.config.performance.idleMinutes).toBe(15));
+  fireEvent.keyDown(screen.getByRole("combobox", { name: idle }), { key: "Enter" });
+  fireEvent.keyDown(await screen.findByRole("option", { name: "After 15 min" }), { key: "Enter" });
+  // Quick changes add up instead of overwriting each other.
+  fireEvent.click(screen.getByRole("switch", { name: "Mine only when it pays", hidden: true }));
+  await waitFor(() => expect(backend.config.energy.stopIfUnprofitable).toBe(true));
+  expect(backend.config.performance.idleMinutes).toBe(15);
   act(() => useApp.getState().setPage("overview"));
   fireEvent.click(await screen.findByRole("switch", { name: "Schedule" }));
   await waitFor(() => expect(backend.config.schedule.enabled).toBe(true));
@@ -193,6 +198,25 @@ test("rules: idle and only-when-it-pays among Home's controls, the hours in the 
   fireEvent.blur(from, { target: { value: "21:30" } });
   await waitFor(() => expect(backend.config.schedule.startMinute).toBe(21 * 60 + 30));
   expect(backend.config.performance.idleMinutes).toBe(15);
+});
+
+test("time bands: an end is saved when let go, midnight as 0, and the next band takes the hours left", async () => {
+  const backend = installMockBackend({ onboardingCompleted: true, demoMode: true });
+  render(<App />);
+  await home();
+  act(() => useApp.getState().setPage("energy"));
+  const add = await screen.findByRole("button", { name: "Add" });
+  const bands = () => backend.config.energy.bands.map((b) => [b.startMinute, b.endMinute]);
+  fireEvent.click(add);
+  await waitFor(() => expect(bands()).toEqual([[19 * 60, 8 * 60]]));
+  const end = await screen.findByRole("slider", { name: "End" });
+  fireEvent.change(end, { target: { value: "1440" } });
+  expect(bands()).toEqual([[19 * 60, 8 * 60]]);
+  fireEvent.pointerUp(end);
+  await waitFor(() => expect(bands()).toEqual([[19 * 60, 0]]));
+  expect(end).toHaveValue("1440");
+  fireEvent.click(add);
+  await waitFor(() => expect(bands()[1]).toEqual([0, 19 * 60]));
 });
 
 test("advice: a Monero payout is told how to get BTC; a manual coin is told to go back to automatic", async () => {
@@ -235,27 +259,11 @@ test("help: question marks explain terms in plain words", async () => {
   expect((await screen.findByRole("dialog", { name })).textContent!.length).toBeGreaterThan(40);
 });
 
-test("quick guide opens only on first launch, and is not in the menu", async () => {
-  localStorage.removeItem("erebor.guideSeen");
-  installMockBackend({ onboardingCompleted: true, demoMode: true });
-  render(<App />);
-  expect(await screen.findByRole("heading", { name: "Welcome to Erebor" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  expect(await screen.findByRole("heading", { name: "Erebor picks for you" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Back" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Skip" }));
-  await waitFor(() =>
-    expect(screen.queryByRole("heading", { name: "Welcome to Erebor" })).not.toBeInTheDocument(),
-  );
-  expect(localStorage.getItem("erebor.guideSeen")).toBe("1");
-  expect(screen.queryByRole("button", { name: "Quick guide" })).not.toBeInTheDocument();
-});
-
 test("onboarding: earnings can go straight to a Bitcoin wallet", async () => {
   const backend = installMockBackend();
   render(<App />);
-  await screen.findByText("Mine from your computer without becoming an expert");
-  next();
+  await screen.findByText("Your hardware, at work when it pays.");
+  setUp();
   // No service to pick: the address says where earnings go.
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   const input = screen.getAllByRole("textbox")[0];
@@ -340,23 +348,22 @@ test("coins & wallets: every coin opens, saying what mining it takes and what is
   render(<App />);
   await home();
   act(() => useApp.getState().setPage("payouts"));
-  // Without a GPU it can't mine it: its sheet lists everything it takes.
-  fireEvent.click(await screen.findByRole("button", { name: "Wallet and pool, Conflux" }));
-  const sheet = await screen.findByRole("dialog", { name: "Conflux" });
-  expect(sheet).toHaveTextContent("What it takes");
-  expect(sheet).toHaveTextContent("Needs an NVIDIA or AMD graphics card");
-  expect(sheet).toHaveTextContent("Needs a Kryptex ID or a Bitcoin address, or your own wallet");
-  expect(sheet).toHaveTextContent("Needs lolMiner");
+  // Its row says what stops it first, and inside only what else is missing.
+  const row = await screen.findByRole("button", { name: "Wallet and pool, Conflux" });
+  expect(row).toHaveTextContent("Needs a Kryptex ID or a Bitcoin address, or your own wallet");
+  fireEvent.click(row);
+  expect(await screen.findByText("Needs lolMiner")).toBeInTheDocument();
+  expect(screen.getByText("Needs an NVIDIA or AMD graphics card")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Install/ })).toBeInTheDocument();
   // The own-wallet route is already selected, on the first listed pool.
   expect(screen.getByRole("radio", { name: "My CFX wallet" })).toHaveAttribute(
     "aria-checked",
     "true",
   );
-  expect(screen.getByRole("radio", { name: /Kryptex/ })).toHaveAttribute("aria-checked", "true");
+  expect(screen.getByRole("combobox", { name: "Pool" })).toHaveTextContent("Kryptex");
 });
 
-test("coins & wallets: a coin's sheet sets its own wallet and leaves it out of automatic", async () => {
+test("coins & wallets: a coin's row sets its own wallet, once valid, and leaves it out of automatic", async () => {
   const backend = installMockBackend({
     onboardingCompleted: true,
     wallet: VALID_WALLET,
@@ -373,16 +380,23 @@ test("coins & wallets: a coin's sheet sets its own wallet and leaves it out of a
   fireEvent.click(await screen.findByRole("button", { name: "Wallet and pool, Monero" }));
   fireEvent.click(await screen.findByRole("switch", { name: "Automatic mode may pick it" }));
   fireEvent.click(screen.getByRole("radio", { name: "My XMR wallet" }));
-  const input = screen.getByRole("textbox");
+  const input = screen.getByRole("textbox", { name: /Monero address/ });
   fireEvent.change(input, { target: { value: "4bad" } });
   expect(await screen.findByText(/Not a valid address/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  fireEvent.blur(input);
+  await waitFor(() => expect(backend.config.autoExclude).toEqual(["XMR"]));
+  expect(backend.config.coinWallets).toEqual({});
   const good = `4${"a".repeat(94)}`;
   fireEvent.change(input, { target: { value: good } });
   expect(await screen.findByText("Valid Monero address")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.blur(input);
   await waitFor(() => expect(backend.config.coinWallets).toEqual({ XMR: good }));
   expect(backend.config.autoExclude).toEqual(["XMR"]);
+  // The main payout again, then back to the wallet: the address wasn't lost.
+  fireEvent.click(screen.getByRole("radio", { name: "Main payout" }));
+  await waitFor(() => expect(backend.config.coinWallets).toEqual({}));
+  fireEvent.click(screen.getByRole("radio", { name: "My XMR wallet" }));
+  await waitFor(() => expect(backend.config.coinWallets).toEqual({ XMR: good }));
   // Its line follows: the own wallet with its pool, and that automatic skips it.
   expect(await screen.findByText(/Own wallet, .+ · left out of automatic/)).toBeInTheDocument();
 });
@@ -432,7 +446,7 @@ test("mode: while mining a change restarts the miner, so it is confirmed first; 
 test("onboarding: English, no language switch", async () => {
   installMockBackend();
   render(<App />);
-  await screen.findByText("Mine from your computer without becoming an expert");
+  await screen.findByText("Your hardware, at work when it pays.");
   expect(screen.queryByRole("radio", { name: "Italiano" })).not.toBeInTheDocument();
 });
 
@@ -537,4 +551,22 @@ test("a computer's settings apply at once; what restarts a running miner is aske
   act(() => useApp.getState().setPage("settings"));
   fireEvent.click(await screen.findByRole("radio", { name: /Light/ }));
   await waitFor(() => expect(backend.config.theme).toBe("light"));
+});
+
+test("the big figure's symbol changes the currency everywhere; the electricity bill keeps its own", async () => {
+  const backend = installMockBackend({ onboardingCompleted: true, demoMode: true });
+  backend.config.energy.pricePerKwh = 0.25;
+  render(<App />);
+  await home();
+  const symbol = await screen.findByRole("combobox", { name: /Currency: EUR/ });
+  await waitFor(() => expect(symbol).toBeEnabled());
+  fireEvent.keyDown(symbol, { key: "Enter" });
+  fireEvent.keyDown(await screen.findByRole("option", { name: /US dollar/ }), { key: "Enter" });
+  expect(await screen.findByRole("combobox", { name: /Currency: USD/ })).toBeInTheDocument();
+  expect(localStorage.getItem("erebor.currency")).toBe("USD");
+  act(() => useApp.getState().setPage("stats"));
+  expect(await screen.findByRole("combobox", { name: /Currency: USD/ })).toBeInTheDocument();
+  expect(backend.config.energy).toMatchObject({ currency: "EUR", pricePerKwh: 0.25 });
+  act(() => useApp.setState({ currency: null }));
+  localStorage.removeItem("erebor.currency");
 });
