@@ -192,6 +192,18 @@ For those who prefer the terminal.
 curl -fsSL https://raw.githubusercontent.com/samuelviviani/erebor/main/scripts/install.sh | sh
 ```
 
+`erebor` opens a live console, also over SSH: the same engine and the same figures as the app.
+
+<div align="center">
+
+<img src="docs/screenshots/terminal-console.png" alt="The Erebor console: net per day, hashrate, shares, temperature and the miner's log (simulated data)" width="820">
+
+<br><br>
+
+<img src="docs/screenshots/terminal-devices.png" alt="The console's Devices view: every computer with its state, speed, temperature and net per day (simulated data)" width="820">
+
+</div>
+
 ### Experience Erebor without mining.
 
 Explore the application with its built-in demo mode. No mining hardware or wallet required.

@@ -18,6 +18,8 @@ snows, only where nothing is written.
 
 ## 1 · This computer
 
+![The console on a computer mining Pearl (simulated data)](screenshots/terminal-console.png)
+
 ```text
  Erebor    1 This computer    2 Devices 13 ⚠3   3 Log                             v1.0.0
 
@@ -56,6 +58,8 @@ snows, only where nothing is written.
   which validates them like the app does.
 
 ## 2 · Devices
+
+![Every computer in one list, problems first (simulated data)](screenshots/terminal-devices.png)
 
 Every device in this installation's list, **problems first** (errors, then warnings), the
 same rows as `erebor status --all`:

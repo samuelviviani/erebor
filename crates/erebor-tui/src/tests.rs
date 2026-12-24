@@ -394,3 +394,137 @@ fn the_power_shown_is_the_mining_parts() {
         "{out}"
     );
 }
+
+/// What a screen shows, cell by cell: [symbol, colour, background, bold, reversed].
+fn cells(app: &App, w: u16, h: u16) -> Value {
+    let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+    t.draw(|f| draw(f, app)).unwrap();
+    let buf = t.backend().buffer();
+    let cell = |x, y| {
+        let c = &buf[(x, y)];
+        let on = |m| c.modifier.contains(m);
+        json!([
+            c.symbol(),
+            c.fg.to_string(),
+            c.bg.to_string(),
+            on(Modifier::BOLD),
+            on(Modifier::REVERSED)
+        ])
+    };
+    (0..h)
+        .map(|y| (0..w).map(|x| cell(x, y)).collect::<Value>())
+        .collect()
+}
+
+/// The console's pictures in the README and on the website, with the made-up computers of the
+/// app's own screenshots: `docs/screenshots/terminal.py` runs this and draws the cells.
+#[test]
+#[ignore = "writes the screenshots' cells to EREBOR_SHOTS"]
+fn screenshots() {
+    let mut s = running();
+    s.miner = Some(MinerSummary {
+        name: "SRBMiner-MULTI".into(),
+        version: Some("3.9.9".into()),
+        ..Default::default()
+    });
+    s.coin = "PRL".into();
+    s.coin_name = "Pearl".into();
+    s.algo = "pearlhash".into();
+    s.auto_coin = true;
+    s.pool = Some("prl.kryptex.network:7048".into());
+    s.hashrate = Some(1.26e14);
+    s.uptime_secs = 5 * 3600 + 12 * 60 + 8;
+    (s.accepted, s.rejected) = (412, 1);
+    s.cpu_temp_c = Some(48.0);
+    s.max_temp_c = Some(85.0);
+    s.power_w = Some(180.0);
+    s.power_source = "measured".into();
+    s.gpus = vec![GpuSummary {
+        name: "RTX 4070".into(),
+        temp_c: Some(61.0),
+        power_w: Some(180.0),
+        util_percent: Some(99.0),
+    }];
+    s.earnings = Some(EarningsSummary {
+        value_per_day: Some(1.42),
+        currency: "EUR".into(),
+        live: true,
+        energy_cost_per_day: Some(0.95),
+        net_per_day: Some(0.47),
+        ..Default::default()
+    });
+    let out = PathBuf::from(std::env::var("EREBOR_SHOTS").expect("EREBOR_SHOTS"));
+    let mut a = app_with(s);
+    // Its own data folder: the worker shown is never this computer's real name.
+    a.dir = out.join("data");
+    std::fs::create_dir_all(&a.dir).unwrap();
+    erebor_core::fleet::set_name(&a.dir, "gaming-pc").unwrap();
+    a.snow = None;
+    a.hash = (0..150)
+        .map(f64::from)
+        .map(|i| Some(1.26e14 + 2.2e11 * ((i / 9.0).sin() + 0.6 * (i / 3.7).cos())))
+        .collect();
+    a.logs = [
+        "13:28:41  Job received [2df26669] block height 161348",
+        "13:29:15  GPU0 share accepted [37ms] [pearlhash]",
+        "13:29:52  GPU0 share accepted [36ms] [pearlhash]",
+        "13:30:17  Job received [967a8f05] block height 161349",
+        "13:30:36  GPU0 share accepted [37ms] [pearlhash]",
+    ]
+    .map(String::from)
+    .to_vec();
+
+    let pc = |id: &str, name: &str, hardware: &str, extra: Value| {
+        let mut r = row(id, name, extra);
+        r.hardware = hardware.into();
+        r.simulated = true;
+        r
+    };
+    let mut d = app_with(running());
+    d.snow = None;
+    d.view = View::Devices;
+    d.devices.rows = vec![
+        pc(
+            "g",
+            "gaming-pc",
+            "RTX 4070",
+            json!({"hashrate": 1.26e14, "algo": "pearlhash", "coin": "PRL", "tempC": 61.0,
+                   "powerW": 180.0, "netDay": 0.47, "accepted": 412, "rejected": 1,
+                   "pool": "prl.kryptex.network:7048", "os": "Windows 11"}),
+        ),
+        pc(
+            "l",
+            "living-room",
+            "RTX 3070",
+            json!({"mining": "idle", "tempC": 41.0, "netDay": 0.34}),
+        ),
+        pc(
+            "m",
+            "This Mac",
+            "Apple M2",
+            json!({"hashrate": 2470.0, "algo": "rx/0", "coin": "XMR", "tempC": 66.0,
+                   "powerW": 45.0, "netDay": 0.02}),
+        ),
+        pc(
+            "w",
+            "workshop",
+            "RX 6700 XT",
+            json!({"conn": "unreachable", "mining": "idle",
+                   "issue": {"level": "err", "code": "conn", "value": null}}),
+        ),
+    ];
+    d.devices.overview = json!({"total": 4, "online": 3, "mining": 2, "powerW": 225.0,
+        "hashrate": [{"algo": "pearlhash", "hashrate": 1.26e14, "devices": 1},
+                     {"algo": "rx/0", "hashrate": 2470.0, "devices": 1}],
+        "money": [{"currency": "EUR", "netDay": 0.83}]});
+    d.devices.cursor = 1;
+
+    for (name, app, h) in [("console", &a, 32), ("devices", &d, 24)] {
+        println!("{}", render(app, 112, h));
+        std::fs::write(
+            out.join(format!("{name}.json")),
+            cells(app, 112, h).to_string(),
+        )
+        .unwrap();
+    }
+}

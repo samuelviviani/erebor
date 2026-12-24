@@ -191,6 +191,27 @@ fn random_token() -> String {
 pub type LogBuffer = Arc<Mutex<VecDeque<String>>>;
 pub type LineHook = Arc<dyn Fn(&str) + Send + Sync>;
 
+/// A miner's line without its terminal colours (SRBMiner writes them to a pipe too): the
+/// console drops the escape byte and would show the rest, `[1m[40m[32m`.
+fn plain(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            // ESC [ … letter; any other escape is ESC and one character.
+            '\u{1b}' => {
+                if chars.next() == Some('[') {
+                    chars.find(|c| ('@'..='~').contains(c));
+                }
+            }
+            '\t' => out.push(' '),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 pub fn spawn_log_reader<R: std::io::Read + Send + 'static>(
     src: R,
     buf: LogBuffer,
@@ -198,6 +219,7 @@ pub fn spawn_log_reader<R: std::io::Read + Send + 'static>(
 ) {
     std::thread::spawn(move || {
         for line in BufReader::new(src).lines().map_while(Result::ok) {
+            let line = plain(&line);
             if let Some(f) = &on_line {
                 f(&line);
             }
@@ -465,6 +487,18 @@ mod tests {
             gpu_power_limit_w: None,
             gpu_percent: 100,
         }
+    }
+
+    #[test]
+    fn log_lines_lose_their_terminal_colours() {
+        // As SRBMiner 3.9.9 writes it.
+        let line = "\u{1b}[0m[2026-12-24 14:09:15] \u{1b}[1m\u{1b}[40m\u{1b}[32mGPU0[t0] share accepted [   37ms] [pearlhash][0]\u{1b}[0m\r";
+        assert_eq!(
+            plain(line),
+            "[2026-12-24 14:09:15] GPU0[t0] share accepted [   37ms] [pearlhash][0]"
+        );
+        assert_eq!(plain("a\tb \u{1b}[38;5;12m─ è\u{1b}[m"), "a b ─ è");
+        assert_eq!(plain("cut \u{1b}[1"), "cut ");
     }
 
     #[test]

@@ -4,11 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-24
+
 Erebor is now for one thing: earning crypto with the graphics card of the computers you own. Nothing you use changes.
 
 - The first screen, the command line help, the installer and the documentation speak to people with a gaming PC or a desktop, not to mining farms.
 - New logo: a pickaxe cracking a mountain, white on black. While Erebor opens, it mines.
 - On a computer that only manages the others, the snow and the other animations no longer stand still.
+- The miner's log is readable again in the console, in `erebor logs` and in the app: SRBMiner's color codes (`[0m`, `[1m[40m[32m`) no longer show up in the text.
 - A computer with several graphics cards is a computer like the others: the "GPU rig" and "CPU rig" types are gone. Computers already in the list keep their history.
 - The code to pair a computer no longer comes with a QR for the phone app, and alerts are no longer pushed to phones through Expo: there is no phone app. Telegram and the webhook stay.
 - `erebor sim` and the demo show gaming PCs instead of rigs.
