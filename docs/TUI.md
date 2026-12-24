@@ -32,7 +32,7 @@ snows, only where nothing is written.
 ╭ Mining ────────────────────────────────╮╭ Hardware ─────────── stops above 85 °C ╮
 │ Shares    148 ✓  2 ✗  1.3% rejected    ││ Power  96 W                            │
 │ Pool      ● xmr.kryptex.network:7029   ││ CPU                 67 °C              │
-│ Worker    rig01                        ││ GPU 0  RTX 3070     58 °C  120 W  98%  │
+│ Worker    attic                        ││ GPU 0  RTX 3070     58 °C  120 W  98%  │
 │ Miner     XMRig 6.27.0                 ││                                        │
 │ CPU use   balanced · 50% of threads    ││                                        │
 ╰────────────────────────────────────────╯╰────────────────────────────────────────╯
@@ -68,11 +68,11 @@ same rows as `erebor status --all`:
  7.32 kH/s rx/0 ×3   193.50 TH/s pearlhash ×2
 
    NAME            KIND    STATE        HASHRATE     ALGO       TEMP  POWER   NET/DAY  ISSUE
-▌✓ rig-04          GPU rig ● offline    —            —          —     —       —        offline
-   rig-02          GPU rig ● mining     67.50 TH/s   pearlhash  86°C  118 W   0.18     hot 86 °C
-   rig-01          GPU rig ● mining     126.00 TH/s  pearlhash  61°C  160 W   0.47
-╭ rig-04 ────────────────────────────────────────────── 1 marked · sort: problems first ╮
-│ 10.0.0.21:7420 · GPU rig · —                                                          │
+▌✓ office          PC      ● offline    —            —          —     —       —        offline
+   gaming          PC      ● mining     67.50 TH/s   pearlhash  86°C  118 W   0.18     hot 86 °C
+   studio          PC      ● mining     126.00 TH/s  pearlhash  61°C  160 W   0.47
+╭ office ────────────────────────────────────────────── 1 marked · sort: problems first ╮
+│ 10.0.0.21:7420 · PC      · —                                                          │
 │ ✗ the device does not answer                                                          │
 ╰───────────────────────────────────────────────────────────────────────────────────────╯
 ```

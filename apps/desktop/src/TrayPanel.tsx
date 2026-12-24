@@ -357,8 +357,6 @@ function sortDevices(list: DeviceRow[]) {
 
 const KIND_ICON: Partial<Record<DeviceRow["kind"], LucideIcon>> = {
   server: Server,
-  gpu_rig: Server,
-  cpu_rig: Server,
 };
 
 function DeviceLine({ d, onOpen }: { d: DeviceRow; onOpen: () => void }) {

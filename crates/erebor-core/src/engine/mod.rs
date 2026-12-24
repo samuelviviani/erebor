@@ -732,12 +732,11 @@ impl Engine {
         });
     }
 
-    /// Push a problem to the user's phone, at most once per code every 10 minutes, on a
+    /// Send a problem to the user's channels (Telegram, webhook), at most once per code every 10 minutes, on a
     /// thread of its own (a slow server never stalls the engine).
     fn push(&mut self, code: &str, detail: Option<&str>) {
         let n = self.config.notify.clone();
-        let phones = crate::remote::push_tokens(&self.data_dir);
-        if phones.is_empty() && !notify::has_channels(&n) {
+        if !notify::has_channels(&n) {
             return;
         }
         // Only what needs the person: what Erebor fixes by itself stays in the app.
@@ -756,28 +755,19 @@ impl Engine {
         let event = serde_json::json!({"device": self.worker(), "code": code, "detail": detail});
         std::thread::spawn(move || {
             let _ = notify::send(&n, &title, &body, &event);
-            let _ = notify::expo(&phones, &title, &body);
         });
     }
 
-    /// Channels, paired phones, title and body of a test message; sent by the caller
+    /// Channels, title and body of a test message; sent by the caller
     /// outside the lock.
-    pub fn test_notify(
-        &self,
-    ) -> Result<(crate::config::Notify, Vec<String>, String, String), String> {
+    pub fn test_notify(&self) -> Result<(crate::config::Notify, String, String), String> {
         let n = &self.config.notify;
-        let phones = crate::remote::push_tokens(&self.data_dir);
-        if phones.is_empty() && !notify::has_channels(n) {
+        if !notify::has_channels(n) {
             return Err("notify_not_configured".into());
         }
         let (headline, body) =
             notify::message(&self.config.language, "test", None).unwrap_or_default();
-        Ok((
-            n.clone(),
-            phones,
-            format!("{} · {headline}", self.worker()),
-            body,
-        ))
+        Ok((n.clone(), format!("{} · {headline}", self.worker()), body))
     }
 
     /// Miners an antivirus took away: installed but the file is gone (quarantine), or

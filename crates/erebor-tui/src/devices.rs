@@ -242,7 +242,7 @@ fn code(v: Value) -> String {
     v.as_str().map_or_else(|| v.to_string(), str::to_string)
 }
 
-/// "restart: 11 done · 1 failed (rig-07: unreachable)".
+/// "restart: 11 done · 1 failed (office-pc: unreachable)".
 pub fn summary(action: &str, res: &[OpResult]) -> (String, bool) {
     let n = |s: &str| res.iter().filter(|r| r.state == s).count();
     let failed: Vec<&OpResult> = res
@@ -270,8 +270,6 @@ pub fn kind(k: DeviceKind) -> &'static str {
         DeviceKind::LocalPc => "this PC",
         DeviceKind::RemotePc => "PC",
         DeviceKind::Server => "server",
-        DeviceKind::GpuRig => "GPU rig",
-        DeviceKind::CpuRig => "CPU rig",
     }
 }
 
@@ -403,7 +401,7 @@ pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
                 Style::new().fg(DIM),
             ),
             Line::styled(
-                "   erebor sim --pair     a simulated farm to try it",
+                "   erebor sim --pair     simulated computers to try it",
                 Style::new().fg(DIM),
             ),
         ];

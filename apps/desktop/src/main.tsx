@@ -24,7 +24,7 @@ async function boot() {
           ? JSON.parse(cfg)
           : undefined,
       // ?demo: the site's screenshot set, a PC mining Pearl managed from this one.
-      // ?fleet: four computers with their own day (the design's); ?devices: the simulated fleet (offline server, losing rig…).
+      // ?fleet: four computers with their own day (the design's); ?devices: the simulated fleet (offline server, losing PC…).
       { devices: q.has("fleet") ? "fleet" : q.has("devices") ? true : demo ? "site" : false },
     );
     // ?page=coins opens a section directly, for screenshots.

@@ -266,6 +266,7 @@ export default function Onboarding() {
                 <h1 className="font-display text-[34px] leading-[1.12] font-bold tracking-tight">
                   {t("onb.tagline")}
                 </h1>
+                <p className="text-sm leading-relaxed text-muted">{t("onb.tagline.note")}</p>
                 <ul className="space-y-5 pt-1">
                   <Feature icon={Coins} name="coin" />
                   <Feature icon={TrendingUp} name="pays" />

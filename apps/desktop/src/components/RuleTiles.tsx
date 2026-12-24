@@ -117,7 +117,7 @@ function Rule({
   show: (value: number) => string;
 }) {
   const id = useId();
-  // One set elsewhere (the terminal, the phone) may not be among them.
+  // One set elsewhere (the terminal, another computer) may not be among them.
   const all = values.includes(value) ? values : [...values, value].sort((a, b) => a - b);
   return (
     <div className="flex h-[62px] items-center gap-3 pr-3 pl-3.5">

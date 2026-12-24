@@ -95,10 +95,10 @@ pub const MAIN: &[(&str, &str)] = &[
 /// `erebor advanced`, by topic.
 pub const ADVANCED: &[(&str, &[(&str, &str)])] = &[
     (
-        "Many devices",
+        "Several computers",
         &[
             ("agent", "The background process, pairing and controllers"),
-            ("sim", "A simulated farm to try all this without hardware"),
+            ("sim", "Simulated computers to try all this"),
         ],
     ),
     (
@@ -164,9 +164,9 @@ pub fn after_help() -> String {
         ("erebor coins set auto", "mine the most profitable coin"),
         ("erebor power eco", "quieter and cooler"),
         ("erebor status --all", "every device, problems included"),
-        ("erebor restart -d rig-01", "one computer, from here"),
-        ("erebor stop -d rig-07", "one device by name"),
-        ("erebor logs rig-07", "the miner log of another device"),
+        ("erebor restart -d gaming-pc", "one computer, from here"),
+        ("erebor stop -d office-pc", "one device by name"),
+        ("erebor logs office-pc", "the miner log of another device"),
         ("erebor status --json", "for scripts and monitoring"),
     ] {
         s += &format!(

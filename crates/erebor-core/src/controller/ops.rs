@@ -52,19 +52,6 @@ impl Fleet {
             .collect()
     }
 
-    /// Hand this phone's push token to every paired computer (`None`: take it back), so
-    /// each pushes its own problems here (`notify::expo`).
-    pub fn push_token(&self, token: Option<&str>) -> Vec<OpResult> {
-        let agents: Vec<DeviceRec> = self
-            .devices()
-            .into_iter()
-            .filter(|d| d.fingerprint.is_some())
-            .collect();
-        self.for_each(&agents, |d| {
-            self.agent_call(d, "push.register", &json!({ "token": token }))
-        })
-    }
-
     /// "start" | "stop" | "restart" on many devices.
     pub fn mining(&self, devs: &[DeviceRec], action: &str) -> Vec<OpResult> {
         let (pending, cmd) = match action {
@@ -135,7 +122,7 @@ impl Fleet {
     }
 
     /// A `fleet_*` command run by the device controller of agent `id` (an always-on
-    /// controller, e.g. a farm's on a headless box), as if it were this one.
+    /// controller, e.g. on a home server), as if it were this one.
     pub fn controller(&self, id: &str, cmd: &str, args: &Value) -> Result<Value, Value> {
         let d = self.device(id)?;
         if d.id == LOCAL_ID {

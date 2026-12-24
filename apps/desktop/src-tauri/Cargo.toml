@@ -3,7 +3,7 @@ name = "erebor-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Erebor desktop application"
+description = "Erebor desktop application: earn crypto with your GPU"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

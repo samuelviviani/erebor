@@ -1,5 +1,5 @@
 //! `erebor devices` and mining on other devices
-//! (`erebor start --device rig-01`). Same registry and certificate as the desktop
+//! (`erebor start --device gaming-pc`). Same registry and certificate as the desktop
 //! app (`<data dir>/controller.db`, `remote/`): devices paired in one show in the other.
 //! Each command connects, does its work and exits; nothing has to keep running.
 
@@ -95,8 +95,6 @@ fn kind_s(k: DeviceKind) -> &'static str {
         DeviceKind::LocalPc => "this PC",
         DeviceKind::RemotePc => "PC",
         DeviceKind::Server => "server",
-        DeviceKind::GpuRig => "GPU rig",
-        DeviceKind::CpuRig => "CPU rig",
     }
 }
 

@@ -3,7 +3,7 @@ name = "erebor-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Erebor command line: status, diagnostics, mining control, agent and TUI"
+description = "Erebor command line, earn crypto with your GPU: status, diagnostics, mining control, agent and TUI"
 
 [[bin]]
 name = "erebor"

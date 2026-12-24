@@ -78,7 +78,7 @@ const ROWS: {
   net: number;
 }[] = [
   {
-    name: "Rig",
+    name: "Desktop",
     says: "mines",
     runs: [
       ["PRL", 0, 9],
@@ -87,7 +87,7 @@ const ROWS: {
     net: 1.32,
   },
   {
-    name: "PC",
+    name: "Gaming PC",
     says: "whenFree",
     runs: [
       ["PRL", 0, 8.5],
@@ -96,7 +96,7 @@ const ROWS: {
     net: 0.46,
   },
   {
-    name: "Server",
+    name: "Mini PC",
     says: "unprofitable",
     runs: [
       ["XMR", 0, 8],

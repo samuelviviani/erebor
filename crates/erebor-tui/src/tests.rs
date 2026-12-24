@@ -191,7 +191,7 @@ fn formats() {
 
 fn row(id: &str, name: &str, extra: Value) -> erebor_core::controller::DeviceRow {
     let mut v = json!({
-        "id": id, "kind": "gpu_rig", "name": name, "address": "10.0.0.2:7420",
+        "id": id, "kind": "remote_pc", "name": name, "address": "10.0.0.2:7420",
         "conn": "online", "mining": "mining", "simulated": false,
         "hardware": "6× RTX 3070", "currency": "EUR", "accepted": 10, "rejected": 0,
         "powerMeasured": true,
@@ -203,7 +203,7 @@ fn row(id: &str, name: &str, extra: Value) -> erebor_core::controller::DeviceRow
     serde_json::from_value(v).unwrap()
 }
 
-fn farm() -> App {
+fn home() -> App {
     let mut a = app_with(running());
     a.view = View::Devices;
     a.devices.rows = vec![
@@ -236,7 +236,7 @@ fn names(a: &App) -> Vec<String> {
 
 #[test]
 fn devices_problems_first_then_sort_filter_and_marks() {
-    let mut a = farm();
+    let mut a = home();
     assert_eq!(names(&a), ["bravo", "charlie", "alpha"]);
     a.on_key(KeyCode::Char('o'), KeyModifiers::NONE); // name
     assert_eq!(names(&a), ["alpha", "bravo", "charlie"]);
@@ -265,7 +265,7 @@ fn devices_problems_first_then_sort_filter_and_marks() {
 
 #[test]
 fn bulk_stop_asks_first_and_any_other_key_cancels() {
-    let mut a = farm();
+    let mut a = home();
     a.on_key(KeyCode::Char('a'), KeyModifiers::NONE);
     a.on_key(KeyCode::Char('x'), KeyModifiers::NONE);
     assert!(a.devices.confirm.is_some());
@@ -277,7 +277,7 @@ fn bulk_stop_asks_first_and_any_other_key_cancels() {
 
 #[test]
 fn devices_view_renders_totals_issues_and_detail() {
-    let a = farm();
+    let a = home();
     for (w, h) in [(120, 30), (80, 24)] {
         let out = render(&a, w, h);
         for want in [
@@ -295,7 +295,7 @@ fn devices_view_renders_totals_issues_and_detail() {
             assert!(out.contains(want), "{w}x{h}: missing {want:?}\n{out}");
         }
     }
-    let mut a = farm();
+    let mut a = home();
     a.devices.rows.truncate(1);
     assert!(render(&a, 100, 30).contains("Only this computer so far"));
     render(&a, 10, 4);

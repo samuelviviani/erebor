@@ -426,7 +426,7 @@ pub struct CoinPoolChoice {
     pub backup: String,
 }
 
-/// Where problems are pushed: system notifications, paired phones, a Telegram
+/// Where problems are pushed: system notifications, a Telegram
 /// bot, a webhook (both empty: off).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

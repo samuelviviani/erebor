@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Cpu, Gpu, Monitor, Server } from "lucide-react";
+import { CircleCheck, CircleX, Monitor, Server } from "lucide-react";
 import { useEffect } from "react";
 import { type DeviceKind, type DeviceRow, type OpResult } from "../lib/api";
 import { useMoney } from "../lib/currency";
@@ -7,12 +7,10 @@ import { useApp } from "../lib/store";
 import { Button, Modal } from "./ui";
 import { everyVisible } from "../lib/visible";
 
-export const KIND_ICON: Record<DeviceKind, typeof Cpu> = {
+export const KIND_ICON: Record<DeviceKind, typeof Monitor> = {
   local_pc: Monitor,
   remote_pc: Monitor,
   server: Server,
-  gpu_rig: Gpu,
-  cpu_rig: Cpu,
 };
 
 /** Keep the device list fresh while a device page is open (every 3 s). */

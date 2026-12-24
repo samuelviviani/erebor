@@ -206,10 +206,9 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
             Ok(Value::Null)
         }
         "test_notify" => {
-            let (n, phones, title, body) = lock(e).test_notify().map_err(err)?;
+            let (n, title, body) = lock(e).test_notify().map_err(err)?;
             let event = serde_json::json!({"code": "test"});
             crate::notify::send(&n, &title, &body, &event)
-                .and_then(|_| crate::notify::expo(&phones, &title, &body))
                 .map(|_| Value::Null)
                 .map_err(err)
         }

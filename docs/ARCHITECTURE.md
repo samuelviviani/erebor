@@ -64,7 +64,7 @@ More: [CLI](CLI.md) · [Agent](AGENT.md) · [TUI](TUI.md)
 │ wallet    address validation (Kryptex, Monero, Bitcoin, …)    │
 │ config    JSON config, validation, atomic writes              │
 │ autostart start at login (LaunchAgent / XDG / Run key)        │
-│ notify    texts for system notifications and phone pushes     │
+│ notify    texts for system notifications, Telegram, webhook   │
 └───────────────────────────────────────────────────────────────┘
 ```
 
@@ -134,7 +134,7 @@ configs), `miner.pid`, `engine.lock`, `agent.sock`, `agent.log`.
 ## Multi-device
 
 ```text
- Desktop app ─┐                                     ┌─ erebor-agent (PC/server/rig) ── engine ── miners
+ Desktop app ─┐                                     ┌─ erebor-agent (your other PCs) ── engine ── miners
  erebor CLI  ─┼─ controller (Fleet) ── TLS 7420 ────┤
               │   controller.db, remote/ identity
               └─ this PC (in-process engine / local agent)

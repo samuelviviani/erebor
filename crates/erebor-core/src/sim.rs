@@ -3,7 +3,7 @@
 //! demo mode, where it lives in its own registry (`demo-fleet/`) and never mixes with real
 //! devices.
 //!
-//! Layout: 3 PCs, 2 GPU rigs, a server, and one agent paired and then shut down (offline).
+//! Layout: 5 PCs, a server, and one agent paired and then shut down (offline).
 
 use crate::controller::{DeviceKind, Fleet, LocalCall};
 use crate::engine::{self, Engine};
@@ -29,8 +29,8 @@ const AGENTS: [(&str, DeviceKind, bool); 7] = [
     ("sim-pc-1", DeviceKind::RemotePc, true),
     ("sim-pc-2", DeviceKind::RemotePc, false),
     ("sim-pc-3", DeviceKind::RemotePc, true),
-    ("sim-rig-1", DeviceKind::GpuRig, true),
-    ("sim-rig-2", DeviceKind::GpuRig, true),
+    ("sim-gaming-1", DeviceKind::RemotePc, true),
+    ("sim-gaming-2", DeviceKind::RemotePc, true),
     ("sim-server", DeviceKind::Server, false),
     ("sim-offline", DeviceKind::Server, false),
 ];

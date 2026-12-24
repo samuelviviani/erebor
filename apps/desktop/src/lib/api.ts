@@ -618,7 +618,7 @@ export const api = {
 
 // ---------- devices managed from here (crates/erebor-core/src/controller.rs) ----------
 
-export type DeviceKind = "local_pc" | "remote_pc" | "server" | "gpu_rig" | "cpu_rig";
+export type DeviceKind = "local_pc" | "remote_pc" | "server";
 export type Conn = "online" | "offline" | "connecting" | "unreachable" | "unauthorized";
 export type MiningState = "idle" | "starting" | "mining" | "stopping" | "error" | "maintenance";
 
@@ -753,9 +753,7 @@ export interface FleetHistory {
 }
 
 export const fleet = {
-  /** `qrSvg`: the code as a QR for Erebor Mobile (`erebor://pair?code=…`). */
-  pairThisComputer: () =>
-    call<{ code: string; expiresAt: number; qrSvg?: string | null }>("desktop_pair"),
+  pairThisComputer: () => call<{ code: string; expiresAt: number }>("desktop_pair"),
   list: () => call<FleetList>("fleet_list"),
   /** `address` empty: the code alone finds the computer, from any network. */
   addAgent: (address: string, code: string, kind?: DeviceKind) =>

@@ -2,20 +2,9 @@
 
 use super::*;
 
-/// What a computer is, from what it reports: two or more mining cards make a rig (the
-/// processor's own graphics don't count), a system without a desktop a server.
+/// What a computer is, from what it reports: without a desktop, a server.
 pub(super) fn kind_of(t: &crate::fleet::Telemetry) -> DeviceKind {
-    let cards = t
-        .gpus
-        .iter()
-        .filter(|g| {
-            g.vram_mb
-                .map_or(g.vendor.eq_ignore_ascii_case("nvidia"), |m| m >= 3000)
-        })
-        .count();
-    if cards >= 2 {
-        DeviceKind::GpuRig
-    } else if t.headless || t.os.to_lowercase().contains("server") {
+    if t.headless || t.os.to_lowercase().contains("server") {
         DeviceKind::Server
     } else {
         DeviceKind::RemotePc

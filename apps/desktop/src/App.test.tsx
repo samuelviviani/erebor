@@ -30,7 +30,7 @@ const next = () => fireEvent.click(screen.getByRole("button", { name: "Next" }))
 test("onboarding: a screen each, Kryptex ID, miner installed automatically, no fee prompt", async () => {
   const backend = installMockBackend();
   render(<App />);
-  await screen.findByText("Your hardware, at work when it pays.");
+  await screen.findByText("Earn crypto with your GPU.");
   expect(screen.queryByText(/of mining time supports the project/)).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   // Keys built from a prefix: a missing text would show its key.
@@ -75,7 +75,7 @@ test("onboarding: a screen each, Kryptex ID, miner installed automatically, no f
 test("onboarding: a Monero address mines Monero to that wallet", async () => {
   installMockBackend();
   render(<App />);
-  await screen.findByText("Your hardware, at work when it pays.");
+  await screen.findByText("Earn crypto with your GPU.");
   setUp();
   fireEvent.change(screen.getAllByRole("textbox")[0], {
     target: { value: VALID_WALLET },
@@ -262,7 +262,7 @@ test("help: question marks explain terms in plain words", async () => {
 test("onboarding: earnings can go straight to a Bitcoin wallet", async () => {
   const backend = installMockBackend();
   render(<App />);
-  await screen.findByText("Your hardware, at work when it pays.");
+  await screen.findByText("Earn crypto with your GPU.");
   setUp();
   // No service to pick: the address says where earnings go.
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
@@ -446,7 +446,7 @@ test("mode: while mining a change restarts the miner, so it is confirmed first; 
 test("onboarding: English, no language switch", async () => {
   installMockBackend();
   render(<App />);
-  await screen.findByText("Your hardware, at work when it pays.");
+  await screen.findByText("Earn crypto with your GPU.");
   expect(screen.queryByRole("radio", { name: "Italiano" })).not.toBeInTheDocument();
 });
 

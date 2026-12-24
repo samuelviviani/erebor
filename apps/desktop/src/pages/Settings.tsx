@@ -286,7 +286,7 @@ function Demo() {
 
 /**
  * Where problems are pushed: system notifications (sent by this app's notifier, also from
- * the tray), the phones paired with the computer, a Telegram bot and a webhook (the engine
+ * the tray), a Telegram bot and a webhook (the engine
  * and the device controller send those, also with no window open). "Test" sends on every
  * channel that is on. Another computer shown: its own channels.
  */
@@ -301,7 +301,7 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
     try {
       const desktop = n.desktop && !remote;
       if (desktop) await systemNotify(t("notify.test.title"), t("notify.test.body"));
-      // Paired phones: no phone is only an error when nothing else was sent.
+      // No Telegram or webhook is only an error when nothing else was sent.
       await (own ? ownApi : api).testNotify().catch((e) => {
         if (!desktop || errorText(e) !== "notify_not_configured") throw e;
       });

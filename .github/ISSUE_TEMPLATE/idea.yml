@@ -19,4 +19,4 @@ body:
     id: setup
     attributes:
       label: Your setup
-      description: Optional. How many computers or rigs, and which ones.
+      description: Optional. Your computers and their graphics cards.

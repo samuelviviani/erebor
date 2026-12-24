@@ -7,11 +7,11 @@
 
 <h1>Erebor</h1>
 
-<h3>Mining. Made simple.</h3>
+<h3>Earn crypto with your GPU.</h3>
 
 <p>
-Every machine. The coin that pays. Everything in one place.<br>
-A better way to manage cryptocurrency mining.
+Your graphics card sits idle most of the day. Erebor puts it to work.<br>
+It picks the coin, runs verified miners and shows what is left after electricity.
 </p>
 
 <p>
@@ -22,7 +22,7 @@ A better way to manage cryptocurrency mining.
 <a href="https://samuelviviani.com/erebor/docs/"><b>Documentation</b></a>
 </p>
 
-<sub>Windows · macOS · Linux</sub>
+<sub>NVIDIA and AMD · Windows and Linux · processor mining on macOS too</sub>
 
 <br>
 <br>
@@ -37,11 +37,11 @@ A better way to manage cryptocurrency mining.
 <br>
 <br>
 
-<h2>Less complexity. More control.</h2>
+<h2>Made for the computer you already own.</h2>
 
 <p>
-From your first mining session to your entire farm.<br>
-Erebor brings everything together in one thoughtfully designed experience.
+A gaming PC, a workstation, the desktop in the other room.<br>
+No special hardware, no account, no command line to learn.
 </p>
 
 </div>
@@ -54,18 +54,18 @@ Erebor brings everything together in one thoughtfully designed experience.
 
 ### Smart by design.
 
-Erebor understands your hardware and finds the most profitable eligible coin based on available market data and your electricity costs.
+Erebor recognises your graphics card and finds the most profitable coin it can mine, based on market data and your electricity costs.
 
 Choose automatically, or decide for yourself.
 
 </td>
 <td width="50%" valign="top">
 
-### Trust built in.
+### Out of your way.
 
-Every supported miner is downloaded from its official source and checked against a pinned SHA-256 hash before execution.
+Let it mine only while the computer is idle, only when it pays, or only at the hours you choose.
 
-Your hardware deserves software you can verify.
+Your games come first: pick how hard the card works, and stop whenever you like.
 
 </td>
 </tr>
@@ -81,11 +81,11 @@ With support for time-of-use tariffs, every detail matters.
 </td>
 <td width="50%" valign="top">
 
-### Together as one.
+### Trust built in.
 
-Connect computers, servers and mining rigs.
+Every supported miner is downloaded from its official source and checked against a pinned SHA-256 hash before execution.
 
-Monitor performance, manage settings and control your entire setup from a single application.
+Your computer deserves software you can verify.
 
 </td>
 </tr>
@@ -95,10 +95,10 @@ Monitor performance, manage settings and control your entire setup from a single
 
 <div align="center">
 
-<h2>Every machine. One clear view.</h2>
+<h2>More than one computer? One clear view.</h2>
 
 <p>
-Your entire mining setup, beautifully organised.
+Pair your other computers with a one-time code and follow them all from one place.
 </p>
 
 <picture>
@@ -107,11 +107,24 @@ Your entire mining setup, beautifully organised.
 </picture>
 
 <p>
-See hashrate, temperatures, power consumption and estimated earnings.<br>
-Manage a single machine or your entire fleet.
+See what each one earned, its speed, temperature and power.<br>
+Start and stop them from here, even away from home.
 </p>
 
 </div>
+
+<br>
+
+## What you need
+
+|                          | Mines with                  | Coins                   |
+| ------------------------ | --------------------------- | ----------------------- |
+| **Windows and Linux**    | NVIDIA or AMD graphics card | Pearl, Quantus, Conflux |
+| **Any supported system** | Processor (secondary)       | Monero                  |
+
+What a card can mine depends on its model and memory: Erebor shows it coin by coin. A processor usually earns much less than a graphics card. Graphics card mining is not available on macOS; a Mac can mine with its processor and manage your other computers.
+
+Already mining? Set your own wallet and pool for each coin, a backup pool, a custom stratum address and the card's power limit.
 
 <br>
 
@@ -132,7 +145,7 @@ Verified miner downloads, signed application updates and authenticated remote co
 You decide when to mine. Erebor monitors your hardware and automatically stops mining when configured thermal limits are exceeded.
 
 **Connected, on your terms.**  
-Pair your devices using a one-time code and manage them through secure connections, without relying on an Erebor cloud service.
+Pair your computers using a one-time code and manage them through secure connections, without relying on an Erebor cloud service.
 
 <br>
 

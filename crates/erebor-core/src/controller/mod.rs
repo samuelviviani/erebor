@@ -52,10 +52,11 @@ const COMPACT_SPAN: i64 = 900;
 #[serde(rename_all = "snake_case")]
 pub enum DeviceKind {
     LocalPc,
+    /// Up to 1.0.1 computers with several cards were `gpu_rig` (or `cpu_rig`): registries
+    /// and agents of those versions still say so.
+    #[serde(alias = "gpu_rig", alias = "cpu_rig")]
     RemotePc,
     Server,
-    GpuRig,
-    CpuRig,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

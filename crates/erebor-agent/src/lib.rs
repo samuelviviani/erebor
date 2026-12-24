@@ -225,7 +225,7 @@ fn run_until(data_dir: PathBuf, tx: Sender<()>, rx: Receiver<()>) -> Result<(), 
         Arc::new(move |c, a| erebor_core::rpc::call(&local_engine, c, a));
     let hub = Arc::new(erebor_core::sim::Hub::new(&data_dir, local));
     let fleet: ipc::FleetCall = Arc::new(move |c, a| hub.call(c, a));
-    // Paired controllers (a laptop, the phone) may drive it too, through `controller`.
+    // Paired controllers (e.g. a laptop) may drive it too, through `controller`.
     remote::server::provide_fleet(&data_dir, fleet.clone());
     let mut host = ipc::Host::new(engine.clone(), "agent", Some(tx));
     host.fleet = Some(fleet);

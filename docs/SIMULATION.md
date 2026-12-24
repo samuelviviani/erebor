@@ -1,19 +1,19 @@
 # Simulation
 
-Everything multi-device can be tried without hardware. Simulated devices are always flagged
+Managing several computers can be tried without having them. Simulated devices are always flagged
 (`simulated: true`, "Simulated" badge), and
 their data never mixes with real data: demo agents use the demo database.
 
 ## Demo mode in the app
 
 With demo mode on (first start → "Try demo mode", or the app's Settings → Demo mode), the
-Devices section shows a simulated infrastructure: the layout below, paired automatically,
+Devices section shows simulated computers: the layout below, paired automatically,
 with a week of made-up history so the charts and totals are populated, alerts included (the
 offline server). It lives in its own registry (`<data dir>/demo-fleet/`,
 recreated at every start) and never mixes with real devices: turning demo mode off shows the
 real list again, unchanged. Everything in it is marked "Simulated".
 
-## `erebor sim`: a whole infrastructure in one command
+## `erebor sim`: several computers in one command
 
 ```bash
 cargo build -p erebor-cli
@@ -25,13 +25,13 @@ target/debug/erebor devices
 
 It starts, on `127.0.0.1` (ports from `--base-port`, default 17420):
 
-| Name                 | What                                               |
-| -------------------- | -------------------------------------------------- |
-| sim-pc-1, sim-pc-3   | agents mining with the demo miner                  |
-| sim-pc-2             | agent, idle                                        |
-| sim-rig-1, sim-rig-2 | agents shown as GPU rigs, mining                   |
-| sim-server           | agent shown as a server, idle                      |
-| sim-offline          | agent paired and then shut down (offline handling) |
+| Name                       | What                                               |
+| -------------------------- | -------------------------------------------------- |
+| sim-pc-1, sim-pc-3         | agents mining with the demo miner                  |
+| sim-pc-2                   | agent, idle                                        |
+| sim-gaming-1, sim-gaming-2 | agents mining with the demo miner                  |
+| sim-server                 | agent shown as a server, idle                      |
+| sim-offline                | agent paired and then shut down (offline handling) |
 
 Without `--pair` it prints each agent's address and pairing code, to try the pairing flow by
 hand (`erebor devices add 127.0.0.1:17421 --code …`, or the app's Add device).

@@ -252,7 +252,7 @@ impl Engine {
     /// mines: another miner on this computer (they share the hardware and both slow down),
     /// and a graphics card held below its stock power by a limit Erebor didn't set (its own
     /// efficiency search and power limit are left alone). Shown while they last; each said
-    /// once a run, as a warning that also reaches the phone: remote agents have no screen.
+    /// once a run, as a warning that also reaches Telegram and the webhook: remote agents have no screen.
     pub(super) fn check_outside(&mut self) {
         if !self.is_active() {
             self.outside = Outside::default();
@@ -397,7 +397,7 @@ impl Engine {
     }
 
     /// Cards the miner keeps busy: an idle one (the processor's own graphics, a display
-    /// card) is not mining, and its heat or draw is not the rig's. All of them when no
+    /// card) is not mining, and its heat or draw is not the miner's. All of them when no
     /// card reports its load.
     // ponytail: load ≥ 50% as "mining"; map the miner's device ids if a busy idle card fools it.
     fn mining_gpus(&self) -> impl Iterator<Item = &crate::hardware::GpuLive> {

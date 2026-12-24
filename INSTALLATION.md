@@ -36,7 +36,7 @@ mining is not available on macOS.
 
 ## Agent for other computers
 
-To manage a computer, server or rig from Erebor Desktop: [Linux](docs/AGENT-LINUX.md) ·
+To manage another of your computers from Erebor Desktop: [Linux](docs/AGENT-LINUX.md) ·
 [Windows](docs/AGENT-WINDOWS.md) · [macOS](docs/AGENT.md#macos), then pair it
 ([Devices](docs/DEVICES.md)).
 

@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+Erebor is now for one thing: earning crypto with the graphics card of the computers you own. Nothing you use changes.
+
+- The first screen, the command line help, the installer and the documentation speak to people with a gaming PC or a desktop, not to mining farms.
+- A computer with several graphics cards is a computer like the others: the "GPU rig" and "CPU rig" types are gone. Computers already in the list keep their history.
+- The code to pair a computer no longer comes with a QR for the phone app, and alerts are no longer pushed to phones through Expo: there is no phone app. Telegram and the webhook stay.
+- `erebor sim` and the demo show gaming PCs instead of rigs.
+
 ## [1.0.1] - 2026-12-24
 
 - Mining no longer slows down while the app's window is open: the snow and the other endless animations rest while this computer mines (they shared the graphics card with the miner, and could halve its speed on a large screen).

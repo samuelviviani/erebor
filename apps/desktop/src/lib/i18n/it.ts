@@ -116,7 +116,7 @@ export const it = {
   "notify.test": "Prova",
   "notify.sent": "Notifica di prova inviata",
   "err.notify_not_configured":
-    "Attiva prima le notifiche desktop, configura Telegram o un webhook, o abbina un telefono",
+    "Attiva prima le notifiche desktop, oppure configura Telegram o un webhook",
   "err.telegram_token": "Telegram non riconosce il token del bot: ricopialo da @BotFather",
   "err.telegram_chat":
     "Telegram non trova quella chat: apri il bot, mandagli /start, poi controlla il chat ID",
@@ -217,18 +217,21 @@ export const it = {
     "Erebor è distribuito con la Business Source License 1.1: gratis fino a 10 dispositivi, ogni versione diventa open source (GPLv3) quattro anni dopo l'uscita. XMRig è un progetto separato con licenza GPLv3, scaricato dalle release ufficiali.",
   "settings.saved": "Impostazioni salvate",
 
-  "onb.tagline": "Il tuo hardware, al lavoro quando conviene.",
+  "onb.tagline": "Guadagna crypto con la tua GPU.",
+  "onb.tagline.note":
+    "Quanto guadagni dipende da scheda, elettricità e mercato: nulla è garantito.",
   "onb.pc.detect": "Riconosco il computer",
   "onb.pc.advice.gpu": "Erebor userà la scheda video, la scelta più redditizia.",
   "onb.pc.advice.gpuOff":
     "Questa scheda video non è ancora supportata su questo sistema: Erebor userà il processore.",
   "onb.pc.advice.gpuMonero":
     "Monero si mina con il processore. Con un ID Kryptex useresti anche la scheda video.",
-  "onb.pc.advice.cpu": "Nessuna scheda video adatta: Erebor userà il processore.",
+  "onb.pc.advice.cpu": "Nessuna scheda video adatta: Erebor userà il processore, che rende meno.",
   "onb.welcome.start": "Configura questo computer",
   "onb.welcome.devices": "Gestisci altri PC",
   "onb.feature.coin": "Sceglie la moneta per te",
-  "onb.feature.coin.body": "Confronta quelle adatte al tuo hardware e mina la più redditizia.",
+  "onb.feature.coin.body":
+    "Confronta quelle adatte alla tua scheda video e mina la più redditizia.",
   "onb.feature.pays": "Mina quando conviene",
   "onb.feature.pays.body":
     "Tiene conto della corrente e, se vuoi, aspetta che tu non usi il computer.",
@@ -527,7 +530,7 @@ export const it = {
   "confirm.wallet.body": "Vale per i prossimi guadagni: quelli già maturati restano dove sono.",
   "help.mode.title": "Modalità",
   "help.mode.body":
-    "Decide quanto lavora il processore. Eco: silenzioso, ideale mentre usi il computer. Bilanciata: il giusto compromesso. Prestazioni: guadagno massimo, ma più calore, consumo e rumore. Puoi cambiarla quando vuoi.",
+    "Decide quanto lavorano scheda video e processore. Eco: silenzioso, ideale mentre usi il computer. Bilanciata: il giusto compromesso. Prestazioni: guadagno massimo, ma più calore, consumo e rumore. Puoi cambiarla quando vuoi.",
   "wallet.ok.bitcoin":
     "Indirizzo Bitcoin valido: i guadagni arrivano direttamente sul tuo wallet tramite unMineable.",
   "wallet.ok.converted": "Indirizzo {c} valido: unMineable converte e paga in {c} sul tuo wallet.",
@@ -685,7 +688,6 @@ export const it = {
   "fleet.add.done": "Fatto",
   "fleet.add.own.title": "Collega questo computer",
   "fleet.add.own.action": "Mostra il mio codice",
-  "fleet.add.own.qr": "Inquadralo con l'app Erebor sul telefono",
   "fleet.add.own.label": "Codice di questo computer",
   "fleet.add.own.expires": "Scade tra {t} · vale una volta",
   "fleet.add.own.expired": "Codice scaduto",

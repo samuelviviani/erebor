@@ -112,7 +112,7 @@ export const en: Record<Key, string> = {
   "notify.test": "Test",
   "notify.sent": "Test notification sent",
   "err.notify_not_configured":
-    "Turn on desktop notifications, set up Telegram or a webhook, or pair a phone first",
+    "Turn on desktop notifications, or set up Telegram or a webhook first",
   "err.telegram_token": "Telegram doesn't recognise the bot token: copy it again from @BotFather",
   "err.telegram_chat":
     "Telegram can't find that chat: open your bot, send it /start, then check the chat ID",
@@ -210,19 +210,22 @@ export const en: Record<Key, string> = {
     "Erebor is distributed under the Business Source License 1.1: free on up to 10 devices, each version becomes open source (GPLv3) four years after its release. XMRig is a separate GPLv3 project, downloaded from its official releases.",
   "settings.saved": "Settings saved",
 
-  "onb.tagline": "Your hardware, at work when it pays.",
+  "onb.tagline": "Earn crypto with your GPU.",
+  "onb.tagline.note":
+    "What you earn depends on your card, electricity and the market: nothing is guaranteed.",
   "onb.pc.detect": "Detecting the computer",
   "onb.pc.advice.gpu": "Erebor will use the graphics card, the most profitable choice.",
   "onb.pc.advice.gpuOff":
     "This graphics card isn't supported on this system yet: Erebor will use the processor.",
   "onb.pc.advice.gpuMonero":
     "Monero is mined with the processor. With a Kryptex ID you'd use the graphics card too.",
-  "onb.pc.advice.cpu": "No suitable graphics card: Erebor will use the processor.",
+  "onb.pc.advice.cpu":
+    "No suitable graphics card: Erebor will use the processor, which earns less.",
   "onb.welcome.start": "Set up this computer",
   "onb.welcome.devices": "Manage other PCs",
   "onb.feature.coin": "It picks the coin for you",
   "onb.feature.coin.body":
-    "It compares the ones your hardware can mine and mines the most profitable.",
+    "It compares the ones your graphics card can mine and mines the most profitable.",
   "onb.feature.pays": "It mines when it pays",
   "onb.feature.pays.body":
     "It counts electricity and, if you like, waits until you're not using the computer.",
@@ -512,7 +515,7 @@ export const en: Record<Key, string> = {
   "confirm.wallet.body": "Applies to future earnings: what you already earned stays where it is.",
   "help.mode.title": "Mode",
   "help.mode.body":
-    "Decides how hard the processor works. Eco: quiet, ideal while you use the computer. Balanced: the right compromise. Performance: maximum earnings, but more heat, power use and noise. Change it whenever you like.",
+    "Decides how hard the graphics card and the processor work. Eco: quiet, ideal while you use the computer. Balanced: the right compromise. Performance: maximum earnings, but more heat, power use and noise. Change it whenever you like.",
   "wallet.ok.bitcoin":
     "Valid Bitcoin address: earnings go straight to your wallet through unMineable.",
   "wallet.ok.converted":
@@ -670,7 +673,6 @@ export const en: Record<Key, string> = {
   "fleet.add.done": "Done",
   "fleet.add.own.title": "Connect this computer",
   "fleet.add.own.action": "Show my code",
-  "fleet.add.own.qr": "Scan it with the Erebor app on your phone",
   "fleet.add.own.label": "This computer's code",
   "fleet.add.own.expires": "Expires in {t} · single use",
   "fleet.add.own.expired": "Code expired",

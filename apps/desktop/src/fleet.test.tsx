@@ -20,8 +20,8 @@ function showEvents() {
         {
           id: 9002,
           ts: now,
-          deviceId: "sim-rig-1",
-          deviceName: "sim-rig-1",
+          deviceId: "sim-gaming-1",
+          deviceName: "sim-gaming-1",
           level: "warning",
           code: "device_offline",
           detail: null,
@@ -90,7 +90,7 @@ test("home with devices: simulated ones flagged, offline said on its line, stop 
   // Why, and what can be done about it, beside the list.
   expect(await screen.findByText(/Check that it is on and online/)).toBeInTheDocument();
   expect(screen.getByText(/Simulated/)).toBeInTheDocument();
-  fireEvent.click(line("sim-rig-1"));
+  fireEvent.click(line("sim-gaming-1"));
   await waitFor(() => expect(useApp.getState().target).toBe("agent:rig1"));
 });
 
@@ -165,7 +165,7 @@ test("notifications are one list in a panel: each can be deleted, or all after a
   fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
   // Under the page only the problem, not the routine event.
   const urgent = screen.getByRole("region", { name: "Needs attention", hidden: true });
-  expect(urgent).toHaveTextContent("sim-rig-1 Went offline");
+  expect(urgent).toHaveTextContent("sim-gaming-1 Went offline");
   expect(urgent).not.toHaveTextContent("Device added");
   const del = await screen.findAllByRole("button", { name: /^Delete:/ });
   // No split between problems and the rest.

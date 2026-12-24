@@ -44,10 +44,8 @@ fn manages_agents_and_this_pc_together() {
     let (s2, code2) = agent(a2.path(), true);
     let (gw, code3) = agent(a3.path(), true);
 
-    let d1 = f
-        .add_agent(&s1.addr.to_string(), &code1, Some(DeviceKind::GpuRig))
-        .unwrap();
-    assert_eq!(d1.kind, DeviceKind::GpuRig);
+    let d1 = f.add_agent(&s1.addr.to_string(), &code1, None).unwrap();
+    assert_eq!(d1.kind, DeviceKind::RemotePc);
     let d2 = f.add_agent(&s2.addr.to_string(), &code2, None).unwrap();
     let _g = f
         .add_agent(&gw.addr.to_string(), &code3, Some(DeviceKind::Server))
@@ -229,7 +227,8 @@ fn a_registry_with_asics_groups_and_profiles_opens_without_them() {
     assert_eq!(devs.len(), 1);
     assert_eq!(
         (devs[0].id.as_str(), devs[0].kind),
-        ("agent:rig", DeviceKind::GpuRig)
+        ("agent:rig", DeviceKind::RemotePc),
+        "a rig is a computer like the others now"
     );
     let n: i64 = f
         .db()
@@ -248,33 +247,22 @@ fn a_registry_with_asics_groups_and_profiles_opens_without_them() {
 
 #[test]
 fn a_computer_says_what_it_is() {
-    let t = |vram: &[u64], os: &str, headless| crate::fleet::Telemetry {
-        gpus: vram
-            .iter()
-            .map(|m| crate::fleet::GpuTelemetry {
-                vram_mb: Some(*m),
-                ..Default::default()
-            })
-            .collect(),
+    let t = |os: &str, headless| crate::fleet::Telemetry {
         os: os.into(),
         headless,
         ..Default::default()
     };
     let kind = rows::kind_of;
-    assert_eq!(
-        kind(&t(&[8192, 12288], "Ubuntu 24.04", true)),
-        DeviceKind::GpuRig
-    );
-    // A card and the processor's own graphics: a PC, not a rig.
-    assert_eq!(
-        kind(&t(&[8192, 512], "Windows 11", false)),
-        DeviceKind::RemotePc
-    );
-    assert_eq!(kind(&t(&[], "Debian 13", true)), DeviceKind::Server);
-    assert_eq!(
-        kind(&t(&[], "Windows Server 2025", false)),
-        DeviceKind::Server
-    );
+    assert_eq!(kind(&t("Windows 11", false)), DeviceKind::RemotePc);
+    assert_eq!(kind(&t("Debian 13", true)), DeviceKind::Server);
+    assert_eq!(kind(&t("Windows Server 2025", false)), DeviceKind::Server);
+    // What agents up to 1.0.1 call a computer with several cards.
+    for old in ["gpu_rig", "cpu_rig"] {
+        assert_eq!(
+            serde_json::from_value::<DeviceKind>(json!(old)).unwrap(),
+            DeviceKind::RemotePc
+        );
+    }
 }
 
 /// Scale check, run on demand: `cargo test -p erebor-core --release -- --ignored load --nocapture`.
@@ -428,31 +416,27 @@ fn a_computers_price_comes_from_its_own_energy_settings() {
 }
 
 #[test]
-fn a_laptop_drives_the_farms_always_on_controller() {
-    let (laptop, farm, rig) = (
+fn a_laptop_drives_a_home_servers_controller() {
+    let (laptop, home, pc) = (
         tempfile::tempdir().unwrap(),
         tempfile::tempdir().unwrap(),
         tempfile::tempdir().unwrap(),
     );
-    // The farm's control box: an agent that also runs the device controller.
-    let (farm_server, farm_code) = agent(farm.path(), true);
-    let farm_fleet = Fleet::open(farm.path(), None).unwrap();
-    let (rig_server, rig_code) = agent(rig.path(), true);
-    farm_fleet
-        .add_agent(
-            &rig_server.addr.to_string(),
-            &rig_code,
-            Some(DeviceKind::GpuRig),
-        )
+    // The home server: an agent that also runs the device controller.
+    let (home_server, home_code) = agent(home.path(), true);
+    let home_fleet = Fleet::open(home.path(), None).unwrap();
+    let (pc_server, pc_code) = agent(pc.path(), true);
+    home_fleet
+        .add_agent(&pc_server.addr.to_string(), &pc_code, None)
         .unwrap();
-    let ff = farm_fleet.clone();
-    server::provide_fleet(farm.path(), Arc::new(move |c, a| call(&ff, c, a)));
+    let hf = home_fleet.clone();
+    server::provide_fleet(home.path(), Arc::new(move |c, a| call(&hf, c, a)));
 
     let f = controller(laptop.path());
     let box_ = f
         .add_agent(
-            &farm_server.addr.to_string(),
-            &farm_code,
+            &home_server.addr.to_string(),
+            &home_code,
             Some(DeviceKind::Server),
         )
         .unwrap();
@@ -464,10 +448,10 @@ fn a_laptop_drives_the_farms_always_on_controller() {
         )
     };
     let list = ctl("fleet_list", Value::Null).unwrap();
-    // The farm's devices, not the laptop's: its rig, and no row for the laptop.
+    // The server's computers, not the laptop's: its PC, and no row for the laptop.
     let devices = list["devices"].as_array().unwrap();
     assert!(
-        devices.iter().any(|d| d["kind"] == "gpu_rig"),
+        devices.iter().any(|d| d["kind"] == "remote_pc"),
         "{devices:?}"
     );
     assert!(devices.iter().all(|d| d["id"] != LOCAL_ID));

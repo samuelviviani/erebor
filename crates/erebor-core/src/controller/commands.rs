@@ -67,9 +67,6 @@ pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {
             .rename(&arg::<String>(args, "id")?, &arg::<String>(args, "name")?)
             .map(|_| Value::Null),
         "fleet_mining" => Ok(json!(f.mining(&ids()?, &arg::<String>(args, "action")?))),
-        "fleet_push" => Ok(json!(
-            f.push_token(arg::<Option<String>>(args, "token")?.as_deref())
-        )),
         "fleet_config" => f.config(&arg::<String>(args, "id")?),
         "fleet_set_config" => {
             f.set_config(&arg::<String>(args, "id")?, &arg::<Value>(args, "config")?)

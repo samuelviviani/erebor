@@ -122,13 +122,8 @@ impl Fleet {
             .enumerate()
             .filter(|(_, r)| r.simulated || r.id == LOCAL_ID)
         {
-            let rig = r.kind == DeviceKind::GpuRig;
             let h = r.hashrate.unwrap_or(2400.0);
-            let (p, t) = if rig {
-                (650.0, 62.0)
-            } else {
-                (r.power_w.unwrap_or(140.0), 58.0)
-            };
+            let (p, t) = (r.power_w.unwrap_or(140.0), 58.0);
             let algo = r.algo.clone().unwrap_or_else(|| "rx/0".into());
             let rev = r.revenue_day.unwrap_or(0.3);
             for i in 1..=(days * 86_400 / COMPACT_SPAN) {
@@ -145,7 +140,7 @@ impl Fleet {
                         r.id, ts, COMPACT_SPAN, algo,
                         (!resting).then_some(h * w),
                         (!resting).then_some(p * w),
-                        rig,
+                        r.power_measured,
                         t + 3.0 * x.sin() - if resting { 15.0 } else { 0.0 },
                         (!resting).then_some(rev * w),
                         (!resting).then_some(p * w * price),
@@ -208,8 +203,8 @@ impl Fleet {
     }
 
     /// Device problems to the Telegram bot and webhook, one message per burst: sent once
-    /// nothing new has come for 20 s, so a power cut that takes 50 machines offline is one
-    /// message, not 50. Not in demo mode.
+    /// nothing new has come for 20 s, so a power cut that takes every computer offline
+    /// is one message. Not in demo mode.
     pub(super) fn flush_outbox(&self) {
         let now = crate::now_unix();
         let batch = {

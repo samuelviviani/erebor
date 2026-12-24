@@ -119,8 +119,8 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
       }),
       row({
         id: SITE_PC.id,
-        name: "rig-01",
-        kind: "gpu_rig",
+        name: "gaming-pc",
+        kind: "remote_pc",
         simulated: false,
         address: "192.168.1.20:7420",
         mining: "mining",
@@ -208,8 +208,8 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
     devices.push(
       row({
         id: "agent:rig1",
-        name: "sim-rig-1",
-        kind: "gpu_rig",
+        name: "sim-gaming-1",
+        kind: "remote_pc",
         mining: "mining",
         hashrate: 2430,
         revenueDay: 0.31,

@@ -1,6 +1,6 @@
 //! Notifications for problems that need the person (warnings and errors Erebor can't
 //! fix by itself): the texts, shared by the desktop app's system notifications, the
-//! pushes to paired phones, the Telegram bot and the webhook the user may set up.
+//! Telegram bot and the webhook the user may set up.
 //! Outgoing only: nothing listens.
 
 use crate::config::Notify;
@@ -393,9 +393,6 @@ pub fn month_summary(
     Some(s)
 }
 
-/// Push to phones through Expo's push service (it forwards to Apple/Google). Only the
-/// title and body travel: the same short texts as the system notifications, no address or
-/// amount.
 /// A Telegram bot or a webhook is set up.
 pub fn has_channels(n: &Notify) -> bool {
     (!n.telegram_token.is_empty() && !n.telegram_chat.is_empty()) || !n.webhook.is_empty()
@@ -462,23 +459,6 @@ fn telegram_error(e: ureq::Error) -> String {
         }
         ureq::Error::Transport(_) => "telegram_unreachable".into(),
     }
-}
-
-pub fn expo(tokens: &[String], title: &str, body: &str) -> Result<(), String> {
-    if tokens.is_empty() {
-        return Ok(());
-    }
-    let msgs: Vec<_> = tokens
-        .iter()
-        .map(|to| serde_json::json!({"to": to, "title": title, "body": body, "sound": "default"}))
-        .collect();
-    ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(10))
-        .build()
-        .post("https://exp.host/--/api/v2/push/send")
-        .send_json(serde_json::Value::from(msgs))
-        .map(|_| ())
-        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

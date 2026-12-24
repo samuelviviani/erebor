@@ -1,42 +1,37 @@
 # Managing devices
 
-Erebor can mine on this computer **and** manage other computers, servers and mining
-rigs from one dashboard. Both work at the same time; the first-start choice ("Start
-mining" / "Manage devices") only decides the setup you see first and the main screen
-(Settings → Devices → Main screen switches it, nothing is lost).
+Erebor can mine on this computer **and** manage your other ones (the gaming PC, the
+desktop in the other room, a home server) from one place. Both work at the same time; the
+first-start choice ("Set up this computer" / "Manage other PCs") only decides the setup you
+see first.
 
 No account, no Erebor server: the desktop app (or the CLI) talks directly to each device.
 
 ```text
  Erebor Desktop / erebor CLI  (controller: registry, dashboard, alerts)
         │  TLS 1.3, mutual certificates pinned at pairing, port 7420
-        └──────────────► erebor-agent  (PC / server / rig: mines locally, keeps mining offline)
+        └──────────────► erebor-agent  (your other PCs: each mines locally, keeps mining offline)
 ```
 
-## Always-on controller (farms)
+## Alerts with the app closed
 
 The controller (registry, live state, samples, alerts and their messages) runs where Erebor
-runs. With the desktop app alone, that is while the app is open. For a farm, run it all the
-time on a box that stays on, usually a small Linux machine on the farm's network:
-
-Install the agent as a service ([AGENT-LINUX.md](AGENT-LINUX.md): `install-agent.sh`, systemd;
-[AGENT-WINDOWS.md](AGENT-WINDOWS.md)). The agent runs the engine and the controller; add the
-farm's machines with `erebor devices …` on the box, or from a laptop (below).
+runs. With the desktop app alone, that is while the app is open. If one of your computers is
+always on, such as a home server, it can watch the others all the time: install the agent
+there as a service ([AGENT-LINUX.md](AGENT-LINUX.md): `install-agent.sh`, systemd;
+[AGENT-WINDOWS.md](AGENT-WINDOWS.md)). The agent runs the engine and the controller; add
+the other computers with `erebor devices …` on it.
 
 - Alerts reach Telegram and a webhook from the agent itself (Settings → Notifications on that
-  box, or `erebor config set notify.telegramToken …`), one message per burst.
-- A desktop app on the same box uses the agent's controller instead of opening its own.
-- **From a laptop or phone:** pair the box as a computer (Devices → Add), then Settings →
-  Devices → _Devices managed by_ → the box. The Devices pages then show the farm, with
-  every action going through the box (TLS, mutual certificates, audit log on the box). The
-  box's registry export/import stays local.
+  computer, or `erebor config set notify.telegramToken …`), one message per burst.
+- A desktop app on the same computer uses the agent's controller instead of opening its own.
 
 ## Device types and states
 
-| Type                               | How Erebor reaches it                  |
-| ---------------------------------- | -------------------------------------- |
-| This computer                      | in-process (or its local agent)        |
-| Computer, Server, GPU rig, CPU rig | `erebor-agent` on that machine, paired |
+| Type                                                      | How Erebor reaches it                   |
+| --------------------------------------------------------- | --------------------------------------- |
+| This computer                                             | in-process (or its local agent)         |
+| Another computer (PC, or a server when it has no desktop) | `erebor-agent` on that computer, paired |
 
 Connection: `online`, `offline`, `connecting`, `unreachable` (wrong address or not an
 Erebor agent), `unauthorized` (not paired, or access revoked).
@@ -45,9 +40,8 @@ in progress).
 
 Values a device doesn't report are shown as "—" (`null` in JSON), never estimated.
 
-**Only managing other devices** (main screen "Devices" and this computer never set up for
-mining): the sections about mining here (Home, its coin, power and electricity,
-this PC's row) are hidden; Settings → Devices → "Set up mining here" brings them back.
+**Only managing other computers** (this one never set up for mining): this computer has no
+row on Home; Settings → Managed computers → "Mine on this computer" brings it back.
 **Demo mode** fills the Devices section with simulated devices and history
 ([Simulation](SIMULATION.md#demo-mode-in-the-app)).
 Simulated devices (demo agents) are always marked **Simulated**.
@@ -150,11 +144,11 @@ Controllers add nothing on top of what each computer's own engine does.
 erebor devices                      # totals + table (JSON with --json)
 erebor devices discover             # agents on this LAN
 erebor devices add --code CODE   # HOST before --code: by address
-erebor devices inspect rig-01
-erebor logs rig-01
-erebor devices rename ID NAME | remove rig-01
+erebor devices inspect gaming-pc
+erebor logs gaming-pc
+erebor devices rename ID NAME | remove gaming-pc
 erebor devices events
-erebor start --device rig-01 | stop -d rig-01 -d rig-02 | status --all
+erebor start --device gaming-pc | stop -d gaming-pc -d office-pc | status --all
 ```
 
 Exit codes: 0 ok · 1 failed · 2 usage · 3 local agent unreachable · 4 some devices failed.

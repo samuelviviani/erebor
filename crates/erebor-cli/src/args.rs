@@ -6,7 +6,7 @@ use super::*;
 #[command(
     name = "erebor",
     version,
-    about = "Erebor · mining on this computer and the other computers it manages",
+    about = "Erebor · earn crypto with your GPU, on this computer and the others you own",
     styles = ui::HELP,
     // Only the everyday commands (ui::MAIN); the rest is in `erebor advanced`.
     before_help = ui::main_help(),
@@ -115,14 +115,14 @@ pub(crate) enum Cmd {
         #[command(subcommand)]
         cmd: MinerCmd,
     },
-    /// Other computers, servers and rigs managed from here (pairing, state,
+    /// Your other computers, managed from here (pairing, state,
     /// events). Without a subcommand: the list.
     Devices {
         #[command(subcommand)]
         cmd: Option<fleet::DevicesCmd>,
     },
-    /// Run a simulated infrastructure (demo agents) to try device
-    /// management without hardware. Nothing mines. Ctrl-C stops it.
+    /// Run simulated computers (demo agents) to try managing several
+    /// without having them. Nothing mines. Ctrl-C stops it.
     Sim {
         /// Pair everything into this computer's device list (removed again on exit).
         #[arg(long)]

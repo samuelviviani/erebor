@@ -12,8 +12,8 @@ erebor start         # start mining; Erebor keeps running in the background afte
 erebor stop          # stop mining
 erebor status        # summary
 erebor status --all  # every managed device, one row each, problems included
-erebor restart -d rig-01           # the same commands act on other devices: -d NAME, --all
-erebor logs rig-07   # the miner log of another device (this computer: erebor logs -f)
+erebor restart -d gaming-pc        # the same commands act on other devices: -d NAME, --all
+erebor logs office-pc   # the miner log of another device (this computer: erebor logs -f)
 erebor power max     # full CPU and GPU (eco 25% · balanced 50%, default · max 100%); `erebor power` shows the level
 erebor service on    # always mine: Erebor and mining start with the computer (`off` to undo)
 erebor update        # install the latest signed release (it also does this by itself, see below)
@@ -182,7 +182,7 @@ Shared with the desktop app: `~/.local/share/org.erebor.desktop` (Linux),
 | `erebor demo on\|off`                                                   | Demo mode                                                                                                                                                                                                                               | ✓        |
 | `erebor miner install [xmrig\|srbminer\|lolminer]`                      | Download and verify the pinned miner                                                                                                                                                                                                    | ✓        |
 | `erebor config set name <NAME>`                                         | This computer's name, also on the pool (from the next mining start); `config get name` shows it                                                                                                                                         |          |
-| `erebor devices [list\|inspect\|discover\|add\|remove\|rename\|events]` | Other computers, servers and rigs ([DEVICES.md](DEVICES.md))                                                                                                                                                                            | ✓        |
+| `erebor devices [list\|inspect\|discover\|add\|remove\|rename\|events]` | Your other computers ([DEVICES.md](DEVICES.md))                                                                                                                                                                            | ✓        |
 | `erebor sim [--pair]`                                                   | Simulated infrastructure for testing ([SIMULATION.md](SIMULATION.md))                                                                                                                                                                   | ✓        |
 
 **Administrator rights** are asked for when a step needs them (a power limit on Linux with NVIDIA,

@@ -56,8 +56,8 @@
     "category": "Utility",
     "license": "BUSL-1.1",
     "licenseFile": "../../../LICENSE.md",
-    "shortDescription": "Mining manager: transparent, non-custodial, local-first.",
-    "longDescription": "Erebor manages mining on this computer and on the other PCs, rigs and ASICs you own, from one app. It never holds funds or private keys: the pool pays rewards straight to your own wallet.",
+    "shortDescription": "Earn crypto with your GPU: non-custodial, local-first.",
+    "longDescription": "Erebor puts your computer's NVIDIA or AMD graphics card to work, only while you are not using it if you like: it picks the coin, runs verified miners and shows an estimate of what is left after electricity, on this computer and the others you own. Earnings are not guaranteed. It never holds funds or private keys: the pool pays rewards straight to your own wallet.",
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",
