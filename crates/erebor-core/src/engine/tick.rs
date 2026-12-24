@@ -326,6 +326,12 @@ impl Engine {
         };
     }
 
+    /// Forget what slowed mining down and look again once the readings have settled.
+    pub(super) fn recheck_outside(&mut self) {
+        self.outside = Outside::default();
+        self.outside_at = Instant::now().checked_sub(OUTSIDE_POLL - OUTSIDE_SETTLE);
+    }
+
     fn check_temperature(&mut self) {
         let Some(t) = self.live.max_temp_c() else {
             self.hot_ticks = 0;

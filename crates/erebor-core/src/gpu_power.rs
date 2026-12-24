@@ -15,11 +15,13 @@ use std::path::Path;
 pub const HELPER: &str = "/usr/local/libexec/erebor-gpu-power";
 
 /// Run as root with the user name as `$1` (never pasted into the script): writes the
-/// helper and the rule, the rule checked by `visudo` before it takes effect.
+/// helper and the rule, the rule checked by `visudo` before it takes effect. In sudoers the
+/// last match wins and files are read in name order: `zz-` keeps a user's own "ALL" rule
+/// from asking the password again (up to 1.0.0 the file had no prefix).
 const INSTALL: &str = r#"set -eu
 u="$1"
 h=/usr/local/libexec/erebor-gpu-power
-s=/etc/sudoers.d/erebor-gpu-power
+s=/etc/sudoers.d/zz-erebor-gpu-power
 mkdir -p /usr/local/libexec
 cat > "$h.tmp" <<'HELPER'
 #!/bin/sh
@@ -44,6 +46,7 @@ printf '%s ALL=(root) NOPASSWD: %s\n' "$u" "$h" > "$s.tmp"
 chmod 0440 "$s.tmp"
 if command -v visudo >/dev/null 2>&1; then visudo -cf "$s.tmp" >/dev/null; fi
 mv "$s.tmp" "$s"
+rm -f /etc/sudoers.d/erebor-gpu-power
 "#;
 
 /// A plain Unix user name: the only outside value that reaches the install, as `$1`.
@@ -63,14 +66,16 @@ fn user() -> Result<String, String> {
         .ok_or_else(|| "gpu_power_user".into())
 }
 
-/// Whether Erebor may set the limit itself (Linux, after `allow`).
+/// Whether Erebor may set the limit itself (Linux, after `allow`). Runs the helper without
+/// arguments (it changes nothing and exits 2): `sudo -l` also says yes to a rule that would
+/// ask the password, and without `-k` a password just typed in this terminal hides it.
 pub fn allowed() -> bool {
     cfg!(target_os = "linux")
         && Path::new(HELPER).exists()
         && crate::command("sudo")
-            .args(["-n", "-l", HELPER])
+            .args(["-k", "-n", HELPER])
             .output()
-            .is_ok_and(|o| o.status.success())
+            .is_ok_and(|o| o.status.code() == Some(2))
 }
 
 /// Whether a power limit has no effect on these cards until the user allows Erebor to set
@@ -104,7 +109,9 @@ pub fn allow(prompt: &str) -> Result<(), String> {
     }
     .map_err(|e| e.to_string())?;
     match status.code() {
-        Some(0) => Ok(()),
+        // Another rule on this computer may still win over Erebor's: said now, not as a
+        // limit that is ignored later.
+        Some(0) if allowed() => Ok(()),
         // pkexec: 126 the window was dismissed, 127 not authorised.
         Some(126 | 127) => Err("cancelled".into()),
         _ => Err("gpu_power_allow_failed".into()),
@@ -180,6 +187,9 @@ mod tests {
         assert!(INSTALL.contains("ALL=(root) NOPASSWD: %s"));
         assert!(INSTALL.contains("''|*[!0-9]*) echo"));
         assert!(INSTALL.contains("visudo -cf"));
+        // `allowed` tells "it ran" (2) from "sudo refused" (1); the rule is read last.
+        assert!(INSTALL.contains("exit 2 ;;"));
+        assert!(INSTALL.contains("s=/etc/sudoers.d/zz-erebor-gpu-power"));
         // The name comes in as an argument, never as script text.
         assert!(INSTALL.contains("u=\"$1\""));
     }

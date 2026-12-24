@@ -271,7 +271,7 @@ impl Engine {
         self.miner = Some(miner);
         self.state = RunState::Running;
         // A new run checks (and says) what slows it down afresh.
-        self.outside_at = None;
+        self.recheck_outside();
         self.outside_said = (false, false, false);
         self.error = None;
         self.last_tick = Some(Instant::now());

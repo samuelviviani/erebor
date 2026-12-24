@@ -52,6 +52,20 @@ export function useOwnMines() {
   return useApp((s) => minesHere(s.target == null ? s.config : s.ownConfig));
 }
 
+/**
+ * Whether this computer is at work (mining, measuring), whichever computer is shown; also
+ * true until known. The window shares its graphics card with the miner: an endless
+ * animation repaints at every frame and can halve the speed, so then they rest
+ * (`data-working` in index.css).
+ */
+export function ownWorks({ target, status, fleet }: Pick<AppStore, "target" | "status" | "fleet">) {
+  if (target != null)
+    return (fleet?.devices.find((d) => d.id === "local")?.mining ?? "mining") === "mining";
+  if (!status) return true;
+  const { state, job } = status;
+  return state === "running" || (!!job && !job.done && job.kind !== "install");
+}
+
 /** The pages show another computer (picked on Home). */
 export const useRemote = () => useApp((s) => s.target != null);
 

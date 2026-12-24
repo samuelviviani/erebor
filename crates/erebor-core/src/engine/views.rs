@@ -172,7 +172,7 @@ impl Engine {
         if e.is_active() && e.coin.device == Device::Gpu && !cfg!(windows) {
             e.apply_driver_limit();
         }
-        e.outside_at = None;
+        e.recheck_outside();
         Ok(())
     }
 

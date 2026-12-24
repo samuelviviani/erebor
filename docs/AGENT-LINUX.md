@@ -69,8 +69,12 @@ erebor gpu allow
 ```
 
 It asks your password and installs `/usr/local/libexec/erebor-gpu-power` (it can only set
-the cards' power limit) and `/etc/sudoers.d/erebor-gpu-power` (lets your user run just
+the cards' power limit) and `/etc/sudoers.d/zz-erebor-gpu-power` (lets your user run just
 that, without a password). Delete both files to take the permission back.
+
+This is for the per-user service and the app. The system service above is hardened with
+`NoNewPrivileges`, so it can't use sudo at all: there, set the limit at boot with a root
+unit that runs `nvidia-smi -pl <watts>`.
 
 ## Uninstall
 

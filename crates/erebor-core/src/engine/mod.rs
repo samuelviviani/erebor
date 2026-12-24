@@ -54,6 +54,9 @@ const SWITCH_GAIN: f64 = 0.10;
 const ECON_STEADY: Duration = Duration::from_secs(180);
 const IDLE_POLL: Duration = Duration::from_secs(5);
 const OUTSIDE_POLL: Duration = Duration::from_secs(60);
+/// How long after a run starts (or a limit is set) that check waits: the card's readings
+/// lag a few seconds, and the limit just replaced would pass for one the driver refused.
+const OUTSIDE_SETTLE: Duration = Duration::from_secs(15);
 
 /// What outside Erebor slows its mining down: other miners on this computer ("name
 /// (pid)"), a graphics card held below its stock power by someone else (limit, stock W),

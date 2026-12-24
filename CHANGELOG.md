@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-24
+
+- Mining no longer slows down while the app's window is open: the snow and the other endless animations rest while this computer mines (they shared the graphics card with the miner, and could halve its speed on a large screen).
+- No more false "limit not applied" warning right after changing the graphics card's power limit: the card's old reading was compared with the new limit.
+- Linux: the graphics card's power limit is applied also where another sudo rule asks for the password (Erebor's rule is now read last), and Erebor asks for permission again when the one it has does not work. Run `erebor gpu allow` once more on a computer where the limit was ignored.
+
 ## [1.0.0] - 2026-12-24
 
 The first stable release: a new app and console, fewer things that do more, and no feature that was never tried on real hardware. ASICs are no longer supported.

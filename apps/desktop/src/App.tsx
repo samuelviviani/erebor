@@ -11,6 +11,7 @@ import {
   minesHere,
   useApp,
   useAppPick,
+  ownWorks,
   useResolvedTheme,
   type Page,
   type Place,
@@ -53,6 +54,11 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     document.documentElement.lang = config?.language ?? "en";
   }, [theme, config?.language]);
+
+  const working = useApp(ownWorks);
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-working", working);
+  }, [working]);
 
   // Another computer's alerts arrive as device events (useFleetAlerts): new baseline.
   useEffect(() => {

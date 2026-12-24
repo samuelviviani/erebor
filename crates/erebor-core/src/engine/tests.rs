@@ -787,6 +787,10 @@ fn a_limit_allowed_while_mining_is_set_without_a_restart() {
         power_limit_w: Some(200.0),
         ..Default::default()
     }];
+    // Just started: the reading may still be the one from before the limit.
+    e.check_outside();
+    assert_eq!(e.status().outside.gpu_limit_ignored, None);
+    e.outside_at = None;
     e.check_outside();
     assert_eq!(e.status().outside.gpu_limit_ignored, Some((160.0, 200.0)));
     // `erebor gpu allow` from a terminal: the next check applies it.
@@ -1397,6 +1401,7 @@ fn another_miner_and_a_capped_card_are_shown_and_said_once_a_run() {
         power_stock_w: Some(200.0),
         ..Default::default()
     }];
+    e.outside_at = None;
     e.check_outside();
     assert_eq!(
         e.status().outside.other_miners,

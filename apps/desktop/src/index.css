@@ -659,6 +659,22 @@ a[href] {
   }
 }
 
+/* This computer is mining: nothing moves endlessly, the graphics card is the miner's
+   (`ownWorks` in lib/store.ts). The snow hangs still. A new `infinite` goes here too. */
+:root[data-working] {
+  .snowfall > span {
+    animation-play-state: paused;
+  }
+  .payout-wire::after,
+  .coin-flow,
+  .bar-live > [data-slot="progress-indicator"] {
+    animation: none;
+  }
+  .payout-wire::after {
+    left: calc(50% - 4px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
