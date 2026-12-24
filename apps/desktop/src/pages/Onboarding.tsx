@@ -11,7 +11,8 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CoinIcon } from "../components/CoinIcon";
 import { CurrencyPicker } from "../components/Currency";
-import { Logo, moveWindow } from "../components/Layout";
+import { moveWindow } from "../components/Layout";
+import { Logo } from "../components/Logo";
 import { LevelPicker, RunButton, type Level } from "../components/MiningControls";
 import { ComputerStage, DayStage, PayoutStage, PlanStage } from "../components/OnboardingStage";
 import { payoutCoin } from "../components/PayoutCard";

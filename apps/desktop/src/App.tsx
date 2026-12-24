@@ -1,7 +1,8 @@
 import { listen } from "@tauri-apps/api/event";
 import { Skeleton } from "./components/shadcn/skeleton";
 import { Component, Suspense, useEffect, useRef, type ReactNode } from "react";
-import { Layout, Logo } from "./components/Layout";
+import { Layout } from "./components/Layout";
+import { Logo } from "./components/Logo";
 import { Button } from "./components/ui";
 import { alertText } from "./lib/alerts";
 import { translateError, useLang, useT } from "./lib/i18n";

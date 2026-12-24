@@ -3,7 +3,7 @@ import { FlaskConical, Settings2 } from "lucide-react";
 import { useEffect, type MouseEvent, type ReactNode } from "react";
 import { inApp } from "../lib/api";
 import { useT } from "../lib/i18n";
-import { useApp, useResolvedTheme, type Place } from "../lib/store";
+import { useApp, type Place } from "../lib/store";
 import { IS_MAC } from "../lib/utils";
 import { Attention } from "./Attention";
 import { NotificationsMenu } from "./Notifications";
@@ -19,12 +19,6 @@ const MOD = IS_MAC ? "⌘" : "Ctrl+";
 /** The computer the pages show, as its fleet row (this one: id "local"). */
 export function useShown() {
   return useApp((s) => s.fleet?.devices.find((d) => d.id === (s.target ?? "local")));
-}
-
-export function Logo({ className }: { className?: string }) {
-  // Cream ink on the dark theme, navy ink on the light one (brand/erebor-mark-*.svg).
-  const theme = useResolvedTheme();
-  return <img src={`/logo-${theme}.svg`} alt="" aria-hidden className={className} />;
 }
 
 /** ⌘1 and ⌘2 open the places, ⌘, the settings (Ctrl on Windows and Linux). */

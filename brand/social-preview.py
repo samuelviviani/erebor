@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 W, H = 1280, 640
-BG, GOLD, INK, MUTED = (7, 8, 10), (230, 169, 60), (244, 244, 245), (150, 150, 158)
+BG, GLOW, INK, MUTED = (13, 16, 21), (110, 130, 165), (244, 244, 245), (150, 150, 158)
 FONT = "/System/Library/Fonts/HelveticaNeue.ttc"
 
 
@@ -25,7 +25,7 @@ def font(size: int, bold: bool) -> ImageFont.FreeTypeFont:
 
 im = Image.new("RGBA", (W, H), BG)
 glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-ImageDraw.Draw(glow).ellipse((-160, -220, 620, 560), fill=(*GOLD, 46))
+ImageDraw.Draw(glow).ellipse((-160, -220, 620, 560), fill=(*GLOW, 46))
 im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(140)))
 
 # The app, cropped by the right edge, with rounded corners and a hairline border.
@@ -43,6 +43,6 @@ d = ImageDraw.Draw(im)
 d.text((80, 290), "Erebor", font=font(96, True), fill=INK)
 d.text((84, 408), "Earn crypto", font=font(34, False), fill=MUTED)
 d.text((84, 450), "with your GPU.", font=font(34, False), fill=MUTED)
-d.text((84, 530), "Local-first  ·  Non-custodial  ·  No account", font=font(22, False), fill=GOLD)
+d.text((84, 530), "Local-first  ·  Non-custodial  ·  No account", font=font(22, False), fill=MUTED)
 
 im.convert("RGB").save(ROOT / "brand/social-preview.png", optimize=True)

@@ -59,8 +59,9 @@ export function useOwnMines() {
  * (`data-working` in index.css).
  */
 export function ownWorks({ target, status, fleet }: Pick<AppStore, "target" | "status" | "fleet">) {
+  // No row of its own in the list: it only manages the others.
   if (target != null)
-    return (fleet?.devices.find((d) => d.id === "local")?.mining ?? "mining") === "mining";
+    return !fleet || fleet.devices.find((d) => d.id === "local")?.mining === "mining";
   if (!status) return true;
   const { state, job } = status;
   return state === "running" || (!!job && !job.done && job.kind !== "install");

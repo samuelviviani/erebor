@@ -17,4 +17,8 @@ test("endless animations rest while this computer works, whichever is shown", ()
     s({ target: "x", status: { state: "running" }, fleet: { devices: [{ id: "local", mining }] } });
   expect(ownWorks(shown("mining"))).toBe(true);
   expect(ownWorks(shown("stopped"))).toBe(false);
+  expect(ownWorks(s({ target: "x" }))).toBe(true); // the list isn't here yet
+  // It only manages the others: the engine leaves its row out, and it never mines.
+  const others = { devices: [{ id: "x", mining: "mining" }] };
+  expect(ownWorks(s({ target: "x", fleet: others }))).toBe(false);
 });

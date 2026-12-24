@@ -610,16 +610,138 @@ a[href] {
   }
 }
 
-/* The launch window's logo breathes while Erebor loads or updates. */
-@keyframes splash-logo {
-  50% {
-    transform: scale(1.06);
-    opacity: 0.8;
+/* The launch window's logo at work (MiningLogo): a blow every 1.2 s, landing at 46%. The crack
+   follows three blows, then the rock is whole again. Without motion it is the plain logo. */
+@media (prefers-reduced-motion: no-preference) {
+  .mine {
+    --blow: 1.2s;
+  }
+  .mine-pick {
+    animation: mine-pick var(--blow) infinite;
+  }
+  .mine-rock {
+    animation: mine-rock var(--blow) infinite;
+  }
+  .mine-spark {
+    stroke-dasharray: 1 2;
+    animation: mine-spark var(--blow) infinite;
+  }
+  .mine-chip {
+    opacity: 0;
+    animation: mine-chip var(--blow) infinite;
+  }
+  .mine-crack {
+    stroke-dasharray: 1 2;
+    animation: mine-crack calc(var(--blow) * 3) infinite;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .splash-logo {
-    animation: splash-logo 1.8s var(--ease) infinite;
+/* Turns around the hand, at the end of the handle (0, 560): raised, down hard, a short rebound. */
+@keyframes mine-pick {
+  0%,
+  100% {
+    transform: translateY(560px) rotate(-14deg) translateY(-560px);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+  }
+  30% {
+    transform: translateY(560px) rotate(-44deg) translateY(-560px);
+    animation-timing-function: cubic-bezier(0.7, 0, 1, 0.7);
+  }
+  46%,
+  54% {
+    transform: translateY(560px) rotate(0deg) translateY(-560px);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+}
+@keyframes mine-rock {
+  0%,
+  46%,
+  64%,
+  100% {
+    transform: none;
+  }
+  49% {
+    transform: translate(8px, 16px);
+  }
+  54% {
+    transform: translate(-6px, -5px);
+  }
+  59% {
+    transform: translate(3px, 2px);
+  }
+}
+/* Shoots out from the blow, then its tail follows. */
+@keyframes mine-spark {
+  0%,
+  46% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+    animation-timing-function: step-end;
+  }
+  46.1% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+    animation-timing-function: ease-out;
+  }
+  56% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  76%,
+  100% {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+@keyframes mine-chip {
+  0%,
+  46% {
+    transform: none;
+    opacity: 0;
+    animation-timing-function: step-end;
+  }
+  46.1% {
+    transform: none;
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.1, 0.7, 0.4, 1);
+  }
+  66% {
+    transform: translate(var(--x), var(--y)) rotate(var(--spin));
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6);
+  }
+  88%,
+  100% {
+    transform: translate(calc(var(--x) * 1.25), calc(var(--y) + 260px))
+      rotate(calc(var(--spin) * 1.6)) scale(0.4);
+    opacity: 0;
+  }
+}
+/* The blows land at 15.3%, 48.7% and 82% of the three. */
+@keyframes mine-crack {
+  0%,
+  15.3% {
+    stroke-dashoffset: 1.1;
+  }
+  18%,
+  48.7% {
+    stroke-dashoffset: 0.68;
+  }
+  51.4%,
+  82% {
+    stroke-dashoffset: 0.36;
+  }
+  84.7%,
+  95% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  99.9% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  100% {
+    stroke-dashoffset: 1.1;
+    opacity: 0;
   }
 }
 

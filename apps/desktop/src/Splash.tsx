@@ -1,14 +1,14 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { useEffect, useState } from "react";
-import { Logo } from "./components/Layout";
+import { MiningLogo } from "./components/Logo";
 import { Snowfall } from "./components/Snow";
 import { Progress } from "./components/shadcn/progress";
 import { checkWithin, download } from "./components/Updater";
 import { inApp, launchReady, own } from "./lib/api";
 import { useT } from "./lib/i18n";
 import type { Key } from "./lib/i18n/it";
-import { useApp, useResolvedTheme } from "./lib/store";
+import { useApp } from "./lib/store";
 
 /** How long launch waits for GitHub before opening Erebor anyway. */
 const CHECK_MS = 6000;
@@ -21,7 +21,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let started = false; // StrictMode runs effects twice in development
 
 /**
- * The small window Erebor opens with, like Discord's: logo, one status line, a bar. It
+ * The small window Erebor opens with, like Discord's: the pickaxe at work, one status line, a bar. It
  * looks for an update and applies it (then Erebor restarts into it again); otherwise it
  * waits for the main window, loading hidden meanwhile, to have its data, then closes and
  * main.rs shows it (`launch_ready`).
@@ -29,15 +29,14 @@ let started = false; // StrictMode runs effects twice in development
  */
 export default function Splash() {
   const t = useT();
-  const theme = useResolvedTheme();
   const [line, setLine] = useState<{ key: Key; v?: string }>({
     key: "update.checking",
   });
   const [progress, setProgress] = useState<number | null>(null);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    document.documentElement.dataset.theme = "dark"; // like the app's icon, whatever the theme
+  }, []);
 
   useEffect(() => {
     if (!inApp() || started) return;
@@ -47,7 +46,7 @@ export default function Splash() {
       setTimeout(() => void getCurrentWindow().close(), GIVE_UP_MS);
     };
     void (async () => {
-      // This computer's language and theme.
+      // This computer's language.
       own.getConfig().then(
         (c) => useApp.getState().setConfig(c),
         () => {},
@@ -86,7 +85,7 @@ export default function Splash() {
         aria-live="polite"
       >
         <Snowfall flakes={18} className="inset-0 rounded-2xl" />
-        <Logo className="splash-logo pointer-events-none h-20 w-auto" />
+        <MiningLogo className="pointer-events-none h-28 w-auto" />
         <div className="flex flex-col items-center gap-3">
           <p className="text-sm font-medium">{t(line.key, { v: line.v ?? "" })}</p>
           <Progress
