@@ -98,7 +98,7 @@ pub(crate) fn print_estimate(d: &Value) {
     let hours = d["hoursPerDay"].as_f64().unwrap_or(24.0);
     match best["net"].as_f64() {
         Some(net) => {
-            let text = format!("{} a month", money(net, cur));
+            let text = format!("≈ {} a month", money(net, cur));
             row(
                 "Net",
                 ui::paint(text, if net < 0.0 { ui::ERR } else { ui::OK }),
@@ -118,7 +118,7 @@ pub(crate) fn print_estimate(d: &Value) {
     row(
         "Mined",
         format!(
-            "{} a month after fees · {:.0} sat",
+            "≈ {} a month after fees · {:.0} sat",
             cash(&best["value"]).unwrap_or(fmt::NA.into()),
             best["btc"].as_f64().unwrap_or(0.0) * 1e8
         ),
@@ -201,25 +201,8 @@ fn missing(why: &str) -> &'static str {
     }
 }
 
-pub(super) fn payout(dir: &Path, balance: Option<f64>, json: bool) -> Result<(), Fail> {
+pub(super) fn payout(dir: &Path, json: bool) -> Result<(), Fail> {
     let mut list = call(dir, "payouts", Value::Null)?;
-    if let Some(amount) = balance {
-        // The one whose balance only the person can read.
-        let by_hand: Vec<&Value> = list
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|p| p["current"] == true && p["api"] == "none")
-            .collect();
-        let [p] = by_hand[..] else {
-            return Err("payout_known".to_string().into());
-        };
-        list = call(
-            dir,
-            "sync_payout",
-            json!({"key": p["key"], "amount": amount}),
-        )?;
-    }
     // A first look at a pool takes a moment.
     let waiting = |l: &Value| {
         l.as_array()
@@ -251,12 +234,20 @@ pub(super) fn payout(dir: &Path, balance: Option<f64>, json: bool) -> Result<(),
 
 fn print_payout(p: &Value) {
     let cur = p["currency"].as_str().unwrap_or("?");
-    let coins = |v: f64| format!("{} {cur}", coin_amount(v));
+    // The first minutes of mining: "0 BTC" would say nothing came of them.
+    let dust = |v: f64| v > 0.0 && v < 5e-9;
+    let coins = |v: f64| match dust(v) {
+        true => format!("under 0.00000001 {cur}"),
+        false => format!("{} {cur}", coin_amount(v)),
+    };
     let worth = |v: f64| {
-        p["price"].as_f64().map_or(String::new(), |x| {
-            let c = p["priceCurrency"].as_str().unwrap_or("EUR");
-            ui::paint(format!(" ≈ {}", money(v * x, c)), ui::DIM)
-        })
+        p["price"]
+            .as_f64()
+            .filter(|_| !dust(v))
+            .map_or(String::new(), |x| {
+                let c = p["priceCurrency"].as_str().unwrap_or("EUR");
+                ui::paint(format!(" · {}", money(v * x, c)), ui::DIM)
+            })
     };
     let past = if p["current"] == true {
         ""
@@ -275,10 +266,14 @@ fn print_payout(p: &Value) {
             "Balance",
             format!("{}{} · from the pool", coins(b), worth(b)),
         ),
-        (None, Some(e)) => row(
-            "Estimate",
-            format!("{}{} · not confirmed by the pool", coins(e), worth(e)),
-        ),
+        (None, Some(e)) => row("Estimate", {
+            let about = if dust(e) { "" } else { "≈ " };
+            format!(
+                "{about}{}{} · not confirmed by the pool",
+                coins(e),
+                worth(e)
+            )
+        }),
         _ => row("Balance", ui::paint("not known yet", ui::DIM)),
     }
     if let Some(u) = p["unconfirmed"].as_f64() {
@@ -330,15 +325,6 @@ fn print_payout(p: &Value) {
         row(
             "Last payment",
             coins(x["amount"].as_f64().unwrap_or_default()),
-        );
-    }
-    if p["api"] == "none" && p["current"] == true {
-        row(
-            "",
-            ui::paint(
-                "Copy the balance from its site: erebor payout --balance <AMOUNT>",
-                ui::DIM,
-            ),
         );
     }
 }

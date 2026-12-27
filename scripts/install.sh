@@ -89,7 +89,7 @@ finish() {
   esac
   if [ "$AGENT" = 1 ]; then
     say "Preparing this computer for pairing"
-    exec "$PREFIX/bin/erebor" agent setup
+    exec "$PREFIX/bin/erebor" pair
   fi
   if [ "$ONBOARD" = 1 ] && has_tty; then
     say "Starting the guided setup"

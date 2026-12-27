@@ -36,7 +36,9 @@ impl Engine {
         // Where the coin's earnings would go first (an own wallet fixes those), then this
         // PC; "needs a Kryptex ID or BTC payout" is said only once the PC can mine it.
         match self.payout_blocker(coin, self.coin_wallet(coin).is_some()) {
-            p @ (None | Some("kryptex_or_btc_required")) => self.hardware_blocker(coin).or(p),
+            p @ (None | Some("kryptex_or_btc_required" | "own_wallet_required")) => {
+                self.hardware_blocker(coin).or(p)
+            }
             p => p,
         }
     }
@@ -139,7 +141,8 @@ impl Engine {
             .any(|c| c.device == Device::Gpu && self.hardware_blocker(c).is_none());
         let device = if gpu { Device::Gpu } else { Device::Cpu };
         let mut best: Option<(&Coin, &'static str, DayValue)> = None;
-        for c in coins::COINS.iter().filter(|c| c.device == device) {
+        let on_main = |c: &&Coin| c.device == device && c.on_main_payout();
+        for c in coins::COINS.iter().filter(on_main) {
             let Some(m) = self.market.coins.iter().find(|m| m.id == c.id) else {
                 continue;
             };
@@ -272,6 +275,15 @@ impl Engine {
         }
     }
 
+    /// Erebor's fee on `coin`, percent: none where its share has no way to be paid.
+    pub(super) fn fee_on(&self, coin: &Coin) -> f64 {
+        if coin.on_main_payout() {
+            self.devfee.status().percent
+        } else {
+            0.0
+        }
+    }
+
     /// What mining `coin` for a day brings in, and what is left after electricity. Without a
     /// price per kWh, a BTC price or any measured draw, no cost is counted.
     pub(super) fn day_value(&self, coin: &Coin, m: &CoinMarket) -> Option<DayValue> {
@@ -283,7 +295,7 @@ impl Engine {
             .zip(self.energy_price())
             .zip(self.btc_price().filter(|p| *p > 0.0))
             .map(|((w, kwh), btc)| earnings::energy_cost(w, 24.0, kwh) / btc);
-        let share = 1.0 - self.devfee.status().percent / 100.0;
+        let share = 1.0 - self.fee_on(coin) / 100.0;
         Some(DayValue {
             gross,
             net: cost.map_or(gross, |c| gross * share - c),

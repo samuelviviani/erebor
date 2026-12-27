@@ -98,12 +98,6 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
             }
             ok(lock(e).config())
         }
-        "validate_wallet" => {
-            let a: String = arg(args, "address")?;
-            wallet::validate_user_payout(&a)
-                .map(|v| json!(v))
-                .map_err(err)
-        }
         "recognise_wallet" => {
             let a: String = arg(args, "address")?;
             wallet::recognise(&a).map(|v| json!(v)).map_err(err)
@@ -141,26 +135,6 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
         }
         // How far each payout is from its minimum.
         "payouts" => ok(lock(e).payouts()),
-        "sync_payout" => {
-            let (key, amount): (String, f64) = (arg(args, "key")?, arg(args, "amount")?);
-            let mut g = lock(e);
-            g.sync_payout(&key, amount, arg(args, "at")?).map_err(err)?;
-            ok(g.payouts())
-        }
-        "pool_account" => {
-            let (id, w, demo) = {
-                let g = lock(e);
-                let c = g.config();
-                (c.pool.id.clone(), c.wallet.clone(), c.demo_mode)
-            };
-            if demo {
-                return Err(err("not_in_demo"));
-            }
-            let pool = pools::find(&id).ok_or_else(|| err("pool_api_unavailable"))?;
-            pools::fetch_account(pool, &w)
-                .map(|v| json!(v))
-                .map_err(err)
-        }
         "detect_hardware" => ok(fleet::hardware_cached(e, true)),
         "install_miner" => {
             let kind: Option<MinerKind> = arg(args, "kind")?;
@@ -256,7 +230,6 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
         "telemetry" => ok(fleet::telemetry(e)),
         "market" => ok(lock(e).market()),
         "readings" => ok(lock(e).readings()),
-        "device_info" => fleet::report(&mut lock(e)).map(|r| json!(r)).map_err(err),
         "set_device_name" => {
             let name: String = arg(args, "name")?;
             let dir = lock(e).data_dir().to_path_buf();

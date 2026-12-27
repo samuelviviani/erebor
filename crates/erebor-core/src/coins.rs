@@ -29,7 +29,8 @@ pub struct Coin {
     pub algo: &'static str,
     pub device: Device,
     pub miner: MinerKind,
-    /// Kryptex account-mining endpoint (plain TCP, as documented by Kryptex).
+    /// Kryptex account-mining endpoint (plain TCP, as documented by Kryptex). Empty: the coin
+    /// is not there nor on unMineable, and only an own wallet can receive it.
     pub host: &'static str,
     pub port: u16,
     /// Miner developer fee, percent of hashes (from the miner's README).
@@ -55,6 +56,11 @@ impl Coin {
     /// Mined on its own Kryptex endpoint. Only Monero follows the pool chosen in settings.
     pub fn own_endpoint(&self) -> bool {
         self.id != "XMR"
+    }
+
+    /// The main payout (Kryptex ID, Bitcoin…) can receive it, and so can Erebor's share.
+    pub fn on_main_payout(&self) -> bool {
+        !self.host.is_empty()
     }
 
     /// Kryptex pool slug ("qtc" for Quantus), as in the endpoint host.
@@ -113,6 +119,34 @@ pub const COINS: &[Coin] = &[
         wtm_tag: Some("CFX"),
         unmineable_host: "octopus.unmineable.com",
         price: PriceSource::Wtm("CFX"),
+    },
+    // Only to an own wallet: neither Kryptex nor unMineable takes them.
+    Coin {
+        id: "DCR",
+        name: "Decred",
+        algo: "blake3_decred",
+        device: Device::Gpu,
+        miner: MinerKind::Srbminer,
+        host: "",
+        port: 0,
+        miner_fee_percent: 1.0,
+        wtm_tag: Some("DCR"),
+        unmineable_host: "",
+        price: PriceSource::Wtm("DCR"),
+    },
+    // Not "QTC", its ticker: older data under that id is Quantus.
+    Coin {
+        id: "QUBITCOIN",
+        name: "Qubitcoin",
+        algo: "qhash",
+        device: Device::Gpu,
+        miner: MinerKind::Srbminer,
+        host: "",
+        port: 0,
+        miner_fee_percent: 1.5,
+        wtm_tag: Some("QTC"),
+        unmineable_host: "",
+        price: PriceSource::Wtm("QTC"),
     },
     Coin {
         id: "XMR",
@@ -374,13 +408,20 @@ pub fn fetch_markets() -> Result<(Vec<CoinMarket>, Option<BtcPrice>), String> {
     let btc = cg.as_ref().and_then(BtcPrice::parse);
     let mut out = Vec::new();
     for c in COINS {
-        let slug = c.kryptex_slug();
-        let Some((fee, kryptex_cph)) = get_json(
-            &a,
-            &format!("https://pool.kryptex.com/{slug}/api/v1/pool/stats"),
-        )
-        .ok()
-        .and_then(|v| parse_kryptex_stats(&v)) else {
+        let stats = if c.on_main_payout() {
+            let slug = c.kryptex_slug();
+            get_json(
+                &a,
+                &format!("https://pool.kryptex.com/{slug}/api/v1/pool/stats"),
+            )
+            .ok()
+            .and_then(|v| parse_kryptex_stats(&v))
+        } else {
+            crate::pools::coin_pools(c)
+                .first()
+                .and_then(|p| Some((p.fee_percent?, None)))
+        };
+        let Some((fee, kryptex_cph)) = stats else {
             continue;
         };
         let data = match c.wtm_tag {
@@ -502,9 +543,14 @@ mod tests {
     #[test]
     fn catalog_is_consistent() {
         for c in COINS {
-            assert!(c.host.ends_with(".kryptex.network"), "{}", c.id);
-            assert!(crate::config::valid_host(c.host));
-            assert!(crate::config::valid_host(c.unmineable_host));
+            if c.on_main_payout() {
+                assert!(c.host.ends_with(".kryptex.network"), "{}", c.id);
+                assert!(crate::config::valid_host(c.host));
+                assert!(crate::config::valid_host(c.unmineable_host));
+            } else {
+                let p = &crate::pools::coin_pools(c)[0];
+                assert!(p.fee_percent.is_some() && p.hosts[0].1.contains('.'));
+            }
             assert_eq!(
                 c.device == Device::Gpu,
                 matches!(c.miner, MinerKind::Srbminer | MinerKind::Lolminer),

@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+- `erebor pair` shows the code to manage a computer from another one, and starts what it needs. It replaces `erebor agent setup` and `erebor agent pair`, which are gone.
+- Fewer notifications: changes of state (resumed, waiting, back online, coin switched, miner restarted or updated) and what Erebor fixes by itself are no longer told, a problem that lasts is one line and is sent again only after 6 hours. New: when the miner keeps crashing and Erebor gives up restarting it, it says so.
+- New coins for graphics cards: Decred and Qubitcoin. No pool turns them into Bitcoin, so each needs your own wallet for it, in Payouts; the automatic choice picks them only then, and only when they leave more than the others.
+- `erebor payout --balance` and typing in a balance are gone: what the pool measures or credits takes their place. A balance typed in before no longer counts.
+- Gains have no "+" any more: only a loss has its sign.
+- "≈" marks every amount no pool has credited: forecasts, and what Erebor works out itself. In the app, the tray, the terminal and the monthly notification.
+
 ## [1.1.0] - 2026-12-27
 
 What a computer can earn is now the first thing Erebor says, and Earnings shows how far the next payout is.

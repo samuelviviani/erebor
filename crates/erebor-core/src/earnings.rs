@@ -1,5 +1,5 @@
-//! Reward and cost estimates. Every value is an *estimate* derived from hashrate,
-//! network difficulty and block reward; it is never a confirmed payment.
+//! Rewards and costs. A value is calculated from hashrate, network difficulty and block
+//! reward until the pool says what it credited; from then on it is that (`confirmed_btc`).
 //!
 //! Gross → minus XMRig donation → minus pool fee → net (XMR) → × price → minus energy.
 //! With several coins, value is tracked per sample in BTC already net of pool and
@@ -28,6 +28,10 @@ pub struct RangeTotals {
     pub unknown_reward_secs: f64,
     /// Σ hashrate·secs·btc_per_hash for the user (net of pool and miner fees).
     pub user_btc: f64,
+    /// The part of `user_btc` that is what the pool credited.
+    pub confirmed_btc: f64,
+    /// The part whose work the pool measured, on accounts with a private balance.
+    pub measured_btc: f64,
     /// User seconds without market value (estimate incomplete).
     pub unknown_value_secs: f64,
     /// User seconds spent on coins other than XMR (not in the XMR amounts).
@@ -58,8 +62,12 @@ pub struct Earnings {
     pub erebor_fee_xmr: f64,
     pub mining_secs: f64,
     pub price: Option<f64>,
-    /// Net value in BTC across all coins (estimate).
+    /// Net value in BTC across all coins.
     pub net_btc: f64,
+    /// The part of `net_btc` the pool confirmed; the rest is calculated.
+    pub confirmed_btc: f64,
+    /// The part whose work the pool measured, on accounts with a private balance.
+    pub measured_btc: f64,
     pub net_value: Option<f64>,
     pub energy_kwh: Option<f64>,
     pub energy_source: EnergySource,
@@ -131,6 +139,8 @@ pub fn summarize(t: &RangeTotals, p: &Params) -> Earnings {
         mining_secs,
         price: p.price,
         net_btc: t.user_btc,
+        confirmed_btc: t.confirmed_btc,
+        measured_btc: t.measured_btc,
         net_value,
         energy_kwh,
         energy_source: source,

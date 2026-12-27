@@ -29,6 +29,12 @@ The CLI, agent and TUI alone need only Rust ([docs/CLI.md](docs/CLI.md#build-fro
 | `pnpm check`                                        | everything above + `cargo test` + dependency audits: run before every push and release           |
 | `cargo test --workspace`                            | Rust tests (no real mining: miner processes are simulated)                                       |
 
+## iPhone app
+
+Open `apps/ios/Erebor.xcodeproj` and run the `Erebor` scheme (iOS 26; the build compiles the Rust
+bridge and adds its target if missing). `apps/ios/Checks/run.sh` checks the day's logic;
+`node apps/ios/strings.mjs` copies the desktop's error and event sentences after they change.
+
 ## Build variables
 
 | Variable                | Use                                                                            |

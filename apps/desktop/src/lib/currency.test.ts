@@ -23,7 +23,7 @@ test("the list is the engine's, and each has a name and a symbol", () => {
 
 test("each currency is written with its own decimals, and nothing small becomes zero", () => {
   expect(signed(-4.1, "EUR")).toBe("−€4.10");
-  expect(signed(1240, "JPY")).toBe("+¥1,240");
+  expect(signed(1240, "JPY")).toBe("¥1,240");
   expect(money(0.0042, "USD")).toBe("$0.0042");
   expect(money(-0.00031, "USD")).toBe("-$0.00031");
   expect(money(0.12, "JPY")).toBe("¥0.12");

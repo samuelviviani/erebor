@@ -1,4 +1,4 @@
-import { Laptop, Monitor, PcCase, Server } from "lucide-react";
+import { Laptop, PcCase, Server } from "lucide-react";
 import { type ReactNode } from "react";
 import { openExternal } from "../lib/api";
 import { useT } from "../lib/i18n";
@@ -101,7 +101,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 const ROW = 64;
 const FAR = [
   [PcCase, "prl"],
-  [Monitor, "cfx"],
+  [PcCase, "cfx"],
   [Server, "xmr"],
 ] as const;
 

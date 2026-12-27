@@ -2,7 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { api, type Assumptions, type CoinMonth, type Discovery } from "../lib/api";
 import { useMoney } from "../lib/currency";
-import { dateTime, decimals, hashrate, money, signed } from "../lib/format";
+import { dateTime, decimals, hashrate, money, signed, about } from "../lib/format";
 import { LOCALE, toastError, useT } from "../lib/i18n";
 import { useApp, useAppPick } from "../lib/store";
 import { CoinIcon } from "./CoinIcon";
@@ -46,7 +46,7 @@ export function useEstimate(a: Assumptions, stamp = ""): Discovery | null {
 const cash = (d: Discovery, v: number) =>
   Math.abs(v) < 1 / 10 ** decimals(d.currency)
     ? price(d, v) // less than a cent: said, not rounded away
-    : signed(v, d.currency, LOCALE).replace("+", "");
+    : signed(v, d.currency, LOCALE);
 /** A price per kWh, with the digits that matter. */
 const price = (d: Discovery, v: number) => money(v, d.currency, LOCALE);
 
@@ -72,7 +72,7 @@ export function EstimateFigure({ d }: { d: Discovery }) {
           : t(testable ? "est.needWatts.test" : "est.needWatts")
       : net < 0
         ? t("est.loss", { p: price(d, d.pricePerKwh!) })
-        : t("est.perDay", { v: cash(d, net / d.monthDays) });
+        : t("est.perDay", { v: about(cash(d, net / d.monthDays)) });
   return (
     <div>
       <p className="flex items-center gap-2.5 text-[15px] text-muted">
@@ -88,9 +88,7 @@ export function EstimateFigure({ d }: { d: Discovery }) {
       >
         {shown == null
           ? "—"
-          : net == null || small
-            ? cash(d, shown)
-            : signed(shown, d.currency, LOCALE)}
+          : about(net == null || small ? cash(d, shown) : signed(shown, d.currency, LOCALE))}
       </p>
       <p className="mt-4 max-w-[46ch] text-[17px] leading-relaxed text-muted">{text}</p>
       {testable && <MeasureCpu />}
@@ -229,11 +227,13 @@ export function EstimateDetails({ d }: { d: Discovery }) {
   const { value } = best;
   const gross = value != null && best.btc > 0 ? (value / best.btc) * best.grossBtc : null;
   const left = (c: CoinMonth) =>
-    c.net != null
-      ? signed(c.net, d.currency, LOCALE)
-      : c.value != null
-        ? cash(d, c.value)
-        : sats(c.btc);
+    about(
+      c.net != null
+        ? signed(c.net, d.currency, LOCALE)
+        : c.value != null
+          ? cash(d, c.value)
+          : sats(c.btc),
+    );
   return (
     <Collapsible className="text-sm">
       <CollapsibleTrigger className="group flex min-h-11 cursor-pointer items-center gap-1.5 text-muted hover:text-fg">

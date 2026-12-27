@@ -6,6 +6,18 @@
 use crate::config::Notify;
 use std::time::Duration;
 
+/// The same problem of the same computer is sent again only after this long.
+pub const REPEAT: Duration = Duration::from_secs(6 * 3600);
+
+/// What counts as the same message: the code; a payout with its amount, each is news.
+pub fn repeat_key(code: &str, detail: Option<&str>) -> String {
+    if is_news(code) {
+        format!("{code}:{}", detail.unwrap_or(""))
+    } else {
+        code.into()
+    }
+}
+
 /// "40% of normal" → "40".
 fn percent(d: &str) -> Option<&str> {
     let end = d.find('%')?;
@@ -236,15 +248,21 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// One line about a month of mining from `get_stats` (`earnings`), or `None` when nothing
-/// was mined. Amounts are the engine's estimates; the pool balance is the real figure.
+/// was mined. "≈" unless the pool credited it all.
 pub fn month_summary(month: &str, earnings: &serde_json::Value, currency: &str) -> Option<String> {
     let e = earnings;
     if e["miningSecs"].as_f64().unwrap_or(0.0) <= 0.0 {
         return None;
     }
     let money = |k: &str| e[k].as_f64().map(|v| crate::coins::money(v, currency));
-    let sats = (e["netBtc"].as_f64().unwrap_or(0.0) * 1e8).round() as i64;
-    let mut s = format!("{month}: mined {sats} sat");
+    let net = e["netBtc"].as_f64().unwrap_or(0.0);
+    let sats = (net * 1e8).round() as i64;
+    let about = if e["confirmedBtc"].as_f64().unwrap_or(0.0) >= net * 0.99 {
+        ""
+    } else {
+        "≈ "
+    };
+    let mut s = format!("{month}: mined {about}{sats} sat");
     for (before, key, after) in [
         (" (", "netValue", ")"),
         (", electricity ", "energyCost", ""),
@@ -374,7 +392,7 @@ mod tests {
             "energyCost": 2.25, "netProfit": 5.25});
         assert_eq!(
             month_summary("October 2026", &e, "EUR").unwrap(),
-            "October 2026: mined 12345 sat (€7.50), electricity €2.25, net €5.25"
+            "October 2026: mined ≈ 12345 sat (€7.50), electricity €2.25, net €5.25"
         );
         assert_eq!(
             month_summary("May", &serde_json::json!({"miningSecs": 0}), "EUR"),

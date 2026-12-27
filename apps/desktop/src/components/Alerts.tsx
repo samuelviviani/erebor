@@ -6,12 +6,26 @@ import { useApp } from "../lib/store";
 import { useIssue } from "./fleet";
 import { gpuNotes } from "./GpuCheck";
 
+/** Done from here by the person, or a device coming back: nothing to tell. */
+const QUIET_EVENTS = new Set([
+  "device_added",
+  "device_repaired",
+  "device_removed",
+  "device_reconnected",
+  "config_changed",
+  "command_start",
+  "command_stop",
+  "command_restart",
+  "miner_crashed",
+]);
+
 /**
  * Text of a device event in the user's language, or `null` for what needs no note. Device
  * events (`fleet.ev.*`) first; otherwise it is an alert of that device's engine, read like
  * this computer's own (`alertText`): never a raw code.
  */
 export function eventText(t: ReturnType<typeof useT>, e: FleetEvent): string | null {
+  if (QUIET_EVENTS.has(e.code)) return null;
   const key = `fleet.ev.${e.code}`;
   if (t(key) === key) return alertText(e);
   // A measured value ("92 °C") or a translated error is worth adding; a raw one isn't.
@@ -38,18 +52,12 @@ export interface Note {
 }
 
 /** Good news among what is only information. */
-const GOOD = new Set([
-  "coin_switched",
-  "tune_done",
-  "payout_reached",
-  "payout_reached_estimate",
-  "payout_sent",
-]);
+const GOOD = new Set(["tune_done", "payout_reached", "payout_reached_estimate", "payout_sent"]);
 const levelOf = (a: Pick<FleetEvent, "level" | "code">) =>
   a.level === "info" && GOOD.has(a.code) ? "good" : a.level;
 
-/** The same alert told twice: by the engine itself and by what this app recorded of it. */
-const TWICE = 60;
+/** The same problem again within this is the same note (its newest). */
+const AGAIN = 86_400;
 
 /**
  * Every notification of the app, newest first, of every computer whichever is shown: each
@@ -83,24 +91,31 @@ export function useNotes(): Note[] {
     });
     const recorded = events.flatMap((e): Note[] => {
       if (e.deviceId === "local") return [];
+      // Solved: it came back since.
+      const back = (x: FleetEvent) =>
+        x.code === "device_reconnected" && x.deviceId === e.deviceId && x.ts >= e.ts;
+      if (e.code === "device_offline" && events.some(back)) return [];
       const text = eventText(t, e);
       if (!text) return [];
       const { ts, code } = e;
       const level = levelOf(e);
       const source = e.deviceName ?? t("fleet.alerts.general");
-      const known = engines.some(
-        (n) => n.source === source && n.code === code && Math.abs(n.ts - ts) < TWICE,
-      );
-      return known
-        ? []
-        : [{ key: `e${e.id}`, id: `e${e.id}@${ts}`, ts, level, code, text, source }];
+      return [{ key: `e${e.id}`, id: `e${e.id}@${ts}`, ts, level, code, text, source }];
     });
     const gone = new Set(hidden.ids);
-    return [...engines, ...recorded]
-      .filter((n) => n.ts > hidden.before && !gone.has(n.id))
-      .sort((a, b) => b.ts - a.ts);
+    return newestOfEach([...engines, ...recorded].sort((a, b) => b.ts - a.ts)).filter(
+      (n) => n.ts > hidden.before && !gone.has(n.id),
+    );
   }, [told, devices, events, t, hidden]);
 }
+
+/** One note per problem and computer however often it repeats; every payout is its own. */
+export const newestOfEach = (notes: Note[]) =>
+  notes.filter(
+    (n, i) =>
+      n.level === "good" ||
+      !notes.slice(0, i).some((x) => sameProblem(x, n) && x.ts - n.ts < AGAIN),
+  );
 
 /** What is wrong right now on a computer, by the name its event has. */
 const LIVE: Partial<Record<DeviceIssue["code"], string>> = {
@@ -139,21 +154,17 @@ export function useUrgent() {
   return { urgent, dismiss };
 }
 
-export const sameProblem = (a: Note, b: Note) => a.source === b.source && a.code === b.code;
+const sameProblem = (a: Note, b: Note) => a.source === b.source && a.code === b.code;
 
 /**
  * The notes that matter now: problems and good news of the last day, one per kind and computer
- * (the newest), without a computer that has come back online since. `notes`: newest first.
+ * (the newest). `notes`: newest first.
  */
 export function needsAttention(notes: Note[], now: number): Note[] {
   return notes.filter(
     (n, i) =>
       n.level !== "info" &&
       now - n.ts < 86_400 &&
-      !notes.slice(0, i).some((x) => sameProblem(x, n)) &&
-      !(
-        n.code === "device_offline" &&
-        notes.slice(0, i).some((x) => x.source === n.source && x.code === "device_reconnected")
-      ),
+      !notes.slice(0, i).some((x) => sameProblem(x, n)),
   );
 }

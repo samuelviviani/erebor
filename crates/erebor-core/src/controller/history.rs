@@ -185,7 +185,8 @@ impl Fleet {
         .collect()
     }
 
-    /// Raise an alert unless the same one fired for this device within the cooldown.
+    /// Raise an alert unless the same one fired for this device within the cooldown, also
+    /// before a restart of Erebor (the events say so).
     fn alert(&self, id: &str, level: &str, code: &str, detail: Option<String>, cooldown: i64) {
         let now = crate::now_unix();
         let key = (id.to_string(), code.to_string());
@@ -195,6 +196,17 @@ impl Fleet {
         }
         a.insert(key, now);
         drop(a);
+        let said: bool = self
+            .db()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM events WHERE device_id = ?1 AND code = ?2 AND ts > ?3)",
+                params![id, code, now - cooldown],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        if cooldown > 0 && said {
+            return;
+        }
         self.event(Some(id), level, code, detail.as_deref());
         // This computer's own problems are pushed by its engine.
         if level != "info" && id != LOCAL_ID {

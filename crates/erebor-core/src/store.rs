@@ -42,7 +42,13 @@ const MIGRATIONS: &[&str] = &[
      ALTER TABLE samples ADD COLUMN dest INTEGER;",
     // v5: the last lines the miner printed, read back from the session (`LOGS_KEPT`).
     "ALTER TABLE sessions ADD COLUMN log TEXT;",
+    // v6: `CREDITED` once the sample's worth is what the pool credited, `MEASURED` when its
+    // work is what the pool measured; 0: our own calculation.
+    "ALTER TABLE samples ADD COLUMN settled INTEGER NOT NULL DEFAULT 0;",
 ];
+
+pub const CREDITED: i64 = 1;
+pub const MEASURED: i64 = 2;
 
 /// Sessions whose log is kept, the newest ones (up to 500 lines each).
 const LOGS_KEPT: i64 = 50;
@@ -83,12 +89,15 @@ pub struct SeriesPoint {
     pub temp_c: Option<f64>,
 }
 
-/// Coins mined for the user (estimated from the work done, before pool/miner fees).
+/// Coins mined for the user, before pool and miner fees: from the work done, corrected to
+/// what the pool credited where it says so (`Store::settle`).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CoinAmount {
     pub coin: String,
     pub amount: f64,
+    /// The part of `amount` the pool confirmed.
+    pub confirmed: f64,
     pub secs: f64,
 }
 
@@ -197,7 +206,9 @@ impl Store {
                COALESCE(SUM(CASE WHEN target='user' AND btc_per_hash IS NULL AND hashrate > 0 THEN secs END), 0),
                COALESCE(SUM(CASE WHEN target='user' AND coin <> 'XMR' THEN secs END), 0),
                COALESCE(SUM(power_w*secs*price_kwh), 0) / 3.6e6,
-               COALESCE(SUM(CASE WHEN price_kwh IS NULL THEN power_w*secs END), 0)
+               COALESCE(SUM(CASE WHEN price_kwh IS NULL THEN power_w*secs END), 0),
+               COALESCE(SUM(CASE WHEN target='user' AND settled=1 THEN hashrate*secs*btc_per_hash END), 0),
+               COALESCE(SUM(CASE WHEN target='user' AND settled=2 THEN hashrate*secs*btc_per_hash END), 0)
              FROM samples WHERE ts >= ?1 AND ts < ?2",
             params![from, to],
             |r| {
@@ -215,6 +226,8 @@ impl Store {
                     other_coin_secs: r.get(10)?,
                     priced_cost: r.get(11)?,
                     unpriced_joules: r.get(12)?,
+                    confirmed_btc: r.get(13)?,
+                    measured_btc: r.get(14)?,
                 })
             },
         )
@@ -224,7 +237,7 @@ impl Store {
     /// of the sample's own coin (historical column name).
     pub fn coin_totals(&self, from: i64, to: i64) -> rusqlite::Result<Vec<CoinAmount>> {
         let mut st = self.conn.prepare(
-            "SELECT coin, SUM(hashrate*secs*xmr_per_hash), SUM(secs) FROM samples
+            "SELECT coin, SUM(hashrate*secs*xmr_per_hash), SUM(secs), SUM(hashrate*secs*xmr_per_hash*(settled=1)) FROM samples
              WHERE ts >= ?1 AND ts < ?2 AND target='user' AND xmr_per_hash IS NOT NULL AND hashrate > 0
              GROUP BY coin ORDER BY SUM(secs) DESC",
         )?;
@@ -233,6 +246,7 @@ impl Store {
                 coin: r.get(0)?,
                 amount: r.get(1)?,
                 secs: r.get(2)?,
+                confirmed: r.get(3)?,
             })
         })?;
         rows.collect()
@@ -250,15 +264,51 @@ impl Store {
             })
     }
 
-    /// What was mined for a destination since `from`: BTC net of pool and miner fees, coins
+    /// The pool said what the work for a destination was worth in `from..to`: `factor` times
+    /// what was calculated. Every total, chart and export reads the samples, so it follows.
+    pub fn settle(
+        &self,
+        key: &str,
+        from: i64,
+        to: i64,
+        factor: f64,
+        how: i64,
+    ) -> rusqlite::Result<usize> {
+        self.conn.execute(
+            "UPDATE samples SET settled = ?5, xmr_per_hash = xmr_per_hash * ?4,
+                    btc_per_hash = btc_per_hash * ?4
+             WHERE dest = (SELECT id FROM dests WHERE key = ?1)
+               AND ts >= ?2 AND ts < ?3 AND target = 'user'",
+            params![key, from, to, factor, how],
+        )
+    }
+
+    /// Hashes done for a destination in `from..to` by our own count, and in how many seconds.
+    pub fn dest_work(&self, key: &str, from: i64, to: i64) -> rusqlite::Result<(f64, f64)> {
+        self.conn.query_row(
+            "SELECT COALESCE(SUM(hashrate*secs), 0), COALESCE(SUM(secs), 0)
+             FROM samples JOIN dests ON dests.id = samples.dest
+             WHERE dests.key = ?1 AND ts >= ?2 AND ts < ?3 AND target = 'user'
+               AND hashrate > 0 AND settled = 0",
+            params![key, from, to],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    }
+
+    /// What was mined for a destination in `from..to`: BTC net of pool and miner fees, coins
     /// before them, and when the first of it was mined (`None`: nothing).
-    pub fn dest_totals(&self, key: &str, from: i64) -> rusqlite::Result<(f64, f64, Option<i64>)> {
+    pub fn dest_totals(
+        &self,
+        key: &str,
+        from: i64,
+        to: i64,
+    ) -> rusqlite::Result<(f64, f64, Option<i64>)> {
         self.conn.query_row(
             "SELECT COALESCE(SUM(hashrate*secs*btc_per_hash), 0),
                     COALESCE(SUM(hashrate*secs*xmr_per_hash), 0), MIN(ts)
              FROM samples JOIN dests ON dests.id = samples.dest
-             WHERE dests.key = ?1 AND ts >= ?2 AND target = 'user' AND hashrate > 0",
-            params![key, from],
+             WHERE dests.key = ?1 AND ts >= ?2 AND ts < ?3 AND target = 'user' AND hashrate > 0",
+            params![key, from, to],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
     }
@@ -326,17 +376,17 @@ impl Store {
     }
 
     /// Every sample in the range as CSV (local time), for spreadsheets and tax records.
-    /// Amounts are estimates from hashrate and network data, like everywhere in the app.
+    /// Amounts come from hashrate and network data; `confirmed` 1: what the pool credited.
     pub fn export_csv(&self, from: i64, to: i64) -> rusqlite::Result<String> {
         use chrono::TimeZone;
         let mut st = self.conn.prepare(
             "SELECT ts, secs, coin, target, hashrate, hashrate*secs*xmr_per_hash,
                     hashrate*secs*btc_per_hash, power_w*secs/3.6e6, price_kwh,
-                    power_w*secs*price_kwh/3.6e6, accepted, rejected, temp_c
+                    power_w*secs*price_kwh/3.6e6, accepted, rejected, temp_c, settled
              FROM samples WHERE ts >= ?1 AND ts < ?2 ORDER BY ts",
         )?;
         let mut out = String::from(
-            "time,seconds,coin,mined_for,hashrate_hs,coin_amount,btc_value,energy_kwh,price_per_kwh,energy_cost,accepted,rejected,temp_c\n",
+            "time,seconds,coin,mined_for,hashrate_hs,coin_amount,btc_value,energy_kwh,price_per_kwh,energy_cost,accepted,rejected,temp_c,confirmed\n",
         );
         let opt = |v: Option<f64>| v.map(|v| v.to_string()).unwrap_or_default();
         let mut rows = st.query(params![from, to])?;
@@ -350,7 +400,7 @@ impl Store {
             let coin: String = r.get(2)?;
             let target: String = r.get(3)?;
             out += &format!(
-                "{time},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+                "{time},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
                 r.get::<_, f64>(1)?,
                 coin.replace(',', ""),
                 target,
@@ -363,6 +413,7 @@ impl Store {
                 r.get::<_, i64>(10)?,
                 r.get::<_, i64>(11)?,
                 opt(r.get(12)?),
+                i64::from(r.get::<_, i64>(13)? == CREDITED),
             );
         }
         Ok(out)
@@ -475,14 +526,14 @@ impl Store {
             r.get(0)
         })?;
         tx.execute(
-            "INSERT INTO samples (ts, secs, hashrate, target, accepted, rejected, xmr_per_hash, power_w, power_measured, temp_c, coin, btc_per_hash, price_kwh, dest)
+            "INSERT INTO samples (ts, secs, hashrate, target, accepted, rejected, xmr_per_hash, power_w, power_measured, temp_c, coin, btc_per_hash, price_kwh, dest, settled)
              SELECT MIN(ts), SUM(secs), SUM(hashrate*secs) / SUM(secs), target, SUM(accepted), SUM(rejected),
                     COALESCE(SUM(hashrate*secs*xmr_per_hash) / NULLIF(SUM(hashrate*secs), 0), AVG(xmr_per_hash)),
                     SUM(power_w*secs) / SUM(secs), power_measured, AVG(temp_c), coin,
                     COALESCE(SUM(hashrate*secs*btc_per_hash) / NULLIF(SUM(hashrate*secs), 0), AVG(btc_per_hash)),
-                    COALESCE(SUM(power_w*secs*price_kwh) / NULLIF(SUM(power_w*secs), 0), AVG(price_kwh)), dest
+                    COALESCE(SUM(power_w*secs*price_kwh) / NULLIF(SUM(power_w*secs), 0), AVG(price_kwh)), dest, settled
              FROM samples WHERE ts >= ?1 AND ts < ?2 AND secs > 0
-             GROUP BY ts / ?3, target, coin, dest, power_measured, hashrate IS NULL, hashrate > 0,
+             GROUP BY ts / ?3, target, coin, dest, settled, power_measured, hashrate IS NULL, hashrate > 0,
                       xmr_per_hash IS NULL, btc_per_hash IS NULL, power_w IS NULL, price_kwh IS NULL",
             params![from, to, COMPACT_SPAN],
         )?;
@@ -538,7 +589,7 @@ mod tests {
         assert_eq!(lines.len(), 3);
         assert!(lines[0].starts_with("time,seconds,coin,mined_for,"));
         let f: Vec<&str> = lines[1].split(',').collect();
-        assert_eq!(f.len(), 13);
+        assert_eq!(f.len(), 14);
         assert_eq!((f[2], f[3], f[4]), ("XMR", "user", "5000"));
         // 100 W for 10 s at 0.36/kWh.
         assert!((f[9].parse::<f64>().unwrap() - 1000.0 * 0.36 / 3.6e6).abs() < 1e-15);
@@ -707,11 +758,11 @@ mod tests {
             x.dest = dest;
             s.insert_sample(&x).unwrap();
         }
-        let before = s.dest_totals("a", 0).unwrap();
+        let before = s.dest_totals("a", 0, i64::MAX).unwrap();
         s.compact(1_000_000).unwrap();
-        let after = s.dest_totals("a", 0).unwrap();
+        let after = s.dest_totals("a", 0, i64::MAX).unwrap();
         assert!((after.0 / before.0 - 1.0).abs() < 1e-9 && after.2 == Some(1000));
-        assert!(s.dest_totals("b", 0).unwrap().0 < after.0);
-        assert_eq!(s.dest_totals("a", 2000).unwrap().2, None);
+        assert!(s.dest_totals("b", 0, i64::MAX).unwrap().0 < after.0);
+        assert_eq!(s.dest_totals("a", 2000, i64::MAX).unwrap().2, None);
     }
 }

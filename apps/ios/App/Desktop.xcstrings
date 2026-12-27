@@ -1,0 +1,1678 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "alert.blocked_by_antivirus": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your antivirus blocked the miner: unblock it from Computers"
+          }
+        }
+      }
+    },
+    "alert.coin_switched": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now mining {d}: it earns more right now"
+          }
+        }
+      }
+    },
+    "alert.gpu_limit_ignored": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The power limit you set isn't applied ({d}): only an administrator can change it"
+          }
+        }
+      }
+    },
+    "alert.gpu_power_capped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The graphics card is held back by a power limit set outside Erebor ({d}): it earns less"
+          }
+        }
+      }
+    },
+    "alert.hashrate_doubtful": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{d} of what this card usually does: check the clocks set outside Erebor, then measure it again"
+          }
+        }
+      }
+    },
+    "alert.hashrate_dropped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The miner is at {p}% of its usual speed: restarting it"
+          }
+        }
+      }
+    },
+    "alert.hashrate_low": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For half an hour it has mined at {p}% of its normal speed: check heat, the screen and other programs on the card"
+          }
+        }
+      }
+    },
+    "alert.held_in_use": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're using the PC: mining resumes when you stop"
+          }
+        }
+      }
+    },
+    "alert.held_unprofitable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electricity costs more than you'd earn right now: mining waits"
+          }
+        }
+      }
+    },
+    "alert.miner_api_unreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The miner isn't responding"
+          }
+        }
+      }
+    },
+    "alert.miner_crashed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The miner closed unexpectedly"
+          }
+        }
+      }
+    },
+    "alert.miner_install_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The miner for the chosen coin didn't install: mining stays stopped"
+          }
+        }
+      }
+    },
+    "alert.miner_installed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miner installed and verified"
+          }
+        }
+      }
+    },
+    "alert.miner_restarted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The miner has restarted"
+          }
+        }
+      }
+    },
+    "alert.miner_update_available": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A miner update is available ({d}): find it in Settings › Advanced"
+          }
+        }
+      }
+    },
+    "alert.miner_update_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miner update failed: it will be retried later"
+          }
+        }
+      }
+    },
+    "alert.miner_updated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miner updated and verified"
+          }
+        }
+      }
+    },
+    "alert.mining_resumed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mining has resumed"
+          }
+        }
+      }
+    },
+    "alert.mining_started": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mining started"
+          }
+        }
+      }
+    },
+    "alert.mining_stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mining has stopped"
+          }
+        }
+      }
+    },
+    "alert.mining_stopped.schedule": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scheduled hours are over: mining has stopped"
+          }
+        }
+      }
+    },
+    "alert.other_miner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another miner runs on this computer ({d}): they share the hardware and both earn less"
+          }
+        }
+      }
+    },
+    "alert.payout_reached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum payout reached: {d}. The payment is still to come."
+          }
+        }
+      }
+    },
+    "alert.payout_reached_estimate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Erebor's estimate the minimum payout is reached: {d}. Check the balance on its site."
+          }
+        }
+      }
+    },
+    "alert.payout_sent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment sent: {d}"
+          }
+        }
+      }
+    },
+    "alert.pool_failover": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pool isn't answering: carrying on with the backup pool ({d})"
+          }
+        }
+      }
+    },
+    "alert.pool_primary_retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trying the main pool again"
+          }
+        }
+      }
+    },
+    "alert.restart_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The miner couldn't restart"
+          }
+        }
+      }
+    },
+    "alert.schedule_start_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mining couldn't start at the scheduled time"
+          }
+        }
+      }
+    },
+    "alert.stopped_overheat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mining stopped: the PC reached {d}"
+          }
+        }
+      }
+    },
+    "alert.storage_error": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data can't be saved on this computer"
+          }
+        }
+      }
+    },
+    "alert.switch_failed_restarting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The miner didn't change pool by itself: restarting it"
+          }
+        }
+      }
+    },
+    "alert.temperature_high": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PC is very hot ({d}): check that the fans aren't blocked"
+          }
+        }
+      }
+    },
+    "alert.tune_done": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most profitable power limit found: {d}"
+          }
+        }
+      }
+    },
+    "alert.tune_done.stock": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no limit, stock power"
+          }
+        }
+      }
+    },
+    "alert.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A notice this version doesn't know yet: update Erebor to read it"
+          }
+        }
+      }
+    },
+    "day.checkIt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check that it is on and online, with Erebor running."
+          }
+        }
+      }
+    },
+    "err.address_not_found": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That address can't be found"
+          }
+        }
+      }
+    },
+    "err.agent_left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned off or closed Erebor"
+          }
+        }
+      }
+    },
+    "err.agent_update_required": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That computer runs an older Erebor: update it to manage it from here"
+          }
+        }
+      }
+    },
+    "err.alerts_in_computer_settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A computer's alert limits are set in its Settings"
+          }
+        }
+      }
+    },
+    "err.blocked_by_antivirus": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your antivirus blocked the miner. The Antivirus card explains why and unblocks it."
+          }
+        }
+      }
+    },
+    "err.cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operation cancelled."
+          }
+        }
+      }
+    },
+    "err.cannot_remove_local": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This computer can't be removed from its own list"
+          }
+        }
+      }
+    },
+    "err.clock_skew": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The two computers' clocks differ by more than 10 minutes"
+          }
+        }
+      }
+    },
+    "err.connection_lost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection lost"
+          }
+        }
+      }
+    },
+    "err.device_ambiguous": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several devices have that name: use its id"
+          }
+        }
+      }
+    },
+    "err.device_exists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device is already in the list"
+          }
+        }
+      }
+    },
+    "err.device_not_found": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device not found"
+          }
+        }
+      }
+    },
+    "err.device_offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device is offline"
+          }
+        }
+      }
+    },
+    "err.discovery_disabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network search is off (Settings → Managed computers)"
+          }
+        }
+      }
+    },
+    "err.fingerprint_mismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's identity changed: pair it again if you expected it (new key or reinstall)"
+          }
+        }
+      }
+    },
+    "err.fleet_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device management couldn't start (database)"
+          }
+        }
+      }
+    },
+    "err.gpu_power_allow_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The power limit couldn't be allowed: check that the NVIDIA driver (nvidia-smi) is installed, then try again."
+          }
+        }
+      }
+    },
+    "err.gpu_power_not_allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erebor isn't allowed to set the power limit on this computer yet."
+          }
+        }
+      }
+    },
+    "err.gpu_power_user": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This computer's user name can't be used for the permission."
+          }
+        }
+      }
+    },
+    "err.hot_switch_unsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pool switch without restart not supported."
+          }
+        }
+      }
+    },
+    "err.invalid_alerts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alert limits out of range"
+          }
+        }
+      }
+    },
+    "err.invalid_amount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That isn't a valid amount"
+          }
+        }
+      }
+    },
+    "err.invalid_device_name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name: 1 to 64 characters"
+          }
+        }
+      }
+    },
+    "err.invalid_host": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid host."
+          }
+        }
+      }
+    },
+    "err.invalid_pool": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pool not valid: stratum+tcp://host:port and a user"
+          }
+        }
+      }
+    },
+    "err.invalid_price": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price not valid"
+          }
+        }
+      }
+    },
+    "err.invalid_settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings not valid"
+          }
+        }
+      }
+    },
+    "err.job_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for the current operation to finish."
+          }
+        }
+      }
+    },
+    "err.kryptex_or_btc_required": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graphics-card mining needs a Kryptex ID or a Bitcoin address: set it in Payouts."
+          }
+        }
+      }
+    },
+    "err.kryptex_pool_required": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Kryptex ID only works with the Kryptex pool."
+          }
+        }
+      }
+    },
+    "err.linux_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only on Linux."
+          }
+        }
+      }
+    },
+    "err.local_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This computer's engine isn't available"
+          }
+        }
+      }
+    },
+    "err.miner_binary_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The XMRig binary changed after verification: reinstall or reselect it."
+          }
+        }
+      }
+    },
+    "err.miner_not_configured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install or select XMRig."
+          }
+        }
+      }
+    },
+    "err.miner_unavailable_for_platform": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No miner for that coin on this device's system"
+          }
+        }
+      }
+    },
+    "err.mining_off_here": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This computer only manages the others: it does not mine. Turn it on from Add a computer."
+          }
+        }
+      }
+    },
+    "err.no_controller": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That computer doesn't run a device controller: start it with erebor agent (version 0.2.2 or later)"
+          }
+        }
+      }
+    },
+    "err.no_gpu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs an NVIDIA or AMD graphics card."
+          }
+        }
+      }
+    },
+    "err.no_local_network": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This computer isn't on a local network to search"
+          }
+        }
+      }
+    },
+    "err.no_pool_api": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This pool has no public API: check balance and payouts on its website."
+          }
+        }
+      }
+    },
+    "err.no_power_limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a power limit first (Computer page)."
+          }
+        }
+      }
+    },
+    "err.not_allowed_remotely": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only on the computer itself"
+          }
+        }
+      }
+    },
+    "err.not_in_demo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not available in demo mode."
+          }
+        }
+      }
+    },
+    "err.not_paired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not paired yet"
+          }
+        }
+      }
+    },
+    "err.not_saved_switched": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not saved: another computer was opened meanwhile."
+          }
+        }
+      }
+    },
+    "err.nothing_to_repair": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erebor can't download this miner again: you chose its file yourself. Put the file back, or choose it again under Settings › Advanced, then start mining."
+          }
+        }
+      }
+    },
+    "err.notify_denied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are blocked for Erebor: allow them in the system settings"
+          }
+        }
+      }
+    },
+    "err.notify_not_configured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on desktop notifications, or set up Telegram or a webhook first"
+          }
+        }
+      }
+    },
+    "err.pairing_agent_proof_invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent couldn't prove it knows the code: someone may be in the middle. Not paired."
+          }
+        }
+      }
+    },
+    "err.pairing_code_invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The code has 12 letters and digits"
+          }
+        }
+      }
+    },
+    "err.pairing_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong code (after 5 attempts it stops working)"
+          }
+        }
+      }
+    },
+    "err.pairing_not_active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No active code on that agent: run erebor pair there"
+          }
+        }
+      }
+    },
+    "err.pairing_not_found": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computer is showing this code. Check it, and that the other computer is on and online."
+          }
+        }
+      }
+    },
+    "err.pause_unsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This mining program cannot be paused: use Stop."
+          }
+        }
+      }
+    },
+    "err.payout_known": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pool gives this balance itself: there is nothing to type"
+          }
+        }
+      }
+    },
+    "err.platform_unsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graphics-card mining is not available on this operating system."
+          }
+        }
+      }
+    },
+    "err.pool_api_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pool has no compatible API."
+          }
+        }
+      }
+    },
+    "err.power_limit_not_applied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The card ignores the limit: run Erebor as administrator (root on Linux)"
+          }
+        }
+      }
+    },
+    "err.protocol_incompatible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent's version is too different: update it"
+          }
+        }
+      }
+    },
+    "err.rates_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No exchange rates right now, so past costs can't follow the new currency: try again in a minute"
+          }
+        }
+      }
+    },
+    "err.remote_agent_disabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The running agent has remote control disabled. Enable it and restart the service."
+          }
+        }
+      }
+    },
+    "err.remote_disabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote control is off: erebor-agent init"
+          }
+        }
+      }
+    },
+    "err.remote_setup_update_required": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The running agent does not support this command yet. Update and restart it; restarting stops mining."
+          }
+        }
+      }
+    },
+    "err.stop_mining_first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop mining first."
+          }
+        }
+      }
+    },
+    "err.telegram_chat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram can't find that chat: open your bot, send it /start, then check the chat ID"
+          }
+        }
+      }
+    },
+    "err.telegram_token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram doesn't recognise the bot token: copy it again from @BotFather"
+          }
+        }
+      }
+    },
+    "err.telegram_unreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram can't be reached: check the connection"
+          }
+        }
+      }
+    },
+    "err.timeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device took too long to answer"
+          }
+        }
+      }
+    },
+    "err.tls_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secure connection failed: is that an Erebor agent?"
+          }
+        }
+      }
+    },
+    "err.tune_interrupted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search stopped: the previous limit is back"
+          }
+        }
+      }
+    },
+    "err.tune_needs_gpu_mining": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start mining on the graphics card first"
+          }
+        }
+      }
+    },
+    "err.tune_needs_power_reading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The graphics card's power draw can't be read: limits can't be compared"
+          }
+        }
+      }
+    },
+    "err.unauthorized": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent doesn't trust this computer: pair it again"
+          }
+        }
+      }
+    },
+    "err.unknown_coin": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown coin"
+          }
+        }
+      }
+    },
+    "err.unknown_payout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That payout is no longer in the settings"
+          }
+        }
+      }
+    },
+    "err.unreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device doesn't answer: is it on and online, with Erebor open or the agent running?"
+          }
+        }
+      }
+    },
+    "err.unsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not supported by this device"
+          }
+        }
+      }
+    },
+    "err.wallet_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set where your earnings go (Payouts)."
+          }
+        }
+      }
+    },
+    "err.webhook_unreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The webhook can't be reached: check the address and the connection"
+          }
+        }
+      }
+    },
+    "err.windows_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only available on Windows."
+          }
+        }
+      }
+    },
+    "err.worker_reserved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EREBOR is a reserved name: pick another one."
+          }
+        }
+      }
+    },
+    "fleet.conn.connecting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting"
+          }
+        }
+      }
+    },
+    "fleet.conn.offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
+          }
+        }
+      }
+    },
+    "fleet.conn.online": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online"
+          }
+        }
+      }
+    },
+    "fleet.conn.unauthorized": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not authorized"
+          }
+        }
+      }
+    },
+    "fleet.conn.unreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreachable"
+          }
+        }
+      }
+    },
+    "fleet.ev.auth_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not authorized: pair it again"
+          }
+        }
+      }
+    },
+    "fleet.ev.command_restart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart requested"
+          }
+        }
+      }
+    },
+    "fleet.ev.command_start": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start requested"
+          }
+        }
+      }
+    },
+    "fleet.ev.command_stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop requested"
+          }
+        }
+      }
+    },
+    "fleet.ev.config_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setup changed"
+          }
+        }
+      }
+    },
+    "fleet.ev.device_added": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device added"
+          }
+        }
+      }
+    },
+    "fleet.ev.device_offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Went offline"
+          }
+        }
+      }
+    },
+    "fleet.ev.device_reconnected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back online"
+          }
+        }
+      }
+    },
+    "fleet.ev.device_removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device removed"
+          }
+        }
+      }
+    },
+    "fleet.ev.device_repaired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired again"
+          }
+        }
+      }
+    },
+    "fleet.ev.hashrate_low": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hashrate below normal"
+          }
+        }
+      }
+    },
+    "fleet.ev.miner_crashed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The miner crashed"
+          }
+        }
+      }
+    },
+    "fleet.ev.miner_stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mining stopped"
+          }
+        }
+      }
+    },
+    "fleet.ev.pool_unreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pool not reachable"
+          }
+        }
+      }
+    },
+    "fleet.ev.power_high": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Power above normal"
+          }
+        }
+      }
+    },
+    "fleet.ev.rejected_high": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Many rejected shares"
+          }
+        }
+      }
+    },
+    "fleet.ev.temperature_high": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High temperature"
+          }
+        }
+      }
+    },
+    "fleet.ev.update_available": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent update available"
+          }
+        }
+      }
+    },
+    "fleet.mining.error": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error"
+          }
+        }
+      }
+    },
+    "fleet.mining.idle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle"
+          }
+        }
+      }
+    },
+    "fleet.mining.maintenance": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maintenance"
+          }
+        }
+      }
+    },
+    "fleet.mining.mining": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mining"
+          }
+        }
+      }
+    },
+    "fleet.mining.starting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting"
+          }
+        }
+      }
+    },
+    "fleet.mining.stopping": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopping"
+          }
+        }
+      }
+    },
+    "fleet.unauthorized.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent no longer trusts this computer (access revoked, or its key changed). Pair it again with a new code."
+          }
+        }
+      }
+    },
+    "fleet.why.hot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{t} °C, limit {max} °C"
+          }
+        }
+      }
+    },
+    "fleet.why.loss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Losing money: {v} a day"
+          }
+        }
+      }
+    },
+    "fleet.why.offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last contact {ago}"
+          }
+        }
+      }
+    },
+    "fleet.why.rejected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{p}% of shares rejected"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

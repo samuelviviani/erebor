@@ -79,6 +79,8 @@ impl Engine {
         // Clone in its own statement: a guard inside the struct literal would
         // live until the end of it and deadlock with can_start() below.
         let job = self.job.lock().unwrap().clone();
+        let mined = self.mined_net();
+        let mined_btc = self.mined_btc(&mined);
         Status {
             demo: self.config.demo_mode,
             state: self.state,
@@ -112,8 +114,9 @@ impl Engine {
             },
             auto_coin: self.config.coin == AUTO_COIN,
             projection: self.projection(),
-            mined: self.mined.clone(),
-            mined_btc: self.mined_btc(),
+            mined,
+            mined_btc: mined_btc.map(|m| m.0),
+            mined_btc_confirmed: mined_btc.map(|m| m.1),
             advice: self.advice(),
             held: self.held,
             outside: self.outside.clone(),

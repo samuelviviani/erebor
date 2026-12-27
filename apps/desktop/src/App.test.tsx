@@ -307,7 +307,7 @@ test("Kryptex payout: the Bitcoin balance is spelled out in BTC", async () => {
   render(<App />);
   await home();
   act(() => useApp.getState().setPage("stats"));
-  expect(await screen.findByText("Sent to Kryptex in all (estimate)")).toBeInTheDocument();
+  expect(await screen.findByText("Sent to Kryptex in all")).toBeInTheDocument();
   expect(screen.getByText(/0\.00000011 BTC/)).toBeInTheDocument();
 });
 
@@ -323,33 +323,32 @@ test("home: money net of electricity (or says it is not counted), the live figur
   const line = screen.getAllByRole("button").find((b) => b.hasAttribute("aria-pressed"))!;
   expect(line).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(line);
-  expect(await screen.findByText("Demo GPU")).toBeInTheDocument();
+  const load = () => screen.queryByText("Load", { selector: "p" });
+  await waitFor(() => expect(load()).toBeInTheDocument());
   // Live charts fill in as readings arrive (one every 2 s).
-  const charts = () => screen.getAllByText("Hashrate", { selector: "p" });
-  // It mines on the processor: that has the charts, the card is a small line without any.
-  expect(charts()).toHaveLength(1);
-  expect(screen.getByText("Demo GPU").closest("li")).toHaveTextContent(/38 °C/);
-  // On the graphics card it is the other way round.
+  // It mines on the processor: only that has figures.
+  expect(screen.getByText(/Demo CPU 8-Core/)).toBeInTheDocument();
+  expect(screen.queryByText("Demo GPU")).not.toBeInTheDocument();
+  // On the graphics card it has them, and the processor is a line under.
   act(() =>
     useApp.setState((s) => ({
       status: { ...s.status!, coin: { ...s.status!.coin, device: "gpu" as const } },
     })),
   );
-  expect(screen.getByText("Demo GPU").closest("li")).toBeNull();
-  expect(screen.getByText(/Demo CPU 8-Core/).closest("li")).not.toBeNull();
-  expect(charts()).toHaveLength(1);
+  expect(screen.getByText("Demo GPU")).toBeInTheDocument();
+  expect(screen.getByText(/Demo CPU 8-Core/)).toBeInTheDocument();
   expect(useApp.getState().page).toBe("dashboard");
   fireEvent.click(line);
-  await waitFor(() => expect(screen.queryByText("Demo GPU")).not.toBeInTheDocument());
+  await waitFor(() => expect(load()).not.toBeInTheDocument());
   // The live figures beside do the same.
   fireEvent.click(screen.getByRole("button", { name: "Sensors" }));
-  expect(await screen.findByText("Demo GPU")).toBeInTheDocument();
+  await waitFor(() => expect(load()).toBeInTheDocument());
   // They are not in the computer's window any more, its limits are.
   fireEvent.click(line);
-  await waitFor(() => expect(screen.queryByText("Demo GPU")).not.toBeInTheDocument());
+  await waitFor(() => expect(load()).not.toBeInTheDocument());
   act(() => useApp.getState().setPage("computer"));
   expect(await screen.findByText("Temperature and limits")).toBeInTheDocument();
-  expect(screen.queryByText("Load")).not.toBeInTheDocument();
+  expect(load()).not.toBeInTheDocument();
 });
 
 test("coins & wallets: the main payout can be changed from a clear dialog", async () => {
@@ -509,13 +508,21 @@ test("earnings: the next payout says what is missing and never passes an estimat
   const next = within(await screen.findByRole("region", { name: "Next payout" }));
   expect(next.getByText("73.68%")).toBeInTheDocument();
   expect(next.getByText(/6,580 sats to go/)).toBeInTheDocument();
-  expect(next.getByText(/not confirmed by Kryptex/)).toBeInTheDocument();
+  expect(next.getByText(/From the work Kryptex measured/)).toBeInTheDocument();
   fireEvent.click(next.getByRole("button", { name: "Details" }));
-  fireEvent.change(next.getByLabelText("Know the balance on Kryptex?"), {
-    target: { value: "0.00025" },
-  });
-  fireEvent.click(next.getByRole("button", { name: "Save" }));
-  expect(await next.findByText(/estimate the minimum is reached/)).toBeInTheDocument();
+  expect(next.queryByRole("textbox")).toBeNull(); // nothing to copy by hand
+});
+
+test("earnings: past the minimum of a private balance there is no bar, it may be withdrawn already", async () => {
+  installMockBackend({ onboardingCompleted: true, demoMode: true, wallet: "krxDEMO02" });
+  window.history.replaceState(null, "", "?payout=past");
+  render(<App />);
+  await home();
+  act(() => useApp.getState().setPage("stats"));
+  const next = within(await screen.findByRole("region", { name: "Next payout" }));
+  expect(next.getByText(/unless you already did/)).toBeInTheDocument();
+  expect(next.queryByRole("progressbar")).toBeNull();
+  window.history.replaceState(null, "", "/");
 });
 
 test("home: the coin menu has automatic first, then what this computer can mine, asked before it changes", async () => {

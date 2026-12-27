@@ -82,7 +82,7 @@ const SPECS: Record<string, Spec> = {
 };
 
 const allDays = Array(7).fill(true) as boolean[];
-export const demoEnergy = (c: AppConfig): AppConfig => ({
+const demoEnergy = (c: AppConfig): AppConfig => ({
   ...c,
   wallet: c.wallet || "krxDEMO01",
   energy: {
@@ -129,13 +129,16 @@ export function mockHistory(id: string, range: number): FleetHistory {
   };
 }
 
+/** `?payout=pool`: a pool that confirms, all but the last hour or so. */
+const poolSays = () => (new URLSearchParams(location.search).get("payout") === "pool" ? 0.964 : 0);
+
 /** One demo computer's engine: the shared mock's answers with its own figures on top. */
 export class MockEngine {
   private s: Spec;
   running: boolean;
   private config: AppConfig | null = null;
   constructor(
-    private id: string,
+    id: string,
     private coins: Coin[],
     private base: (cmd: string, args: Record<string, unknown>) => unknown,
   ) {
@@ -221,7 +224,13 @@ export class MockEngine {
           },
           advice: { ...b.advice, device: coin.device, coin, gainPercent: 0 },
           minedBtc: s.mined[0][1] * (s.coin === "XMR" ? 0.004 : 2.4e-5),
-          mined: s.mined.map(([id, amount]) => ({ coin: id, amount, secs: 9e5 })),
+          minedBtcConfirmed: poolSays() * s.mined[0][1] * (s.coin === "XMR" ? 0.004 : 2.4e-5),
+          mined: s.mined.map(([id, amount]) => ({
+            coin: id,
+            amount,
+            confirmed: poolSays() * amount,
+            secs: 9e5,
+          })),
           gpus: [{ hashrate: speed, expected: s.hash }],
         } satisfies Partial<Status> as Status;
       }
@@ -270,6 +279,8 @@ export class MockEngine {
           earnings: {
             ...b.earnings,
             netBtc: revenue / 78_000,
+            confirmedBtc: poolSays() * (revenue / 78_000),
+            measuredBtc: poolSays() ? 0 : 0.93 * (revenue / 78_000),
             netValue: revenue,
             energyKwh: energy,
             energyCost: cost,
@@ -283,14 +294,15 @@ export class MockEngine {
         const top = Object.entries(s.nets).sort((a, b) => b[1] - a[1])[0][0];
         return all.map((o) => {
           const net = s.nets[o.coin.id];
+          const none = { autoRank: null, netPerDay: null, valuePerDay: null, hashrate: null };
+          // Decred, Qubitcoin: this card could, with a wallet.
+          if (!o.coin.host && s.nets.PRL != null)
+            return { ...o, ...none, blocker: "own_wallet_required", requirements: [] };
           if (net == null)
             return {
               ...o,
+              ...none,
               blocker: "no_gpu",
-              autoRank: null,
-              netPerDay: null,
-              valuePerDay: null,
-              hashrate: null,
               requirements: [{ kind: "hardware", status: "missing", code: "no_gpu" }],
             };
           return {
@@ -310,8 +322,7 @@ export class MockEngine {
       case "discover":
         return mockDiscover(args, c, this.coins);
       case "payouts":
-      case "sync_payout":
-        return mockPayouts(this.id, c, cmd, args);
+        return mockPayouts(c);
       default:
         return this.base(cmd, args);
     }

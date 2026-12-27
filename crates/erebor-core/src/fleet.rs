@@ -6,7 +6,7 @@
 //! fields and default missing ones).
 
 use crate::config::AppConfig;
-use crate::engine::{Engine, Status};
+use crate::engine::Status;
 use crate::hardware::HardwareInfo;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -267,29 +267,6 @@ impl Snapshot {
     }
 }
 
-/// Everything a fleet view needs to show this device.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeviceReport {
-    pub schema: u32,
-    pub device: Device,
-    pub hostname: String,
-    pub agent_version: &'static str,
-    pub hardware: HardwareInfo,
-    pub snapshot: Snapshot,
-}
-
-pub fn report(e: &mut Engine) -> Result<DeviceReport, String> {
-    Ok(DeviceReport {
-        schema: SCHEMA_VERSION,
-        device: device(e.data_dir())?,
-        hostname: crate::rpc::hostname(),
-        agent_version: env!("CARGO_PKG_VERSION"),
-        hardware: e.detect_hardware(),
-        snapshot: Snapshot::new(&e.status(), e.config()),
-    })
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 pub struct GpuTelemetry {
@@ -470,7 +447,8 @@ mod tests {
     #[test]
     fn snapshot_json_is_stable() {
         let d = tempfile::tempdir().unwrap();
-        let e = Engine::new(d.path().into(), crate::engine::default_factory()).unwrap();
+        let e =
+            crate::engine::Engine::new(d.path().into(), crate::engine::default_factory()).unwrap();
         let s = Snapshot::new(&e.status(), e.config());
         let v = serde_json::to_value(&s).unwrap();
         assert_eq!(v["schema"], 1);

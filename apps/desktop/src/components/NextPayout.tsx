@@ -1,18 +1,18 @@
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { on, openExternal, type Payout } from "../lib/api";
+import { openExternal, type Payout } from "../lib/api";
 import { useMoney } from "../lib/currency";
-import { dateTime } from "../lib/format";
-import { LOCALE, toastError, useT } from "../lib/i18n";
+import { dateTime, about } from "../lib/format";
+import { LOCALE, useT } from "../lib/i18n";
 import { readPayouts } from "../lib/payouts";
 import { everyVisible } from "../lib/visible";
 import { CoinIcon } from "./CoinIcon";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./shadcn/collapsible";
 import { Progress } from "./shadcn/progress";
-import { Button, cx, Input } from "./ui";
+import { cx } from "./ui";
 
 /** Small Bitcoin amounts in sats, everything else in its coin. */
-export function amounts(p: Pick<Payout, "currency" | "threshold">) {
+function amounts(p: Pick<Payout, "currency" | "threshold">) {
   const inSats = p.currency === "BTC" && (p.threshold ?? 0) < 0.01;
   const num = (v: number) =>
     inSats
@@ -26,7 +26,6 @@ export function amounts(p: Pick<Payout, "currency" | "threshold">) {
 export function NextPayouts({ ids }: { ids: string[] }) {
   const t = useT();
   const [list, setList] = useState<Payout[]>([]);
-  const [round, setRound] = useState(0);
   const key = ids.join("|");
   // The first answer of a pool takes a few seconds: look again soon.
   const waiting = list.some((p) => p.api !== "none" && p.balance == null && !p.error);
@@ -39,7 +38,7 @@ export function NextPayouts({ ids }: { ids: string[] }) {
       alive = false;
       stop();
     };
-  }, [key, waiting, round]);
+  }, [key, waiting]);
   if (!list.length) return null;
   return (
     <section aria-labelledby="payout" className="px-3">
@@ -48,34 +47,25 @@ export function NextPayouts({ ids }: { ids: string[] }) {
       </h2>
       <ul className="space-y-6">
         {list.map((p) => (
-          <Due
-            key={p.key}
-            p={p}
-            onBalance={async (v) => {
-              // Every computer paid there goes on from it; the others don't know this payout.
-              const at = Math.floor(Date.now() / 1000);
-              const told = await Promise.allSettled(
-                ids.map((id) => on.syncPayout(id, p.key, v, at)),
-              );
-              const no = told.find((x) => x.status === "rejected");
-              if (no && told.every((x) => x.status === "rejected")) throw no.reason;
-              setRound((n) => n + 1);
-            }}
-          />
+          <Due key={p.key} p={p} />
         ))}
       </ul>
     </section>
   );
 }
 
-function Due({ p, onBalance }: { p: Payout; onBalance: (v: number) => Promise<void> }) {
+function Due({ p }: { p: Payout }) {
   const t = useT();
   const { money } = useMoney();
   const { num, unit, full } = amounts(p);
   const amount = p.balance ?? p.estimate;
   const g = p.progress;
   const reached = !!g && g.percent >= 100;
+  // A private balance: past the minimum it may have been withdrawn already, so no bar.
+  const open = reached && p.balance == null;
   const worth = (v: number) => (p.price == null ? null : money(v * p.price, p.priceCurrency));
+  const guess = p.balance == null;
+  const toGo = g && about(full(g.remaining), guess);
   const eta = g?.etaDays;
   const day = (d: number) =>
     new Date(Date.now() + d * 86_400_000).toLocaleDateString(LOCALE, {
@@ -99,13 +89,13 @@ function Due({ p, onBalance }: { p: Payout; onBalance: (v: number) => Promise<vo
               { p: p.name },
             )
           : eta == null
-            ? t("payout.idle", { v: full(g.remaining) })
+            ? t("payout.idle", { v: toGo! })
             : eta < 1
-              ? t("payout.eta.today", { v: full(g.remaining) })
+              ? t("payout.eta.today", { v: toGo! })
               : eta > 3650
-                ? t("payout.eta.never", { v: full(g.remaining) })
+                ? t("payout.eta.never", { v: toGo! })
                 : t(Math.round(eta) === 1 ? "payout.eta.one" : "payout.eta", {
-                    v: full(g.remaining),
+                    v: toGo!,
                     n: Math.round(eta).toLocaleString(LOCALE),
                     d: day(eta),
                   });
@@ -115,7 +105,12 @@ function Due({ p, onBalance }: { p: Payout; onBalance: (v: number) => Promise<vo
         ? t("payout.source.old", { p: p.name, t: dateTime(p.asOf, LOCALE) })
         : t("payout.source.pool", { p: p.name })
       : p.estimate != null
-        ? t("payout.source.estimate", { p: p.name })
+        ? t(
+            p.provider === "kryptex" && !p.coin
+              ? "payout.source.measured"
+              : "payout.source.estimate",
+            { p: p.name },
+          )
         : p.name;
   return (
     <li>
@@ -125,13 +120,13 @@ function Due({ p, onBalance }: { p: Payout; onBalance: (v: number) => Promise<vo
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-4">
               <p className="num text-xl leading-7 font-semibold">
-                {amount == null ? "—" : num(amount)}
-                {p.threshold != null && (
+                {amount == null ? "—" : about(num(amount), guess)}
+                {p.threshold != null && !open && (
                   <span className="font-normal text-muted"> / {num(p.threshold)}</span>
                 )}{" "}
                 <span className="text-base font-normal text-muted">{unit}</span>
               </p>
-              {g && (
+              {g && !open && (
                 <span className="num text-[15px] font-semibold">
                   {(Math.floor(g.percent * 100) / 100).toLocaleString(LOCALE, {
                     maximumFractionDigits: 2,
@@ -140,7 +135,7 @@ function Due({ p, onBalance }: { p: Payout; onBalance: (v: number) => Promise<vo
                 </span>
               )}
             </div>
-            {p.threshold != null && (
+            {p.threshold != null && !open && (
               <Progress
                 value={Math.min(100, g?.percent ?? 0)}
                 aria-label={t("payout.progress", { p: p.name })}
@@ -177,9 +172,12 @@ function Due({ p, onBalance }: { p: Payout; onBalance: (v: number) => Promise<vo
               <dl className="mt-3 space-y-2 border-t border-line pt-3 text-sm">
                 {amount != null && (
                   <Fact name={t(p.balance != null ? "payout.balance" : "payout.estimate")}>
-                    {[p.currency === "BTC" && `${amount.toFixed(8)} BTC`, worth(amount)]
-                      .filter(Boolean)
-                      .join(" ≈ ") || full(amount)}
+                    {about(
+                      [p.currency === "BTC" && `${amount.toFixed(8)} BTC`, worth(amount)]
+                        .filter(Boolean)
+                        .join(" · ") || full(amount),
+                      guess,
+                    )}
                   </Fact>
                 )}
                 {p.unconfirmed != null && (
@@ -187,7 +185,10 @@ function Due({ p, onBalance }: { p: Payout; onBalance: (v: number) => Promise<vo
                 )}
                 {p.perDay != null && (
                   <Fact name={t(p.perDayFromPool ? "payout.perDay.pool" : "payout.perDay")}>
-                    {[full(p.perDay), worth(p.perDay)].filter(Boolean).join(" ≈ ")}
+                    {about(
+                      [full(p.perDay), worth(p.perDay)].filter(Boolean).join(" · "),
+                      !p.perDayFromPool,
+                    )}
                   </Fact>
                 )}
                 {p.threshold != null && (
@@ -210,12 +211,9 @@ function Due({ p, onBalance }: { p: Payout; onBalance: (v: number) => Promise<vo
                   </Fact>
                 )}
                 {p.estimate != null && p.minedSince != null && (
-                  <Fact name={t("payout.since")}>
-                    {dateTime(p.synced?.at ?? p.minedSince, LOCALE)}
-                  </Fact>
+                  <Fact name={t("payout.since")}>{dateTime(p.minedSince, LOCALE)}</Fact>
                 )}
               </dl>
-              {p.api === "none" && p.current && <TypeBalance p={p} onSave={onBalance} />}
               {p.url && (
                 <button
                   type="button"
@@ -240,44 +238,3 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
     <dd className="num text-right">{children}</dd>
   </div>
 );
-
-/** Where the pool publishes no balance: the one on its site, copied by hand. */
-function TypeBalance({ p, onSave }: { p: Payout; onSave: (v: number) => Promise<void> }) {
-  const t = useT();
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const v = Number(text.trim().replace(",", "."));
-  const ok = text.trim() !== "" && Number.isFinite(v) && v >= 0;
-  return (
-    <form
-      className="mt-4 rounded-2xl bg-fill p-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!ok || busy) return;
-        setBusy(true);
-        onSave(v)
-          .then(() => setText(""), toastError)
-          .finally(() => setBusy(false));
-      }}
-    >
-      <label htmlFor={`bal-${p.key}`} className="block text-[15px] font-semibold">
-        {t("payout.type", { p: p.name })}
-      </label>
-      <p className="mt-0.5 mb-3 text-sm text-muted">{t("payout.type.hint")}</p>
-      <div className="flex items-center gap-2">
-        <Input
-          id={`bal-${p.key}`}
-          inputMode="decimal"
-          value={text}
-          placeholder={p.currency === "BTC" ? "0.00012345" : "0.0"}
-          onChange={(e) => setText(e.target.value)}
-          className="num w-44"
-        />
-        <span className="text-sm text-muted">{p.currency}</span>
-        <Button type="submit" size="sm" disabled={!ok || busy} className="ml-auto">
-          {t("payout.type.save")}
-        </Button>
-      </div>
-    </form>
-  );
-}

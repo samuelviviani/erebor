@@ -27,7 +27,7 @@ impl Engine {
         if new.coin != AUTO_COIN
             && new
                 .validate()
-                .is_err_and(|e| e == "kryptex_or_btc_required")
+                .is_err_and(|e| super::PAYOUT_BLOCKERS.contains(&e.as_str()))
         {
             new.coin = AUTO_COIN.into();
         }

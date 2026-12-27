@@ -117,10 +117,10 @@ Start and stop them from here, even away from home.
 
 ## What you need
 
-|                          | Mines with                  | Coins                   |
-| ------------------------ | --------------------------- | ----------------------- |
-| **Windows and Linux**    | NVIDIA or AMD graphics card | Pearl, Quantus, Conflux |
-| **Any supported system** | Processor (secondary)       | Monero                  |
+|                          | Mines with                  | Coins                                                            |
+| ------------------------ | --------------------------- | ---------------------------------------------------------------- |
+| **Windows and Linux**    | NVIDIA or AMD graphics card | Pearl, Quantus, Conflux; Decred and Qubitcoin to your own wallet |
+| **Any supported system** | Processor (secondary)       | Monero                                                           |
 
 What a card can mine depends on its model and memory: Erebor shows it coin by coin. A processor usually earns much less than a graphics card. Graphics card mining is not available on macOS; a Mac can mine with its processor and manage your other computers.
 

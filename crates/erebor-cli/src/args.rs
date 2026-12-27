@@ -57,14 +57,11 @@ pub(crate) enum Cmd {
     /// starts nothing.
     Estimate(money::EstimateArgs),
     /// How far the next payout is: balance, minimum, time left.
-    Payout {
-        /// The balance you read on the pool's site, where Erebor can't: the estimate goes on
-        /// from there (0 after a withdrawal).
-        #[arg(long, value_name = "AMOUNT")]
-        balance: Option<f64>,
-    },
+    Payout,
     /// Mine always: start Erebor and mining with the computer (on), or stop that (off).
     Service { state: Option<OnOff> },
+    /// Show a one-time code to manage this computer from another Erebor.
+    Pair,
     /// Install the latest signed release of this program.
     Update,
     /// Check OS, hardware, miners, GPU, wallet, pool and agent.
@@ -106,7 +103,7 @@ pub(crate) enum Cmd {
     /// Mining pools.
     Pools {
         #[command(subcommand)]
-        cmd: PoolsCmd,
+        cmd: Option<PoolsCmd>,
     },
     /// The background process that owns mining.
     Agent {
@@ -193,7 +190,7 @@ pub(crate) enum WalletCmd {
 
 #[derive(Subcommand, Debug)]
 pub(crate) enum PoolsCmd {
-    /// The pool catalog (* = in use).
+    /// The pool catalog (* = in use; the default).
     List,
     /// Test compatibility and connectivity of the configured pool (or all).
     Test {
@@ -219,8 +216,6 @@ pub(crate) enum AgentCmd {
     InstallService,
     /// Remove the login service.
     UninstallService,
-    /// Prepare this computer for pairing and show a one-time code.
-    Setup,
     /// Accept paired controllers over the network (TLS, port 7420). Applies at next start.
     Init {
         /// Address to listen on (default 0.0.0.0:7420; a VPN address limits it to the VPN).
@@ -230,8 +225,6 @@ pub(crate) enum AgentCmd {
         #[arg(long)]
         no_discovery: bool,
     },
-    /// Show a one-time pairing code for a controller (10 minutes).
-    Pair,
     /// Controllers allowed to manage this computer.
     Controllers,
     /// Remove a controller's access (name or fingerprint).

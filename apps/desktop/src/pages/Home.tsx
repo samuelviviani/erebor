@@ -37,7 +37,8 @@ import {
   type Block,
 } from "../lib/day";
 import { symbolOf, useMoney } from "../lib/currency";
-import { minutesToTime } from "../lib/format";
+import { minutesToTime, about } from "../lib/format";
+import { confirmedShare, credited } from "../lib/payouts";
 import { toastError, translateError, useLocale, useT } from "../lib/i18n";
 import { useApp, useAppPick, useNoComputers, useOwnMines } from "../lib/store";
 import { everyVisible } from "../lib/visible";
@@ -112,6 +113,10 @@ export interface Day {
   total: number | null;
   on: boolean;
 }
+
+/** Nothing left to mine today, and the pool credited the rest. */
+const isExact = ({ plan, stats }: Day) =>
+  !plan.length && !!stats && credited(stats.earnings.confirmedBtc ?? 0, stats.earnings.netBtc);
 
 const currencyOf = (d: Day) => d.config?.energy.currency ?? d.row.currency;
 
@@ -230,6 +235,13 @@ export default function Home() {
   });
   const total = known.length ? known.reduce((s, d) => s + d.total, 0) : null;
   const soFar = known.reduce((s, d) => s + d.soFar, 0);
+  const btc = (of: "netBtc" | "confirmedBtc" | "measuredBtc") =>
+    known.reduce((s, d) => s + (d.stats?.earnings[of] ?? 0), 0);
+  // Whichever covers more: said together they would only confuse.
+  const how = btc("confirmedBtc") >= btc("measuredBtc") ? "confirmed" : "measured";
+  const exact = credited(btc("confirmedBtc"), btc("netBtc"));
+  const ahead = known.some((d) => d.plan.length > 0);
+  const sure = confirmedShare(btc(`${how}Btc`), btc("netBtc"));
   // Net only if every computer knows what its electricity costs.
   const net = known.every(
     (d) => d.row.conn !== "online" || (d.status?.energyPrice ?? d.row.energyPrice) != null,
@@ -276,10 +288,12 @@ export default function Home() {
           <h1 className="text-[15px] font-medium text-muted">
             {t(net ? "day.net" : "day.revenue")}
           </h1>
-          <HeroMoney value={total} />
+          <HeroMoney value={total} exact={exact && !ahead} />
           {total != null && (
             <p className="num mt-1 text-sm text-muted">
-              {t("day.soFar", { v: signed(soFar) })}
+              {sure
+                ? t(`day.soFar.${how}`, { v: about(signed(soFar), !exact), p: sure })
+                : t("day.soFar", { v: about(signed(soFar), !exact) })}
               {!net && (
                 <>
                   {" · "}
@@ -382,7 +396,7 @@ export default function Home() {
               key={d.row.id}
               day={d}
               now={nowMin}
-              net={d.total == null ? "—" : signed(d.total, currencyOf(d))}
+              net={d.total == null ? "—" : about(signed(d.total, currencyOf(d)), !isExact(d))}
               picked={d.row.id === current?.row.id}
               busy={busy.includes(d.row.id)}
               open={
@@ -677,10 +691,8 @@ function DayRow({
       </div>
       {/* Over the line of now, which belongs to the hours above and below. */}
       <CollapsibleContent className="unfold relative z-20 overflow-hidden rounded-b-2xl bg-bg bg-[linear-gradient(var(--fill),var(--fill))]">
-        <div className="px-1.5 pb-1.5">
-          <div className="rounded-xl bg-bg px-4">
-            <Sensors />
-          </div>
+        <div className="px-3">
+          <Sensors />
         </div>
       </CollapsibleContent>
     </Collapsible>

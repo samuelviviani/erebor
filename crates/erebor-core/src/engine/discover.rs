@@ -131,6 +131,8 @@ impl Engine {
             coins::COINS
                 .iter()
                 .filter(move |c| c.device == d && self.hardware_blocker(c).is_none())
+                // Not promised to someone who has no wallet for it.
+                .filter(|c| c.on_main_payout() || self.coin_wallet(c).is_some())
         };
         // As the automatic choice: a card that can mine comes before the processor.
         let speed = |c: &Coin| self.known_speed(c);
@@ -146,7 +148,6 @@ impl Engine {
                 m.pool_fee_percent
             }
         };
-        let fee_share = self.devfee.status().percent;
         let mut list: Vec<CoinMonth> = usable(device)
             .filter_map(|c| {
                 let m = markets.iter().find(|m| m.id == c.id)?;
@@ -156,6 +157,7 @@ impl Engine {
                 };
                 let (hashrate, speed) = speed(c)?;
                 let hashes = hashrate * hours * 3600.0 * MONTH_DAYS;
+                let fee_share = self.fee_on(c);
                 let btc = hashes * m.btc_per_hash(c) * (1.0 - fee_share / 100.0);
                 let value = btc_price.map(|p| btc * p);
                 let drawn = self.known_draw(c);

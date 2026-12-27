@@ -38,6 +38,8 @@
   --coin-xmr: #ff9452;
   --coin-cfx: #66c6d8;
   --coin-quantus: #f0a3a8;
+  --coin-dcr: #6aa0ff;
+  --coin-qubitcoin: #7fd6a4;
   --snow: #ffffff;
   --highlight: 0 0 #0000;
   --shadow: 0 0 #0000;
@@ -75,6 +77,8 @@
   --coin-xmr: #c44f00;
   --coin-cfx: #17728a;
   --coin-quantus: #a8434c;
+  --coin-dcr: #2458c9;
+  --coin-qubitcoin: #1f7a4d;
   --snow: #a9bcda;
   --shadow: 0 1px 2px rgb(16 17 20 / 0.05);
   --shadow-lg: 0 2px 4px rgb(16 17 20 / 0.06), 0 20px 50px -10px rgb(16 17 20 / 0.22);
@@ -641,20 +645,6 @@ a[href] {
   animation: draw-x 0.7s var(--ease);
 }
 
-/* The setup's example day draws itself once. */
-@keyframes grow-x {
-  from {
-    clip-path: inset(0 100% 0 0 round 12px);
-  }
-  to {
-    clip-path: inset(0 0 0 0 round 12px);
-  }
-}
-@keyframes grow-y {
-  from {
-    transform: scaleY(0);
-  }
-}
 /* A coin's share running along its wire. */
 .coin-flow {
   stroke-dasharray: 0 101;
@@ -672,13 +662,6 @@ a[href] {
 @media (prefers-reduced-motion: no-preference) {
   .coin-flow {
     animation: coin-flow 3s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-  }
-  .grow-x {
-    animation: grow-x 0.7s var(--ease) both;
-  }
-  .grow-y {
-    transform-origin: bottom;
-    animation: grow-y 0.5s var(--ease) both;
   }
 }
 

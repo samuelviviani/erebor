@@ -561,6 +561,33 @@ fn a_short_silence_is_not_an_outage_a_long_one_is_said_once() {
 }
 
 #[test]
+fn a_lasting_problem_is_not_told_again_after_a_restart() {
+    let c = tempfile::tempdir().unwrap();
+    let a = tempfile::tempdir().unwrap();
+    let (s, code) = agent(a.path(), true);
+    let hot = |f: &Fleet, id: &str| {
+        f.refresh_once();
+        let mut rows = f.rows();
+        for r in &mut rows {
+            (r.temp_c, r.max_temp_c) = (Some(95.0), Some(85.0));
+        }
+        f.check_alerts(&rows);
+        codes(f, id)
+            .iter()
+            .filter(|c| *c == "temperature_high")
+            .count()
+    };
+    let f = controller(c.path());
+    let d = f.add_agent(&s.addr.to_string(), &code, None).unwrap();
+    assert_eq!(hot(&f, &d.id), 1);
+    f.stop();
+    drop(f);
+    let f = controller(c.path());
+    assert_eq!(hot(&f, &d.id), 1);
+    f.stop();
+}
+
+#[test]
 fn the_list_and_the_alerts_judge_a_device_the_same_way() {
     use super::history::issue;
     let c = tempfile::tempdir().unwrap();

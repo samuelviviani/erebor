@@ -40,7 +40,7 @@ pub enum DevicesCmd {
     List,
     /// Computers running an Erebor agent on this network.
     Discover,
-    /// Pair a computer with the code `erebor agent setup` shows on it, from any network.
+    /// Pair a computer with the code `erebor pair` shows on it, from any network.
     Add {
         /// Not needed with the code; an address (host, host:port) pairs over the LAN.
         address: Option<String>,
@@ -272,7 +272,7 @@ pub fn devices(dir: &Path, cmd: Option<DevicesCmd>, json: bool) -> Result<(), Fa
                 );
             } else if rows.is_empty() {
                 println!("No devices yet. On the computer to add, get a code:");
-                println!("  {}", ui::paint("erebor agent setup", ui::CMD));
+                println!("  {}", ui::paint("erebor pair", ui::CMD));
                 println!("then here:");
                 println!(
                     "  {}",

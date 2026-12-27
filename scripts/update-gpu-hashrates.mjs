@@ -14,6 +14,8 @@ const ALGOS = {
   Pearl: ["PRL"],
   QPoW: ["QUANTUS"],
   Octopus: ["CFX"],
+  Blake3DCR: ["DCR"],
+  Qhash: ["QUBITCOIN"],
 };
 const UNITS = { "": 1, k: 1e3, M: 1e6, G: 1e9, T: 1e12, P: 1e15 };
 const BASE = "https://whattomine.com";

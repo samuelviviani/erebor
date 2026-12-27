@@ -25,15 +25,8 @@ export function duration(secs: number | null | undefined): string {
   return `${s % 60}s`;
 }
 
-/** Bitcoin amount; tiny amounts in satoshi (1 BTC = 100,000,000 sat) so they stay readable. */
-export function btc(v: number | null | undefined): string {
-  if (v == null || !Number.isFinite(v)) return DASH;
-  if (v === 0) return "0 BTC";
-  const sats = v * 1e8;
-  if (Math.abs(v) < 0.001)
-    return `${sats < 10 ? sats.toFixed(1) : Math.round(sats).toLocaleString()} sat`;
-  return `${v.toFixed(6)} BTC`;
-}
+/** "≈" before an amount no pool has credited: a forecast, or worked out by Erebor. */
+export const about = (amount: string, on = true) => (on ? `≈\u202f${amount}` : amount);
 
 /** Decimals a currency is written with: 2, none for yen, 3 for dinars. */
 export const decimals = (currency: string) =>
@@ -55,7 +48,7 @@ export function money(v: number | null | undefined, currency: string, locale = "
   }).format(v);
 }
 
-/** A result with its sign ("+€1.28"), always the currency's decimals: the figures people compare. */
+/** A result, "−" only when it is a loss, always the currency's decimals: the figures people compare. */
 export function signed(v: number | null | undefined, currency: string, locale = "en-US"): string {
   if (v == null || !Number.isFinite(v)) return DASH;
   const d = decimals(currency);
@@ -68,7 +61,7 @@ export function signed(v: number | null | undefined, currency: string, locale = 
     minimumFractionDigits: d,
     maximumFractionDigits: d,
   }).format(n);
-  return n > 0 ? `+${s}` : s.replace("-", "−");
+  return s.replace("-", "−");
 }
 
 export function bytes(b: number | null | undefined): string {
@@ -92,10 +85,6 @@ export function minutesToTime(m: number): string {
 export function timeToMinutes(t: string): number {
   const [h, m] = t.split(":").map(Number);
   return (h || 0) * 60 + (m || 0);
-}
-
-export function shortAddress(a: string): string {
-  return a.length > 20 ? `${a.slice(0, 10)}…${a.slice(-8)}` : a;
 }
 
 /** "Intel(R) Core(TM) i5-14400F · NVIDIA GeForce RTX 4070" → ["Core i5-14400F", "RTX 4070"]. */

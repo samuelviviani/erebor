@@ -4,7 +4,7 @@ use crate::wallet;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-pub const CONFIG_VERSION: u32 = 3;
+pub const CONFIG_VERSION: u32 = 4;
 /// The one language of the app. The field stays: paired computers and apps up to 1.0.2
 /// expect it.
 pub const LANGUAGE: &str = "en";
@@ -198,7 +198,7 @@ impl Default for Alerts {
             hashrate_drop_percent: 30.0,
             power_rise_percent: 50.0,
             rejected_percent: 5.0,
-            cooldown_minutes: 30,
+            cooldown_minutes: 360,
         }
     }
 }
@@ -395,7 +395,6 @@ pub struct AppConfig {
     pub energy: Energy,
     pub schedule: Schedule,
     pub benchmark: Option<BenchmarkResult>,
-    pub check_updates: bool,
     /// Update the miners Erebor installed as soon as a newer verified build is pinned.
     /// Off: a notification says an update is available, the user installs it.
     pub auto_update_miners: bool,
@@ -433,6 +432,9 @@ pub struct CoinPoolChoice {
     pub tls: bool,
     /// Catalog pool used while the main one is unreachable; empty: none.
     pub backup: String,
+    /// P2Pool only: read what the address was paid from p2pool.observer. Somebody else's
+    /// site, so only when asked for.
+    pub observer: bool,
 }
 
 /// Where problems are pushed: system notifications, a Telegram
@@ -484,7 +486,6 @@ impl Default for AppConfig {
             energy: Energy::default(),
             schedule: Schedule::default(),
             benchmark: None,
-            check_updates: false,
             start_on_launch: false,
             defender_allowed: false,
             auto_update_miners: true,
@@ -737,8 +738,12 @@ impl AppConfig {
                     c.auto_exclude.insert("QUANTUS".into());
                 }
             }
-            c.version = CONFIG_VERSION;
         }
+        // Up to v3 a lasting problem of a device was told every half hour.
+        if c.version < 4 && c.alerts.cooldown_minutes == 30 {
+            c.alerts.cooldown_minutes = 360;
+        }
+        c.version = CONFIG_VERSION;
         // A coin dropped from the catalog (no way to carry Erebor's share): back to the
         // automatic choice, and its wallet and pool go.
         if c.coin != AUTO_COIN && crate::coins::find(&c.coin).is_none() {

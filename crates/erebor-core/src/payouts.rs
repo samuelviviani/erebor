@@ -29,6 +29,12 @@ pub enum Api {
     Nodejs(String),
     /// {pool}.2miners.com/api (apidoc.2miners.com), amounts in units of 1 / this.
     TwoMiners(String, f64),
+    /// {coin}.herominers.com/api, amounts in units of 1 / this. Not documented.
+    HeroMiners(String, f64),
+    /// api.woolypooly.com/api/{slug}. Not documented.
+    WoolyPooly(String),
+    /// The P2Pool observers: payments only, nothing is held.
+    P2Pool,
 }
 
 /// One place earnings are paid from.
@@ -121,8 +127,8 @@ fn unmineable(ticker: &str, address: &str) -> Route {
     }
 }
 
-/// Where a coin mined to its own wallet is held; `None` on P2Pool, which pays each block
-/// straight to the wallet and holds nothing.
+/// Where a coin mined to its own wallet is held. P2Pool pays each block straight to the
+/// wallet and holds nothing: `None`, unless its payments may be read (`observer`).
 pub fn coin_route(
     coin: &Coin,
     address: &str,
@@ -134,8 +140,17 @@ pub fn coin_route(
     } else {
         choice.pool.as_str()
     };
-    let id = if id.is_empty() { "kryptex" } else { id };
-    (id != "p2pool").then(|| pool_route(coin, address, id, &choice.host))
+    let listed = pools::coin_pools(coin);
+    let first = listed.first().map_or("kryptex", |p| p.pool);
+    let id = if id.is_empty() { first } else { id };
+    if id != "p2pool" {
+        return Some(pool_route(coin, address, id, &choice.host));
+    }
+    choice.observer.then(|| Route {
+        coin: Some(coin.id.into()),
+        api: Api::P2Pool,
+        ..Route::new(id, "P2Pool", coin.id, address)
+    })
 }
 
 fn pool_route(coin: &Coin, address: &str, id: &str, host: &str) -> Route {
@@ -169,7 +184,12 @@ fn pool_route(coin: &Coin, address: &str, id: &str, host: &str) -> Route {
         ("2miners", "QUANTUS") => Api::TwoMiners("qtc".into(), 1e12),
         ("moneroocean", _) => Api::Nodejs("https://api.moneroocean.stream".into()),
         ("supportxmr", _) => Api::Nodejs(main.map(|p| p.api_base.to_string()).unwrap_or_default()),
-        // HeroMiners and WoolyPooly answer about an address too, but document no API.
+        // Undocumented, checked on 2026-12-27: if they change, the calculation stays.
+        ("herominers", "PRL") => Api::HeroMiners("pearl".into(), 1e8),
+        ("herominers", "CFX") => Api::HeroMiners("conflux".into(), 1e18),
+        ("herominers", "QUBITCOIN") => Api::HeroMiners("qubitcoin".into(), 1e8),
+        ("woolypooly", "PRL") => Api::WoolyPooly("prl-1".into()),
+        ("woolypooly", "CFX") => Api::WoolyPooly("cfx-1".into()),
         _ => Api::None,
     };
     r
@@ -195,6 +215,11 @@ pub struct Reading {
     pub unconfirmed: Option<f64>,
     pub threshold: Option<f64>,
     pub payments: Vec<Payment>,
+    /// Everything the pool ever credited to the address: held, not confirmed yet and paid.
+    /// It only grows, but for the moment a payment is on its way.
+    pub earned: Option<f64>,
+    /// Hashrate the pool sees now: this computer's worker, and every worker of the address.
+    pub work: Option<(f64, f64)>,
 }
 
 /// Payments kept of what a pool lists.
@@ -228,15 +253,76 @@ fn secs(ts: i64) -> i64 {
 
 fn payment(v: &Value, ts: &str, amount: &str, unit: f64, tx: &str) -> Option<Payment> {
     Some(Payment {
-        ts: secs(v.get(ts)?.as_i64()?),
+        // Kryptex sends the date as a string.
+        ts: secs(
+            v.get(ts)
+                .and_then(|t| t.as_i64().or_else(|| t.as_str()?.parse().ok()))?,
+        ),
         amount: num(v, amount)? / unit,
         tx: v.get(tx).and_then(Value::as_str).map(String::from),
     })
 }
 
-fn unmineable_reading(v: &Value, paid: &Value) -> Option<Reading> {
+/// This computer's part of the hashrate, and all of it. Pools drop some characters and the
+/// case of a worker's name: compared without them.
+fn work(list: impl Iterator<Item = (String, f64)>, worker: &str) -> Option<(f64, f64)> {
+    let plain = |s: &str| -> String {
+        s.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
+    };
+    let me = plain(worker);
+    Some(list.fold((0.0, 0.0), |(own, all), (name, h)| {
+        (own + if plain(&name) == me { h } else { 0.0 }, all + h)
+    }))
+}
+
+fn unmineable_work(v: &Value, worker: &str) -> Option<(f64, f64)> {
+    let mut busy = v.get("data")?.as_object()?.values().filter_map(|algo| {
+        let on: Vec<(String, f64)> = algo["workers"]
+            .as_array()?
+            .iter()
+            .filter(|w| w["online"] == true)
+            .filter_map(|w| Some((w["name"].as_str()?.to_string(), num(w, "chr")?)))
+            .collect();
+        (!on.is_empty()).then_some(on)
+    });
+    let first = busy.next().unwrap_or_default();
+    // Hashrates of two algorithms can't be compared: unknown, not guessed.
+    busy.next()
+        .is_none()
+        .then(|| work(first.into_iter(), worker))
+        .flatten()
+}
+
+fn kryptex_work(v: &Value, worker: &str) -> Option<(f64, f64)> {
+    let list = v.get("results")?.as_array()?.iter();
+    work(
+        list.filter_map(|w| {
+            Some((
+                w["worker"].as_str()?.to_string(),
+                num(w, "avg_hashrate_30m")?,
+            ))
+        }),
+        worker,
+    )
+}
+
+/// Workers by name (nodejs-pool, 2Miners).
+fn named_work(v: &Value, hash: &str, worker: &str) -> Option<(f64, f64)> {
+    let list = v.as_object()?.iter().filter(|(k, _)| *k != "global");
+    work(
+        list.filter_map(|(k, w)| Some((k.clone(), num(w, hash)?))),
+        worker,
+    )
+}
+
+fn unmineable_reading(v: &Value, paid: &Value, stats: &Value) -> Option<Reading> {
     let d = v.get("data")?;
+    let s = &stats["data"];
     Some(Reading {
+        earned: num(s, "balance").zip(num(s, "paid")).map(|(b, p)| b + p),
         balance: num(d, "balance")?,
         threshold: num(d, "payment_threshold").filter(|t| *t > 0.0),
         payments: payments(&paid["data"]["list"], |p| {
@@ -248,8 +334,9 @@ fn unmineable_reading(v: &Value, paid: &Value) -> Option<Reading> {
     })
 }
 
-fn kryptex_reading(v: &Value, paid: &Value) -> Option<Reading> {
+fn kryptex_reading(v: &Value, paid: &Value, stats: &Value) -> Option<Reading> {
     Some(Reading {
+        earned: num(v, "total").zip(num(stats, "paid")).map(|(t, p)| t + p),
         balance: num(v, "confirmed")?,
         unconfirmed: num(v, "unconfirmed"),
         // Zero for an address it has not seen yet.
@@ -269,6 +356,9 @@ fn nodejs_reading(stats: &Value, user: &Value, paid: &Value) -> Option<Reading> 
     let settings = user.get("msg").unwrap_or(user);
     Some(Reading {
         balance: num(stats, "amtDue")? / UNIT,
+        earned: num(stats, "amtDue")
+            .zip(num(stats, "amtPaid"))
+            .map(|(due, paid)| (due + paid) / UNIT),
         threshold: num(settings, "payout_threshold")
             .map(|t| t / UNIT)
             .filter(|t| *t > 0.0),
@@ -278,9 +368,12 @@ fn nodejs_reading(stats: &Value, user: &Value, paid: &Value) -> Option<Reading> 
 }
 
 fn two_miners_reading(v: &Value, unit: f64) -> Option<Reading> {
-    let s = v.get("stats")?;
+    let s = v.get("stats").filter(|s| s.is_object())?;
+    // Documented: what has no value yet is left out.
+    let sum = |keys: &[&str]| keys.iter().filter_map(|k| num(s, k)).sum::<f64>() / unit;
     Some(Reading {
-        balance: num(s, "balance")? / unit,
+        balance: sum(&["balance"]),
+        earned: Some(sum(&["balance", "immature", "pending", "paid"])),
         unconfirmed: num(s, "immature").map(|i| i / unit),
         threshold: num(&v["config"], "minPayout")
             .map(|t| t / unit)
@@ -292,8 +385,91 @@ fn two_miners_reading(v: &Value, unit: f64) -> Option<Reading> {
     })
 }
 
-/// Ask the pool. Blocking: never under the engine lock.
-pub fn fetch(r: &Route) -> Result<Reading, String> {
+fn hero_reading(v: &Value, unit: f64) -> Option<Reading> {
+    let s = v.get("stats")?;
+    // What has no value yet is left out, but a known address always has its first share.
+    s.get("lastShare").or(s.get("balance"))?;
+    let of = |k: &str| num(s, k).unwrap_or(0.0) / unit;
+    // Alternating "tx:amount:fee…" and time.
+    let list = v["payments"].as_array().map_or(&[][..], |l| l.as_slice());
+    let mut payments: Vec<Payment> = list
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter_map(|[paid, ts]| {
+            let mut f = paid.as_str()?.split(':');
+            Some(Payment {
+                tx: f.next().map(String::from),
+                amount: f.next()?.parse::<f64>().ok()? / unit,
+                ts: secs(ts.as_str()?.parse().ok()?),
+            })
+        })
+        .collect();
+    payments.sort_by_key(|p| std::cmp::Reverse(p.ts));
+    payments.truncate(PAYMENTS);
+    Some(Reading {
+        balance: of("balance"),
+        earned: Some(of("balance") + of("paid")),
+        threshold: num(s, "minPayoutEffective")
+            .map(|t| t / unit)
+            .filter(|t| *t > 0.0),
+        payments,
+        ..Default::default()
+    })
+}
+
+fn wooly_reading(v: &Value) -> Option<Reading> {
+    let s = v.get("stats")?;
+    let (balance, waiting) = (num(s, "balance")?, num(s, "immature_balance"));
+    Some(Reading {
+        balance,
+        unconfirmed: waiting,
+        earned: num(s, "paid").map(|p| p + balance + waiting.unwrap_or(0.0)),
+        payments: payments(&v["payments"], |p| {
+            payment(p, "timestamp", "amount", 1.0, "tx")
+        }),
+        ..Default::default()
+    })
+}
+
+/// Workers in a list, by the names of their fields.
+fn listed_work(v: &Value, name: &str, hash: &str, worker: &str) -> Option<(f64, f64)> {
+    let list = v.as_array()?.iter();
+    work(
+        list.filter_map(|w| Some((w[name].as_str()?.to_string(), num(w, hash)?))),
+        worker,
+    )
+}
+
+/// P2Pool's three sidechains: an address mines on one, and is unknown (404) to the others.
+/// ponytail: the last 100 payments of each; more than that between two looks are missed.
+fn p2pool_reading(
+    get: impl Fn(String) -> Result<Value, String>,
+    a: &str,
+) -> Result<Reading, String> {
+    let mut paid = Vec::new();
+    for host in ["", "mini.", "nano."] {
+        match get(format!(
+            "https://{host}p2pool.observer/api/payouts/{a}?search_limit=100"
+        )) {
+            Ok(v) => {
+                paid.extend(v.as_array().into_iter().flatten().filter_map(|p| {
+                    payment(p, "timestamp", "coinbase_reward", 1e12, "coinbase_id")
+                }))
+            }
+            Err(e) if e.contains("status code 404") => {}
+            Err(e) => return Err(e),
+        }
+    }
+    paid.sort_by_key(|p| std::cmp::Reverse(p.ts));
+    Ok(Reading {
+        payments: paid,
+        ..Default::default()
+    })
+}
+
+/// Ask the pool; `worker` is this computer's name there. Blocking: never under the engine lock.
+pub fn fetch(r: &Route, worker: &str) -> Result<Reading, String> {
     // Validated when it was saved; it still ends up in a URL.
     let a = r.address.as_str();
     if a.is_empty()
@@ -314,17 +490,28 @@ pub fn fetch(r: &Route) -> Result<Reading, String> {
             let v = get(format!("{API}/address/{a}?coin={}", r.currency))?;
             let id = v["data"]["uuid"].as_str().unwrap_or_default();
             let id_ok = !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
-            let paid = if id_ok {
-                extra(format!("{API}/account/{id}/payments"))
-            } else {
-                Value::Null
+            let of = |what: &str| match id_ok {
+                true => extra(format!("{API}/account/{id}/{what}")),
+                false => Value::Null,
             };
-            unmineable_reading(&v, &paid)
+            unmineable_reading(&v, &of("payments"), &of("stats")).map(|r| Reading {
+                work: unmineable_work(&of("workers"), worker),
+                ..r
+            })
         }
         Api::Kryptex(slug) => {
             let base = format!("https://pool.kryptex.com/{slug}/api/v1/miner");
             let v = get(format!("{base}/balance/{a}"))?;
-            kryptex_reading(&v, &extra(format!("{base}/payouts/{a}")))
+            let workers = format!("https://pool.kryptex.com/{slug}/api/v3/miner/workers/{a}");
+            kryptex_reading(
+                &v,
+                &extra(format!("{base}/payouts/{a}")),
+                &extra(format!("{base}/payouts/{a}/stats")),
+            )
+            .map(|r| Reading {
+                work: kryptex_work(&extra(workers), worker),
+                ..r
+            })
         }
         Api::Nodejs(base) => {
             let v = get(format!("{base}/miner/{a}/stats"))?;
@@ -333,15 +520,58 @@ pub fn fetch(r: &Route) -> Result<Reading, String> {
                 &extra(format!("{base}/user/{a}")),
                 &extra(format!("{base}/miner/{a}/payments")),
             )
+            .map(|r| Reading {
+                work: named_work(
+                    &extra(format!("{base}/miner/{a}/stats/allWorkers")),
+                    "hash",
+                    worker,
+                ),
+                ..r
+            })
         }
-        Api::TwoMiners(pool, unit) => two_miners_reading(
-            &get(format!("https://{pool}.2miners.com/api/accounts/{a}"))?,
-            *unit,
-        ),
+        Api::HeroMiners(sub, unit) => {
+            let v = get(format!(
+                "https://{sub}.herominers.com/api/stats_address?longpoll=false&address={a}"
+            ))?;
+            hero_reading(&v, *unit).map(|r| Reading {
+                work: listed_work(&v["workers"], "name", "hashrate", worker),
+                ..r
+            })
+        }
+        Api::WoolyPooly(slug) => {
+            let v = get(format!(
+                "https://api.woolypooly.com/api/{slug}/accounts/{a}"
+            ))?;
+            wooly_reading(&v).map(|r| Reading {
+                work: listed_work(&v["workers"], "worker", "hr", worker),
+                ..r
+            })
+        }
+        Api::P2Pool => Some(p2pool_reading(get, a)?),
+        Api::TwoMiners(pool, unit) => {
+            let v = get(format!("https://{pool}.2miners.com/api/accounts/{a}"))?;
+            two_miners_reading(&v, *unit).map(|r| Reading {
+                work: named_work(&v["workers"], "hr", worker),
+                ..r
+            })
+        }
     };
     let mut reading = reading.ok_or("unexpected balance format")?;
     reading.at = crate::now_unix();
     Ok(reading)
+}
+
+/// Hashrate Kryptex measured from this computer's shares over the last half hour. It answers
+/// for an account (`krx…`) too, whose balance is private.
+pub fn fetch_measured(coin: &Coin, account: &str, worker: &str) -> Result<f64, String> {
+    if !wallet::is_kryptex_id(account) {
+        return Err("bad_address".into());
+    }
+    let slug = coin.kryptex_slug();
+    let url = format!("https://pool.kryptex.com/{slug}/api/v3/miner/workers/{account}");
+    kryptex_work(&get_json(&http_agent(), &url)?, worker)
+        .map(|w| w.0)
+        .ok_or_else(|| "unexpected workers format".into())
 }
 
 /// How far `amount` is from `threshold`, and the days left at `per_day`. Electricity has no
@@ -427,11 +657,18 @@ mod tests {
         assert_eq!(b.api, Api::TwoMiners("prl".into(), 1e8));
         assert_ne!(a.key, b.key, "another pool, another balance");
         let h = coin_route(prl, "prl1abc", &on("herominers"), false).unwrap();
-        assert_eq!((h.api, h.threshold), (Api::None, Some(1.0)));
+        assert_eq!(h.api, Api::HeroMiners("pearl".into(), 1e8));
+        assert_eq!(h.threshold, Some(1.0));
         let c = coin_route(prl, "prl1abc", &on("custom"), false).unwrap();
         assert_eq!((c.name.as_str(), c.threshold), ("my.pool.example", None));
         let xmr = crate::coins::find("XMR").unwrap();
         assert_eq!(coin_route(xmr, "4abc", &on("p2pool"), false), None);
+        let seen = CoinPoolChoice {
+            observer: true,
+            ..on("p2pool")
+        };
+        let p = coin_route(xmr, "4abc", &seen, false).unwrap();
+        assert_eq!((p.api, p.threshold), (Api::P2Pool, None));
     }
 
     #[test]
@@ -440,13 +677,21 @@ mod tests {
         let paid = json!({"data": {"list": [
             {"tx": null, "amount": "1", "timestamp": 1610035918000i64, "status": "pending"},
             {"tx": "ab", "amount": "0.0008", "timestamp": 1610035918000i64, "status": "success"}]}});
-        let r = unmineable_reading(&v, &paid).unwrap();
+        let r = unmineable_reading(
+            &v,
+            &paid,
+            &json!({"data": {"balance": "0.0005", "paid": "0.0008"}}),
+        )
+        .unwrap();
         assert_eq!((r.balance, r.threshold), (0.0005, Some(0.00075)));
         assert_eq!(r.payments.len(), 1, "only what was really sent");
+        assert!((r.earned.unwrap() - 0.0013).abs() < 1e-12);
         assert_eq!(r.payments[0].ts, 1_610_035_918);
 
         let v = json!({"total": 0.5, "confirmed": 0.4, "unconfirmed": 0.1, "threshold": 0.0});
-        let r = kryptex_reading(&v, &Value::Null).unwrap();
+        let paid = json!({"results": [{"date": "1798373369", "received": 2.0, "txid": "2a"}]});
+        let r = kryptex_reading(&v, &paid, &json!({"paid": 2.0})).unwrap();
+        assert_eq!((r.payments[0].ts, r.earned), (1_798_373_369, Some(2.5)));
         assert_eq!(
             (r.balance, r.unconfirmed, r.threshold),
             (0.4, Some(0.1), None),
@@ -454,12 +699,13 @@ mod tests {
         );
 
         let r = nodejs_reading(
-            &json!({"amtDue": 50_000_000_000u64}),
+            &json!({"amtDue": 50_000_000_000u64, "amtPaid": 1e12}),
             &json!({"msg": {"payout_threshold": 100_000_000_000u64}}),
             &json!([{"ts": 1_700_000_000_000i64, "amount": 1e12, "txnHash": "ff"}]),
         )
         .unwrap();
         assert_eq!((r.balance, r.threshold), (0.05, Some(0.1)));
+        assert_eq!(r.earned, Some(1.05));
         assert_eq!(r.payments[0].amount, 1.0);
 
         let v = json!({"config": {"minPayout": 2_500_000_000u64}, "payments": null,
@@ -470,14 +716,72 @@ mod tests {
 
         // An answer without the balance is an error, never a balance of zero.
         assert_eq!(
-            unmineable_reading(&json!({"success": false}), &Value::Null),
+            unmineable_reading(&json!({"success": false}), &Value::Null, &Value::Null),
             None
         );
         assert_eq!(
-            kryptex_reading(&json!({"detail": "no"}), &Value::Null),
+            kryptex_reading(&json!({"detail": "no"}), &Value::Null, &Value::Null),
             None
         );
         assert_eq!(two_miners_reading(&json!({}), 1e8), None);
+        // An address the pool has only just met: zero, said by leaving it out.
+        let new = two_miners_reading(&json!({"stats": {"lastShare": 1}}), 1e8).unwrap();
+        assert_eq!((new.balance, new.earned), (0.0, Some(0.0)));
+    }
+
+    #[test]
+    fn reads_the_pools_that_document_nothing() {
+        let v = json!({"stats": {"balance": "69161887", "paid": "192770327245",
+            "minPayoutEffective": "100000000", "lastShare": "1"},
+            "payments": ["547f:202101148:252852", "1798377345", "70b7:160663682:1", "1798370290"],
+            "workers": [{"name": "pc", "hashrate": 5}, {"name": "b", "hashrate": 15}]});
+        let r = hero_reading(&v, 1e8).unwrap();
+        assert!((r.earned.unwrap() - 1928.39489132).abs() < 1e-9);
+        assert_eq!((r.threshold, r.payments.len()), (Some(1.0), 2));
+        assert_eq!(r.payments[0].amount, 2.02101148);
+        let share = listed_work(&v["workers"], "name", "hashrate", "PC");
+        assert_eq!(share, Some((5.0, 20.0)));
+        assert_eq!(
+            hero_reading(&json!({"error": "Invalid address"}), 1e8),
+            None
+        );
+
+        let v = json!({"stats": {"balance": 17.0, "immature_balance": 0.5, "paid": 100.0},
+            "payments": [{"amount": 50.0, "timestamp": 1798369773, "tx": "0x9"}]});
+        let r = wooly_reading(&v).unwrap();
+        assert_eq!((r.balance, r.earned), (17.0, Some(117.5)));
+        assert_eq!(r.payments[0].amount, 50.0);
+
+        let paid = |url: String| match url.contains("mini.") {
+            true => Ok(json!([{"timestamp": 9, "coinbase_reward": 875566285, "coinbase_id": "c"}])),
+            false => Err(format!("{url}: status code 404")),
+        };
+        let r = p2pool_reading(paid, "4abc").unwrap();
+        assert_eq!(
+            (r.payments.len(), r.payments[0].amount),
+            (1, 0.000875566285)
+        );
+        assert!(p2pool_reading(|_| Err("timeout".into()), "4abc").is_err());
+    }
+
+    #[test]
+    fn tells_this_computer_from_the_others_of_the_wallet() {
+        let v = json!({"results": [
+            {"worker": "GamingPC", "avg_hashrate_30m": "300.5"},
+            {"worker": "other", "avg_hashrate_30m": "100"}]});
+        assert_eq!(kryptex_work(&v, "gaming-pc"), Some((300.5, 400.5)));
+        assert_eq!(kryptex_work(&Value::Null, "a"), None, "no answer, no share");
+        let v = json!({"global": {"hash": 5}, "a": {"hash": 2}, "b": {"hash": 3}});
+        assert_eq!(named_work(&v, "hash", "a"), Some((2.0, 5.0)));
+        let w = |name: &str| json!({"workers": [{"online": true, "name": name, "chr": 10}]});
+        let one = json!({"data": {"ethash": {"workers": []}, "octopus": w("a")}});
+        assert_eq!(unmineable_work(&one, "a"), Some((10.0, 10.0)));
+        let two = json!({"data": {"randomx": w("b"), "octopus": w("a")}});
+        assert_eq!(
+            unmineable_work(&two, "a"),
+            None,
+            "hashes that don't compare"
+        );
     }
 
     #[test]

@@ -110,68 +110,6 @@ pub(super) fn agent(dir: &Path, cmd: AgentCmd, json: bool) -> Result<(), Fail> {
             println!("Login service removed.");
             Ok(())
         }
-        AgentCmd::Setup => {
-            ensure_agent(dir, json)?;
-            let mut v = call(dir, "remote_setup", Value::Null);
-            if v.as_ref()
-                .is_err_and(|e| e.code == "unknown_command" || e.code == "remote_setup_unavailable")
-            {
-                let old_version = info
-                    .as_ref()
-                    .ok()
-                    .and_then(|i| i["version"].as_str())
-                    .unwrap_or("");
-                if old_version != env!("CARGO_PKG_VERSION") {
-                    if !json {
-                        eprintln!("Waiting for the updated agent to restart...");
-                    }
-                    let deadline = Instant::now() + Duration::from_secs(15);
-                    while Instant::now() < deadline {
-                        std::thread::sleep(Duration::from_millis(500));
-                        v = call(dir, "remote_setup", Value::Null);
-                        if v.is_ok()
-                            || v.as_ref().is_err_and(|e| {
-                                !matches!(
-                                    e.code.as_str(),
-                                    "unknown_command"
-                                        | "remote_setup_unavailable"
-                                        | "agent_unreachable"
-                                )
-                            })
-                        {
-                            break;
-                        }
-                    }
-                }
-            }
-            let v = v.map_err(|e| {
-                if matches!(
-                    e.code.as_str(),
-                    "unknown_command" | "remote_setup_unavailable" | "agent_unreachable"
-                ) {
-                    Fail::from("remote_setup_update_required".to_string())
-                } else {
-                    e
-                }
-            })?;
-            let mut v = v;
-            let firewall = crate::firewall::configure(v["listen"].as_str(), json);
-            v["firewall"] = json!(firewall);
-            if json {
-                print_json(&v);
-            } else {
-                println!("{}", ui::ok("Ready to connect this computer."));
-                println!(
-                    "Pairing code: {}",
-                    ui::paint(v["code"].as_str().unwrap_or(""), ui::BRAND)
-                );
-                println!(
-                    "Valid once for 10 minutes, from any network. In Erebor: Devices > Add device."
-                );
-                println!("Firewall: {firewall}");
-            }
-            Ok(())
-        }
         AgentCmd::Init {
             listen,
             no_discovery,
@@ -190,22 +128,8 @@ pub(super) fn agent(dir: &Path, cmd: AgentCmd, json: bool) -> Result<(), Fail> {
                 println!("Fingerprint: {}", v["fingerprint"].as_str().unwrap_or(""));
                 println!(
                     "Restart the agent to apply it, then: {}",
-                    ui::paint("erebor agent pair", ui::CMD)
+                    ui::paint("erebor pair", ui::CMD)
                 );
-            }
-            Ok(())
-        }
-        AgentCmd::Pair => {
-            let v = erebor_agent::pair(dir)?;
-            if json {
-                print_json(&v);
-            } else {
-                println!(
-                    "Pairing code: {}",
-                    ui::paint(v["code"].as_str().unwrap_or(""), ui::BRAND)
-                );
-                println!("Valid once for 10 minutes, from any network.");
-                println!("Fingerprint: {}", v["fingerprint"].as_str().unwrap_or(""));
             }
             Ok(())
         }
@@ -245,6 +169,52 @@ pub(super) fn agent(dir: &Path, cmd: AgentCmd, json: bool) -> Result<(), Fail> {
             Ok(())
         }
     }
+}
+
+/// `erebor pair`: let another Erebor manage this computer. Starts the agent and turns remote
+/// control on when needed (a running miner goes on), then shows a one-time code.
+pub(super) fn pair(dir: &Path, json: bool) -> Result<(), Fail> {
+    /// An agent from before pairing existed, or one restarting after an update.
+    fn not_ready(e: &Fail) -> bool {
+        matches!(
+            e.code.as_str(),
+            "unknown_command" | "remote_setup_unavailable" | "agent_unreachable"
+        )
+    }
+    let before = ipc::call(dir, "agent_info", &Value::Null).unwrap_or_default();
+    ensure_agent(dir, json)?;
+    let mut r = call(dir, "remote_setup", Value::Null);
+    if r.as_ref().is_err_and(not_ready) && before["version"] != env!("CARGO_PKG_VERSION") {
+        if !json {
+            eprintln!("Waiting for the updated agent to restart...");
+        }
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while r.as_ref().is_err_and(not_ready) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(500));
+            r = call(dir, "remote_setup", Value::Null);
+        }
+    }
+    let mut v = r.map_err(|e| {
+        if not_ready(&e) {
+            Fail::from("remote_setup_update_required".to_string())
+        } else {
+            e
+        }
+    })?;
+    let firewall = crate::firewall::configure(v["listen"].as_str(), json);
+    v["firewall"] = json!(firewall);
+    if json {
+        print_json(&v);
+        return Ok(());
+    }
+    println!(
+        "Pairing code: {}",
+        ui::paint(v["code"].as_str().unwrap_or(""), ui::BRAND)
+    );
+    println!("Valid once for 10 minutes, from any network. In Erebor: Devices > Add device.");
+    println!("Fingerprint: {}", v["fingerprint"].as_str().unwrap_or(""));
+    println!("Firewall: {firewall}");
+    Ok(())
 }
 
 /// `erebor service on|off`: Erebor and mining start with the computer, or not.

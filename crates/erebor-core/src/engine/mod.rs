@@ -40,7 +40,11 @@ pub use payouts::Payout;
 
 const TICK: Duration = Duration::from_secs(2);
 /// Blockers an own wallet for the coin removes (the others are about this PC).
-const PAYOUT_BLOCKERS: [&str; 2] = ["wallet_missing", "kryptex_or_btc_required"];
+const PAYOUT_BLOCKERS: [&str; 3] = [
+    "wallet_missing",
+    "kryptex_or_btc_required",
+    "own_wallet_required",
+];
 /// Larger gaps (sleep, suspended process) are not counted as mining time.
 const MAX_TICK_GAP: f64 = 10.0;
 const SAMPLE_SECS: f64 = 10.0;
@@ -187,6 +191,8 @@ pub struct Status {
     /// `mined` valued in BTC at today's prices (what Kryptex/unMineable pay out);
     /// coins without a market price are left out.
     pub mined_btc: Option<f64>,
+    /// The part of `mined_btc` the pools confirmed.
+    pub mined_btc_confirmed: Option<f64>,
     pub advice: Advice,
     /// Mining is on but waiting: "in_use" (idle-only mode), "app" (a listed program
     /// runs) or "unprofitable".
@@ -448,6 +454,8 @@ pub struct Engine {
     /// then kept up to date sample by sample, so status reads never scan the history.
     mined: Vec<crate::store::CoinAmount>,
     mined_loaded: bool,
+    /// Up to when the pool was asked for the work it measured (`Engine::measure_due`).
+    measured_to: i64,
     /// The last `READINGS` ticks' live readings, oldest first (bounded).
     readings: std::collections::VecDeque<LiveSample>,
     has_gpu: bool,
@@ -680,6 +688,7 @@ impl Engine {
             gpu_names,
             mined: Vec::new(),
             mined_loaded: false,
+            measured_to: 0,
             readings: std::collections::VecDeque::with_capacity(READINGS),
             has_gpu,
             update_notified: Default::default(),
@@ -751,7 +760,7 @@ impl Engine {
         });
     }
 
-    /// Send a problem to the user's channels (Telegram, webhook), at most once per code every 10 minutes, on a
+    /// Send a problem to the user's channels (Telegram, webhook), at most once per code every `notify::REPEAT`, on a
     /// thread of its own (a slow server never stalls the engine).
     fn push(&mut self, code: &str, detail: Option<&str>) {
         let n = self.config.notify.clone();
@@ -762,14 +771,15 @@ impl Engine {
         let Some((headline, body)) = notify::message(code, detail) else {
             return;
         };
+        let key = notify::repeat_key(code, detail);
         if self
             .pushed
-            .get(code)
-            .is_some_and(|t| t.elapsed() < Duration::from_secs(600))
+            .get(&key)
+            .is_some_and(|t| t.elapsed() < notify::REPEAT)
         {
             return;
         }
-        self.pushed.insert(code.to_string(), Instant::now());
+        self.pushed.insert(key, Instant::now());
         let title = format!("{} · {headline}", self.worker());
         let event = serde_json::json!({"device": self.worker(), "code": code, "detail": detail});
         std::thread::spawn(move || {

@@ -131,6 +131,9 @@ impl Engine {
     /// unMineable when the build has one, else the project's Kryptex account.
     /// `None`: no project destination for this coin (no fee).
     pub(super) fn project_target(&self, coin: &Coin) -> Option<PoolTarget> {
+        if !coin.on_main_payout() {
+            return None;
+        }
         let demo = self.config.demo_mode;
         let btc = devfee::build_btc_wallet().or(demo.then_some("DEMO-PROJECT-BTC"));
         if let Some(addr) = btc {
@@ -242,7 +245,6 @@ impl Engine {
         let coin = self.wanted_coin();
         let mut miner = (self.factory)(&self.config, coin, &self.data_dir, self.monitor.threads())?;
         self.coin = coin;
-        // Project time on a GPU coin needs a Kryptex project account.
         // Project time needs a project wallet that works on the user's pool.
         let fee_ok = self.project_target(coin).is_some();
         self.devfee.set_enabled(fee_ok);
@@ -586,11 +588,14 @@ impl Engine {
         self.end_session("crash");
         self.state = RunState::Error;
         self.error = Some(reason.clone());
-        self.alert(Level::Error, "miner_crashed", Some(reason));
+        self.alert(Level::Error, "miner_crashed", Some(reason.clone()));
         if self.config.safety.auto_restart && self.restart_attempts < MAX_AUTO_RESTARTS {
             self.restart_attempts += 1;
             self.restart_at =
                 Some(Instant::now() + Duration::from_secs(10 * self.restart_attempts as u64));
+        } else {
+            // Not coming back by itself: the one crash the person has to know about.
+            self.alert(Level::Error, "restart_failed", Some(reason));
         }
     }
 }

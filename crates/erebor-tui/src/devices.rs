@@ -299,7 +299,7 @@ pub fn issue(r: &DeviceRow) -> Option<(String, bool)> {
         "hot" => format!("hot {}", fmt::temp(v.map(|t| t as f32))),
         "rejected" => format!("rejects {:.1}%", v.unwrap_or(0.0)),
         "loss" => format!(
-            "loss {}/day",
+            "loss ≈ {}/day",
             erebor_core::coins::money(v.unwrap_or(0.0), &r.currency)
         ),
         "mining_error" => "miner error".into(),
@@ -350,7 +350,7 @@ pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
             let net = m["netDay"].as_f64();
             let n = net.or(m["revenueDay"].as_f64())?;
             Some(Figure {
-                number: format!("{n:+.2}"),
+                number: format!("≈{n:.2}"),
                 unit: format!(
                     "{}/day{}",
                     m["currency"].as_str().unwrap_or(""),
@@ -400,7 +400,7 @@ pub fn draw(f: &mut Frame, area: Rect, d: &Devices) {
                 Style::new().fg(FG),
             ),
             Line::styled(
-                "   erebor devices add --code CODE     a computer (run `erebor agent setup` on it)",
+                "   erebor devices add --code CODE     a computer (run `erebor pair` on it)",
                 Style::new().fg(DIM),
             ),
             Line::styled(

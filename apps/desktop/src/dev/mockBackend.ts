@@ -21,7 +21,7 @@ import type {
 export const VALID_WALLET =
   "48edfHu7V9Z84YzzMa6fUueoELZ9ZRXq9VetWzYGzKt52XU5xvqgzYnDK9URnRoJMk1j8nLwEVsaSWJ4fhdUyZijBGUicoD";
 
-export function defaultConfig(): AppConfig {
+function defaultConfig(): AppConfig {
   return {
     version: 1,
     onboardingCompleted: false,
@@ -67,7 +67,6 @@ export function defaultConfig(): AppConfig {
       days: [true, true, true, true, true, true, true],
     },
     benchmark: null,
-    checkUpdates: false,
     autoUpdateMiners: true,
     startOnLaunch: false,
     defenderAllowed: false,
@@ -82,7 +81,7 @@ export function defaultConfig(): AppConfig {
       hashrateDropPercent: 30,
       powerRisePercent: 50,
       rejectedPercent: 5,
-      cooldownMinutes: 30,
+      cooldownMinutes: 360,
     },
     donationPercent: 0,
     defaultView: "",
@@ -172,6 +171,28 @@ const COINS: Coin[] = [
     port: 7027,
     minerFeePercent: 2,
     unmineableHost: "octopus.unmineable.com",
+  },
+  {
+    id: "DCR",
+    name: "Decred",
+    algo: "blake3_decred",
+    device: "gpu",
+    miner: "srbminer",
+    host: "",
+    port: 0,
+    minerFeePercent: 1,
+    unmineableHost: "",
+  },
+  {
+    id: "QUBITCOIN",
+    name: "Qubitcoin",
+    algo: "qhash",
+    device: "gpu",
+    miner: "srbminer",
+    host: "",
+    port: 0,
+    minerFeePercent: 1.5,
+    unmineableHost: "",
   },
 ];
 
@@ -504,20 +525,6 @@ export function installMockBackend(
           srbminer: st.config.srbminer,
         };
         return st.config;
-      case "validate_wallet":
-        if (/^krx[a-z0-9]{3,29}$/i.test(String(a.address)))
-          return { network: "mainnet", kind: "kryptex" };
-        if (
-          /^(bc1[02-9ac-hj-np-z]{11,71}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/.test(String(a.address))
-        )
-          return { network: "mainnet", kind: "bitcoin" };
-        if (
-          /^(LTC:([LM3][A-Za-z0-9]{33}|ltc1[0-9A-Za-z]{39})|DOGE:[DA9][1-9A-HJ-NP-Za-km-z]{33,34}|USDT:T[1-9A-HJ-NP-Za-km-z]{33})$/i.test(
-            String(a.address),
-          )
-        )
-          return { network: "mainnet", kind: "converted" };
-        throw { code: "kryptex_only" };
       case "recognise_wallet": {
         // Rough mirror of `wallet::recognise`: payout shapes first, then a few coins.
         const w = String(a.address).trim();
@@ -570,8 +577,6 @@ export function installMockBackend(
         ];
       case "check_pool":
         return 38;
-      case "pool_account":
-        throw "not_in_demo";
       case "detect_hardware":
         return {
           cpuBrand: "Demo CPU 8-Core",
@@ -599,9 +604,6 @@ export function installMockBackend(
         return null;
       case "pause_mining":
         st.paused = true;
-        return null;
-      case "resume_mining":
-        st.paused = false;
         return null;
       case "get_status": {
         const s = status();
@@ -661,8 +663,7 @@ export function installMockBackend(
       case "discover":
         return mockDiscover(a, st.config, COINS);
       case "payouts":
-      case "sync_payout":
-        return mockPayouts("local", st.config, cmd, a);
+        return mockPayouts(st.config);
       case "coin_pools":
         return Object.fromEntries(
           COINS.map((c) => [
@@ -760,8 +761,9 @@ export function installMockBackend(
           const hw = coin.device === "gpu" ? (st.config.demoMode ? "not_in_demo" : "no_gpu") : null;
           const own = !!st.config.coinWallets?.[coin.id];
           // A Monero main payout reaches Monero only.
-          const main =
-            coin.id !== "XMR" && /^[48]\w{94}$/.test(st.config.wallet)
+          const main = !coin.host
+            ? "own_wallet_required"
+            : coin.id !== "XMR" && /^[48]\w{94}$/.test(st.config.wallet)
               ? "kryptex_or_btc_required"
               : null;
           const pay = own ? null : main;

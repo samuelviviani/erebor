@@ -188,10 +188,10 @@ export function PauseFor({
 }
 
 export type Level = Exclude<Preset, "custom">;
-export const LEVELS: Level[] = ["eco", "balanced", "performance"];
+const LEVELS: Level[] = ["eco", "balanced", "performance"];
 
 /** One picture per level, each with its own gesture (`.mode-*` in index.css). */
-export function ModeIcon({ level, className }: { level: Level; className?: string }) {
+function ModeIcon({ level, className }: { level: Level; className?: string }) {
   const parts: Record<Level, ReactNode> = {
     eco: (
       <g className="mode-leaf">
@@ -229,7 +229,7 @@ export function ModeIcon({ level, className }: { level: Level; className?: strin
   );
 }
 
-export const LEVEL_TONE: Record<Level, string> = {
+const LEVEL_TONE: Record<Level, string> = {
   eco: "text-go",
   balanced: "text-accent",
   performance: "text-perf",

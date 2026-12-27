@@ -55,7 +55,7 @@ Simulated devices (demo agents) are always marked **Simulated**.
    curl -fsSL https://raw.githubusercontent.com/samuelviviani/erebor/main/scripts/install.sh | sh -s -- --agent
    ```
 
-   If Erebor is already installed, run `erebor agent setup`. It starts the agent if
+   If Erebor is already installed, run `erebor pair`. It starts the agent if
    needed, enables remote access without interrupting a running miner, and shows a
    single-use code valid for 10 minutes. If an older agent is still running, update and
    restart it before retrying.
@@ -127,7 +127,7 @@ Device offline / back online, not authorized, miner crashed or stopped, temperat
 its limit (its own maximum temperature), hashrate below its
 recent average (30%), power above it (50%), rejected shares (5%), pool not connected, agent
 update available, plus the alerts each agent raises itself. Each alert fires once per device
-and then waits for the cooldown (30 min). The thresholds are each computer's own,
+and then waits for the cooldown (6 hours, `alerts.cooldownMinutes`). The thresholds are each computer's own,
 stored in its config as `alerts` (`erebor config set alerts.hashrateDropPercent 40` on it).
 New warnings
 and errors appear in the app and as system notifications (also while Erebor sits in the
@@ -159,7 +159,7 @@ Exit codes: 0 ok · 1 failed · 2 usage · 3 local agent unreachable · 4 some d
 | Shown                  | Check                                                                                                                             |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Unreachable / offline  | Agent running (`erebor-agent status`)? Remote control on (`erebor-agent init`, then restart)? Firewall allows TCP 7420? Same VPN? |
-| `pairing_not_active`   | No code on the agent, or it expired (10 min) or was burnt (5 wrong tries): `erebor-agent pair` again                              |
+| `pairing_not_active`   | No code on the agent, or it expired (10 min) or was burnt (5 wrong tries): `erebor pair` again                              |
 | Not authorized         | Access revoked or agent key changed: pair again                                                                                   |
 | `fingerprint_mismatch` | A different machine answers at that address, or the agent was reinstalled: verify, then pair again                                |
 | `clock_skew`           | Fix the clock (NTP) on either computer                                                                                            |

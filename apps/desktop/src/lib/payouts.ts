@@ -3,7 +3,7 @@ import { on, type Payout } from "./api";
 /**
  * One payout per destination, whichever computers are paid there. A pool's balance already
  * holds everybody's work, so it counts once; estimates are each computer's own part, so
- * they add up, on top of the one balance the person typed.
+ * they add up.
  */
 export function mergePayouts(lists: Payout[][]): Payout[] {
   const byKey = new Map<string, Payout[]>();
@@ -21,28 +21,34 @@ export function mergePayouts(lists: Payout[][]): Payout[] {
         const perDay = fresh.perDayFromPool ? fresh.perDay : sum;
         return { ...fresh, current, perDay, progress: progress(fresh.balance, fresh, perDay) };
       }
-      const first = newest(all) ?? all[0];
-      // One that hasn't heard of the newest balance yet counts from before it: left out.
-      const same = all.filter((p) => p.synced?.at === first.synced?.at);
-      const mined = same.reduce((s, p) => s + (p.mined ?? 0), 0);
-      const since = same.flatMap((p) => p.minedSince ?? []);
-      const estimate = since.length || first.synced ? mined + (first.synced?.amount ?? 0) : null;
+      const mined = all.reduce((s, p) => s + (p.mined ?? 0), 0);
+      const since = all.flatMap((p) => p.minedSince ?? []);
+      const estimate = since.length ? mined : null;
       return {
-        ...first,
+        ...all[0],
         current,
         mined,
         minedSince: since.length ? Math.min(...since) : null,
         estimate,
         perDay: sum,
         perDayFromPool: false,
-        progress: progress(estimate, first, sum),
+        progress: progress(estimate, all[0], sum),
       };
     })
     .sort((a, b) => Number(b.current) - Number(a.current));
 }
 
-const newest = (all: Payout[]) =>
-  all.filter((p) => p.synced).sort((a, b) => b.synced!.at - a.synced!.at)[0];
+/**
+ * How much of what was mined the pools confirmed, "96%"; null when none of it. Rounded
+ * down: 100% only when nothing is left to confirm.
+ */
+export function confirmedShare(confirmed: number, all: number): string | null {
+  const p = all > 0 ? Math.floor((Math.min(confirmed, all) / all) * 100 + 1e-9) : 0;
+  return p > 0 ? `${p}%` : null;
+}
+
+/** All of it credited by the pool, but for the last minutes of work: no "≈" needed. */
+export const credited = (confirmed: number, all: number) => confirmed >= all * 0.99;
 
 /** `payouts::progress`, for a sum only this screen can make. */
 function progress(amount: number | null, p: Payout, perDay: number | null): Payout["progress"] {
@@ -55,18 +61,6 @@ function progress(amount: number | null, p: Payout, perDay: number | null): Payo
   };
 }
 
-/** Every computer's payouts. A balance typed on one is told to the others paid there. */
-export async function readPayouts(
-  ids: string[],
-  from: Pick<typeof on, "payouts" | "syncPayout"> = on,
-): Promise<Payout[]> {
-  // Off, or an Erebor from before this: it has nothing to say.
-  const lists = await Promise.all(ids.map((id) => from.payouts(id).catch((): Payout[] => [])));
-  for (const p of lists.flat()) {
-    const last = newest(lists.flat().filter((x) => x.key === p.key))?.synced;
-    const i = lists.findIndex((l) => l.includes(p));
-    if (last && (p.synced?.at ?? 0) < last.at)
-      lists[i] = await from.syncPayout(ids[i], p.key, last.amount, last.at).catch(() => lists[i]);
-  }
-  return mergePayouts(lists);
-}
+/** Every computer's payouts. One that is off, or too old to know them, has nothing to say. */
+export const readPayouts = async (ids: string[]) =>
+  mergePayouts(await Promise.all(ids.map((id) => on.payouts(id).catch((): Payout[] => []))));

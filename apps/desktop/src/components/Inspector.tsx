@@ -2,7 +2,7 @@ import { ChevronRight, HeartHandshake, SlidersHorizontal, Timer } from "lucide-r
 import { useEffect, useState } from "react";
 import type { Day } from "../pages/Home";
 import { api, dayValue, fleet, type AppConfig, type Preset } from "../lib/api";
-import { chips, hashrate } from "../lib/format";
+import { chips, hashrate, about } from "../lib/format";
 import { useMoney } from "../lib/currency";
 import { toastError, useLocale, useT } from "../lib/i18n";
 import { shareOf, useApp, useAppPick } from "../lib/store";
@@ -293,7 +293,7 @@ function Controls({ day }: { day: Day }) {
         </span>
         {(mining || speeds.some((v) => v != null)) && (
           <span className="mt-3 block">
-            <Spark values={speeds} close label={t("day.speedLive")} />
+            <Spark values={speeds} label={t("day.speedLive")} />
             <span aria-hidden className="mt-1.5 block text-xs text-faint">
               {t("day.speedLive")}
             </span>
@@ -378,7 +378,9 @@ function CoinField() {
     <span className="flex items-center gap-2.5">
       <CoinIcon id={id} size={24} />
       {text}
-      {value != null && <span className="num font-normal text-muted">{signed(value, cur)}</span>}
+      {value != null && (
+        <span className="num font-normal text-muted">{about(signed(value, cur))}</span>
+      )}
     </span>
   );
   return (

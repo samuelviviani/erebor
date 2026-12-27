@@ -576,6 +576,20 @@ fn said(e: &Engine, code: &str) -> usize {
     e.alerts.iter().filter(|a| a.code == code).count()
 }
 
+/// A crash Erebor recovers from is not told; giving up is.
+#[test]
+fn a_miner_that_keeps_crashing_is_said_once_it_is_given_up() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), true);
+    e.config.safety.auto_restart = true;
+    for _ in 0..MAX_AUTO_RESTARTS {
+        e.on_crash("exit code 1".into());
+        assert_eq!(said(&e, "restart_failed"), 0);
+    }
+    e.on_crash("exit code 1".into());
+    assert_eq!(said(&e, "restart_failed"), 1);
+}
+
 const LONG: Duration = Duration::from_secs(3600);
 
 #[test]
@@ -1357,7 +1371,7 @@ fn mined_coins_are_totalled_per_coin() {
         e.tick();
     }
     e.stop("user");
-    let m = e.status().mined;
+    let m = e.mined.clone();
     // The running total kept sample by sample matches a fresh read of the store.
     e.mined_loaded = false;
     e.refresh_mined();
@@ -1523,14 +1537,15 @@ fn a_power_limit_is_set_through_the_driver_and_stock_comes_back_when_the_run_end
     assert_eq!(CALLS.lock().unwrap().len(), 2);
 }
 
-/// Every coin in the catalog must carry Erebor's share: one the project can't be paid on
-/// has no place in the app.
+/// Every coin the main payout receives must carry Erebor's share. Those that go only to an
+/// own wallet have none: the project has no wallet for them.
 #[test]
 fn every_coin_has_a_project_destination() {
     let d = tempfile::tempdir().unwrap();
     let (e, _) = engine(d.path(), true);
     let missing: Vec<_> = coins::COINS
         .iter()
+        .filter(|c| c.on_main_payout())
         .filter(|c| e.project_target(c).is_none())
         .map(|c| c.id)
         .collect();
@@ -2054,7 +2069,7 @@ fn reading(balance: f64) -> crate::payouts::Reading {
 }
 
 #[test]
-fn without_a_pool_balance_the_estimate_goes_on_from_what_the_person_typed() {
+fn without_a_pool_balance_the_estimate_is_what_was_mined_here() {
     let d = tempfile::tempdir().unwrap();
     let (mut e, _) = engine(d.path(), false); // a Kryptex account: no public balance
     let p = &e.payouts()[0];
@@ -2071,23 +2086,6 @@ fn without_a_pool_balance_the_estimate_goes_on_from_what_the_person_typed() {
     let g = p.progress.unwrap();
     assert!((g.percent - 40.0).abs() < 1e-6 && (g.remaining - 0.00015).abs() < 1e-12);
     assert!((g.eta_days.unwrap() - 4.5).abs() < 0.01);
-    // A balance from before Erebor: what was mined until then is in it already.
-    let key = p.route.key.clone();
-    e.sync_payout(&key, 0.0002, Some(now_unix() - 86_400))
-        .unwrap();
-    assert_eq!(e.payouts()[0].estimate, Some(0.0002));
-    mined(&e, "PRL", 60, 0.00002, 1.0);
-    assert!((e.payouts()[0].estimate.unwrap() - 0.00022).abs() < 1e-12);
-    // An older figure from another computer doesn't win; a withdrawal starts over.
-    e.sync_payout(&key, 9.0, Some(now_unix() - 90_000)).unwrap();
-    assert!((e.payouts()[0].estimate.unwrap() - 0.00022).abs() < 1e-12);
-    e.sync_payout(&key, 0.0, None).unwrap();
-    assert_eq!(e.payouts()[0].estimate, Some(0.0));
-    assert!(e.sync_payout(&key, f64::NAN, None).is_err());
-    assert_eq!(
-        e.sync_payout("nope", 1.0, None),
-        Err("unknown_payout".into())
-    );
 }
 
 #[test]
@@ -2134,11 +2132,6 @@ fn a_pool_balance_is_never_added_to_what_was_mined_here() {
     assert_eq!((p.balance, p.estimate), (Some(0.0005), None));
     assert!((p.progress.unwrap().remaining - 0.00025).abs() < 1e-12);
     assert!(e.payouts_due().is_empty(), "asked a moment ago");
-    assert_eq!(
-        e.sync_payout(&r.key, 1.0, None),
-        Err("payout_known".into()),
-        "the pool's own figure stands"
-    );
     // The pool doesn't answer: the last known balance, said to be that.
     e.set_payout(r.clone(), Err("timeout".into()));
     let p = e.payouts().remove(0);
@@ -2222,4 +2215,169 @@ fn demo_mode_asks_no_pool() {
     assert!(e.payouts_due().is_empty());
     let p = e.payouts();
     assert!(p[0].simulated && p[0].balance.is_none());
+}
+
+#[test]
+fn what_the_pool_credits_replaces_the_calculation() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let mut c = e.config().clone();
+    c.wallet = PAID_BTC.into();
+    e.update_config(c).unwrap();
+    let r = e.payouts_due().remove(0);
+    // The last look was before the work of `ago` seconds ago, `gap` seconds back.
+    let since = |e: &Engine, ago: i64, gap: i64| {
+        let mut b = e.book();
+        let s = b.get_mut(&r.key).unwrap().settled.as_mut().unwrap();
+        s.at = now_unix() - ago - 5;
+        s.seen -= gap;
+        e.save_book(&b);
+    };
+    let look = |e: &mut Engine, earned: f64, work: (f64, f64)| {
+        let mut x = reading(0.0);
+        (x.earned, x.work) = (Some(earned), Some(work));
+        e.set_payout(r.clone(), Ok(x));
+        let t = e.store.totals(0, i64::MAX).unwrap();
+        (t.user_btc, t.confirmed_btc)
+    };
+    let is = |got: (f64, f64), want: (f64, f64)| {
+        assert!(
+            (got.0 - want.0).abs() < 1e-12 && (got.1 - want.1).abs() < 1e-12,
+            "{got:?} != {want:?}"
+        );
+    };
+    // Mined before the first look: how much of the balance it is, nobody knows.
+    mined(&e, "PRL", 7200, 0.0001, 1.0);
+    is(look(&mut e, 0.5, (10.0, 10.0)), (0.0001, 0.0));
+    since(&e, 60, 3600);
+    mined(&e, "PRL", 60, 0.0001, 1.0);
+    is(look(&mut e, 0.5, (10.0, 10.0)), (0.0002, 0.0)); // nothing credited yet
+    is(look(&mut e, 0.50008, (10.0, 10.0)), (0.00018, 0.00008));
+    assert!((e.store.coin_totals(0, i64::MAX).unwrap()[0].confirmed - 0.8).abs() < 1e-9);
+    // Paid: gone from the balance, not listed yet. Nothing is lost, nor counted twice.
+    since(&e, 50, 3600);
+    mined(&e, "PRL", 50, 0.0001, 1.0);
+    is(look(&mut e, 0.1, (10.0, 10.0)), (0.00028, 0.00008));
+    is(look(&mut e, 0.50020, (10.0, 10.0)), (0.0003, 0.0002));
+    // Another computer on the same wallet did three quarters of it.
+    since(&e, 40, 3600);
+    mined(&e, "PRL", 40, 0.0001, 1.0);
+    is(look(&mut e, 0.50060, (10.0, 40.0)), (0.0004, 0.0003));
+    // Off for long on a shared wallet: whose it is can't be told, the calculation stays.
+    since(&e, 30, 3 * 3600);
+    mined(&e, "PRL", 30, 0.0001, 1.0);
+    is(look(&mut e, 0.60, (10.0, 40.0)), (0.0005, 0.0003));
+    // And from there it goes on.
+    since(&e, 20, 3600);
+    mined(&e, "PRL", 20, 0.0001, 1.0);
+    is(look(&mut e, 0.60012, (10.0, 10.0)), (0.00062, 0.00042));
+}
+
+#[test]
+fn a_kryptex_account_counts_the_work_the_pool_measured() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let r = e.route(e.coin).unwrap();
+    assert_eq!((r.provider.as_str(), &r.coin), ("kryptex", &None));
+    assert!(e.measure_due().is_none(), "not mining");
+    let totals = |e: &Engine| {
+        let t = e.store.totals(0, i64::MAX).unwrap();
+        (t.user_btc, t.measured_btc, t.confirmed_btc)
+    };
+    // An hour of work by the miner's own count (1 H/s), of which the pool saw 95%.
+    mined(&e, "PRL", 60, 0.0001, 1.0);
+    e.set_measured(&r.key, Err("timeout".into()));
+    assert_eq!(totals(&e).1, 0.0, "no answer: the calculation stays");
+    e.measured_to = 0;
+    e.set_measured(&r.key, Ok(0.95));
+    let t = totals(&e);
+    assert!(
+        (t.0 - 0.000095).abs() < 1e-12 && t.1 == t.0 && t.2 == 0.0,
+        "{t:?}"
+    );
+    // Once only, and never by a figure that can't be this computer's.
+    e.measured_to = 0;
+    e.set_measured(&r.key, Ok(0.5));
+    mined(&e, "PRL", 30, 0.0001, 1.0);
+    e.measured_to = 0;
+    e.set_measured(&r.key, Ok(50.0));
+    assert!((totals(&e).0 - 0.000195).abs() < 1e-12);
+}
+
+#[test]
+fn p2pool_payments_are_what_was_mined_once_they_may_be_read() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let xmr = coins::find("XMR").unwrap();
+    let addr = "44AFFq5kSiGBoZ4NMDwYtN18obc8AemS33DBLWs3H7otXft3XjrpDtQGv7SqSsaBYBb98uNbr2VBBEt7f2wfn3RVGQBEP3A";
+    let mut c = e.config().clone();
+    c.coin_wallets.insert("XMR".into(), addr.into());
+    let mut choice = crate::config::CoinPoolChoice {
+        pool: "p2pool".into(),
+        ..Default::default()
+    };
+    c.coin_pools.insert("XMR".into(), choice.clone());
+    e.update_config(c.clone()).unwrap();
+    assert_eq!(e.route(xmr), None, "nobody is asked without a yes");
+    choice.observer = true;
+    c.coin_pools.insert("XMR".into(), choice);
+    e.update_config(c).unwrap();
+    let r = e.route(xmr).unwrap();
+    let paid = |list: &[(i64, f64)]| crate::payouts::Reading {
+        at: now_unix(),
+        payments: list
+            .iter()
+            .map(|&(ts, amount)| crate::payouts::Payment {
+                ts,
+                amount,
+                tx: None,
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let now = now_unix();
+    e.set_payout(r.clone(), Ok(paid(&[(now - 9000, 0.5)])));
+    let mut b = e.book();
+    b.get_mut(&r.key).unwrap().settled.as_mut().unwrap().at = now - 3600;
+    e.save_book(&b);
+    mined(&e, "XMR", 60, 0.0001, 0.02);
+    let list = [(now - 30, 0.004), (now - 300, 0.006), (now - 9000, 0.5)];
+    e.set_payout(r.clone(), Ok(paid(&list)));
+    e.set_payout(r.clone(), Ok(paid(&list)));
+    let got = e.store.coin_totals(0, i64::MAX).unwrap().remove(0);
+    let net = e.credited(&r, (0.0, got.confirmed)).unwrap();
+    assert!((net - 0.01).abs() < 1e-12, "the two new ones, once: {net}");
+    assert!(e.payouts().iter().all(|p| p.route.provider != "p2pool"));
+    assert_eq!(said(&e, "payout_sent"), 0);
+}
+
+#[test]
+fn a_coin_no_main_payout_takes_needs_its_own_wallet() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    (e.has_gpu, e.gpu_platform) = (true, true);
+    e.config.wallet = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh".into();
+    let dcr = coins::find("DCR").unwrap();
+    assert_eq!(e.coin_blocker(dcr), Some("own_wallet_required"));
+    let mut c = e.config.clone();
+    c.coin = "DCR".into();
+    assert_eq!(c.validate(), Err("own_wallet_required".into()));
+
+    let address = "DsgtH6CdzrKGbhMzeFKTrRfrBCYvM9WaENP";
+    c.coin_wallets.insert("DCR".into(), address.into());
+    assert_eq!(c.validate(), Ok(()));
+    e.config = c;
+    e.coin = dcr;
+    assert_eq!(e.coin_blocker(dcr), None);
+    // Nowhere to pay Erebor's share: none is taken.
+    assert!(e.project_target(dcr).is_none());
+    assert_eq!(e.fee_on(dcr), 0.0);
+    let t = e.pool_target(Target::User);
+    assert_eq!(t.url, "dcr.suprnova.cc:9333");
+    assert!(t.user.starts_with(&format!("{address}.")));
+    let r = e.route(dcr).unwrap();
+    assert_eq!(
+        (r.provider.as_str(), r.threshold),
+        ("suprnova", Some(0.001))
+    );
 }

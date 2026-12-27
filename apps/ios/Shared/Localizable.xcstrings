@@ -1,0 +1,180 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@": {
+      "shouldTranslate": false
+    },
+    "%@ %@": {
+      "shouldTranslate": false
+    },
+    "%@ is offline": {},
+    "%@ so far, the rest is an estimate": {},
+    "%@, back to work": {},
+    "%@, paused": {},
+    "%lld of %lld working": {},
+    "%lld of %lld working, %lld W": {},
+    "Add computer": {},
+    "After": {},
+    "After %lld minutes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "After %lld minute"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "After %lld minutes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Automatic": {},
+    "Automatic: %@": {},
+    "Back at %@": {},
+    "Balanced": {},
+    "Check that it is on and connected to the Internet.": {},
+    "Close": {},
+    "Coin": {},
+    "Computer": {},
+    "Computers": {},
+    "Connect": {},
+    "Connect a computer": {},
+    "Connect a computer running Erebor to follow it and control it from anywhere.": {},
+    "Connecting…": {},
+    "Done": {},
+    "Earnings": {},
+    "Eco": {},
+    "Electricity": {},
+    "Electricity %@": {},
+    "Electricity price": {},
+    "Erebor": {
+      "shouldTranslate": false
+    },
+    "Error": {},
+    "Even at a loss": {},
+    "Even while you use it": {},
+    "For %lld hours": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "For %lld hour"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "For %lld hours"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "From": {},
+    "From %@ a day": {},
+    "Hardware": {},
+    "Hours": {},
+    "In use": {},
+    "It stops trusting this iPhone. Its mining goes on.": {},
+    "Limits and costs": {},
+    "Looking for the computer…": {},
+    "Maximum": {},
+    "Maximum temperature": {},
+    "Mine now": {},
+    "Mine now, whatever the rules say?": {},
+    "Mined so far": {},
+    "Month": {},
+    "Name": {},
+    "Net by day": {},
+    "Net, %@": {},
+    "Never at a loss": {},
+    "No one working": {},
+    "Nothing to report": {},
+    "Notifications": {},
+    "OK": {},
+    "On the computer open Erebor, press Add computer and then Show my code.": {},
+    "Only at certain hours": {},
+    "Open %@": {},
+    "Or type the code": {},
+    "Pairing code": {},
+    "Pause": {},
+    "Paused until %@": {},
+    "Point at the computer": {},
+    "Power": {},
+    "Preparing": {},
+    "Price": {},
+    "Prices by time of day are set on the computer; this one counts outside them.": {},
+    "Remove": {},
+    "Remove %@?": {},
+    "Remove from this iPhone": {},
+    "Resume": {},
+    "Resume mining": {},
+    "Resume now": {},
+    "Revenue": {},
+    "Revenue, %@": {},
+    "Settings": {},
+    "Something went wrong": {},
+    "Start": {},
+    "Start %@": {},
+    "Start all": {},
+    "Stop": {},
+    "Stop %@": {},
+    "Stop all": {},
+    "Stop every computer?": {},
+    "Stopped": {},
+    "Switch": {},
+    "Switch to %@?": {},
+    "Temperature": {},
+    "The miner restarts: it stops for a few seconds and nothing already earned is lost.": {},
+    "To": {},
+    "Today": {},
+    "Today's net": {},
+    "Today's revenue": {},
+    "Tomorrow": {},
+    "Try again": {},
+    "Type the code": {},
+    "Until tomorrow": {},
+    "Waiting": {},
+    "Waiting, not worth it now": {},
+    "What today leaves, and who is working.": {},
+    "When it pays": {},
+    "When it's free": {},
+    "When you're not using it": {},
+    "Your computers, in your pocket": {},
+    "back at %@": {},
+    "back to work": {},
+    "back when it's free": {},
+    "by the end of the day": {},
+    "can't be reached": {},
+    "for %@": {},
+    "from %@": {},
+    "hour": {},
+    "hours": {},
+    "max %lld°": {},
+    "minutes": {},
+    "net so far": {},
+    "not worth it now": {},
+    "paused": {},
+    "see below": {},
+    "stopped": {},
+    "tomorrow at %@": {},
+    "until you start it": {},
+    "went offline": {},
+    "working": {}
+  },
+  "version": "1.0"
+}

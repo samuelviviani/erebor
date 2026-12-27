@@ -113,6 +113,7 @@ export function CoinEditor({ option, pools }: { option: CoinOption; pools: CoinP
         port: custom ? next.port : 0,
         tls: custom && next.tls,
         backup: next.backup === next.pool ? "" : next.backup,
+        observer: next.pool === "p2pool" && !!next.observer,
       },
     };
     const coinWallets = { ...now.coinWallets, [coin.id]: address };
@@ -194,9 +195,12 @@ export function CoinEditor({ option, pools }: { option: CoinOption; pools: CoinP
                       <XCircle className="mr-1 inline size-3.5" aria-hidden />
                     )}
                     {state.msg}
+                    {state.ok && coin.id === "QUBITCOIN" && ` ${t("coinWallet.hint.QUBITCOIN")}`}
                   </span>
                 ) : pool?.needsAddress === false ? (
                   t("adv.p2pool.address")
+                ) : coin.id === "QUBITCOIN" ? (
+                  t("coinWallet.hint.QUBITCOIN")
                 ) : (
                   t(saved || mainBlocked ? "coinWallet.hint" : "sheet.own.pending")
                 )
@@ -230,6 +234,15 @@ export function CoinEditor({ option, pools }: { option: CoinOption; pools: CoinP
               ]}
             />
           </Item>
+          {ch.pool === "p2pool" && (
+            <Item label={t("adv.p2pool.observer")} hint={t("adv.p2pool.observer.hint")}>
+              <Switch
+                aria-label={t("adv.p2pool.observer")}
+                checked={!!ch.observer}
+                onCheckedChange={(observer) => change({ ...ch, observer })}
+              />
+            </Item>
+          )}
           {custom && (
             <div className="flex items-center gap-2.5 pb-3">
               <Input

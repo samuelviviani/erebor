@@ -5,6 +5,8 @@ export const COIN_NAME: Record<string, string> = {
   XMR: "Monero",
   CFX: "Conflux",
   QUANTUS: "Quantus",
+  DCR: "Decred",
+  QUBITCOIN: "Qubitcoin",
 };
 
 /** Today on the timeline: minutes from midnight, 0 to 1440. */
@@ -57,6 +59,8 @@ const ALGO_COIN: Record<string, string> = {
   octopus: "CFX",
   "rx/0": "XMR",
   quantus: "QUANTUS",
+  blake3_decred: "DCR",
+  qhash: "QUBITCOIN",
 };
 
 /** Coin by time from the device history, whose speeds are kept by algorithm. */
@@ -121,7 +125,7 @@ function rates(s: Status | null, row: DeviceRow) {
 
 /**
  * The rest of the day by the computer's own rules (schedule, only when it pays, a break
- * that ends). Empty while it waits for something no clock tells (someone using it).
+ * that ends). Empty while it waits for something no clock tells (someone using it, a program open).
  */
 export function planned(c: AppConfig, s: Status, row: DeviceRow, now: Date): Block[] {
   const from = minuteOf(now);
@@ -130,7 +134,7 @@ export function planned(c: AppConfig, s: Status, row: DeviceRow, now: Date): Blo
   const sched = c.schedule;
   const inHours = (m: number) => inWindow(sched.days, sched.startMinute, sched.endMinute, wd, m);
   const on = isOn(s);
-  if (s.held === "in_use") return [];
+  if (s.held === "in_use" || s.held === "app") return [];
   // Started by hand outside its hours, it keeps going; stopped by hand inside them, it
   // stays off until they start again.
   let follows = sched.enabled && inHours(from) === on;

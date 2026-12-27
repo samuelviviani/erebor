@@ -19,7 +19,7 @@ import {
 import { onShown } from "./visible";
 
 /** The open computer: its board, then what each tile opens (`computer`: temperature, limits). */
-export const COMPUTER_PAGES = [
+const COMPUTER_PAGES = [
   "overview",
   "payouts",
   "energy",
@@ -151,7 +151,7 @@ function resume(list: Sample[] | undefined): Sample[] {
   ];
 }
 
-export type ToastLevel = "info" | "warning" | "error";
+type ToastLevel = "info" | "warning" | "error";
 
 interface AppStore {
   page: Page;
@@ -248,7 +248,7 @@ function readTarget() {
 /** The shown computer's own theme, kept while the UI uses this one's. */
 let remoteUi: Pick<AppConfig, "theme"> | null = null;
 
-export interface HiddenNotes {
+interface HiddenNotes {
   before: number;
   ids: string[];
 }

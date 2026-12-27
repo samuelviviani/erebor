@@ -1,5 +1,5 @@
 import { CircleHelp, X } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useT } from "../lib/i18n";
 import { cn } from "../lib/utils";
 import {
@@ -23,9 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./shadcn/dialog";
-import { Empty as ShEmpty, EmptyDescription, EmptyMedia } from "./shadcn/empty";
 import { Field as ShField, FieldDescription, FieldLabel } from "./shadcn/field";
-import { Label } from "./shadcn/label";
 import { Popover, PopoverContent, PopoverTrigger } from "./shadcn/popover";
 import {
   Select as ShSelect,
@@ -34,7 +32,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./shadcn/select";
-import { Switch } from "./shadcn/switch";
 import { ToggleGroup, ToggleGroupItem } from "./shadcn/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./shadcn/tooltip";
 
@@ -55,89 +52,8 @@ export function Card({ children, className }: { children: ReactNode; className?:
   );
 }
 
-export function CardTitle({
-  children,
-  action,
-  help,
-  icon,
-  sub,
-}: {
-  children: ReactNode;
-  action?: ReactNode;
-  help?: HelpTerm;
-  icon?: ReactNode;
-  sub?: ReactNode;
-}) {
-  return (
-    <div className="mb-4 flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-fg">
-          {icon && <IconTile className="size-7 rounded-lg [&>svg]:size-4">{icon}</IconTile>}
-          {children}
-          {help && <Explain term={help} />}
-        </h2>
-        {sub && <p className="mt-1 text-xs leading-relaxed text-faint">{sub}</p>}
-      </div>
-      {action}
-    </div>
-  );
-}
-
-/** Tinted square behind an icon: the same "chip" everywhere (settings, modals, lists). */
-export function IconTile({
-  children,
-  tone = "accent",
-  className,
-}: {
-  children: ReactNode;
-  tone?: Tone;
-  className?: string;
-}) {
-  return (
-    <span
-      className={cx(
-        "flex size-9 shrink-0 items-center justify-center rounded-xl [&>svg]:size-[18px]",
-        TONE_TILE[tone],
-        className,
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
-/** Semantic tones: one colour per meaning, used by tiles, badges and notices. */
-export type Tone = "accent" | "go" | "warn" | "danger" | "perf" | "violet" | "teal" | "neutral";
-const TONE_TILE: Record<Tone, string> = {
-  accent: "bg-accent/14 text-accent",
-  go: "bg-go/14 text-go",
-  warn: "bg-warn/14 text-warn",
-  danger: "bg-danger/14 text-danger",
-  perf: "bg-perf/14 text-perf",
-  violet: "bg-[#a78bfa]/14 text-[#a78bfa]",
-  teal: "bg-[#2dd4bf]/14 text-[#14b8a6]",
-  neutral: "bg-surface-3 text-muted",
-};
-
 /** Glossary terms explained in plain language (texts in i18n: `help.<term>.title/.body`). */
-export type HelpTerm =
-  | "earnings"
-  | "coin"
-  | "pool"
-  | "wallet"
-  | "kryptex"
-  | "gpu"
-  | "auto"
-  | "temp"
-  | "power"
-  | "miner"
-  | "mode"
-  | "btc"
-  | "mined"
-  | "estimate"
-  | "ownWallets"
-  | "poolChoice"
-  | "backupPool";
+export type HelpTerm = "pool" | "wallet" | "kryptex" | "btc" | "auto" | "temp" | "power" | "miner";
 
 /**
  * "?" button that opens a short, plain-language explanation (shadcn Popover: click, Enter
@@ -243,40 +159,6 @@ export function Select({
   );
 }
 
-/** Switch with its label and description on the left. */
-export function Toggle({
-  checked,
-  onChange,
-  label,
-  description,
-  disabled,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-  description?: string;
-  disabled?: boolean;
-}) {
-  const id = useId();
-  return (
-    <div className={cx("flex items-center justify-between gap-4 py-2", disabled && "opacity-50")}>
-      <Label htmlFor={id} className="block min-w-0 font-normal">
-        <span className="block text-sm">{label}</span>
-        {description && (
-          <span className="mt-0.5 block text-xs leading-relaxed text-faint">{description}</span>
-        )}
-      </Label>
-      <Switch
-        id={id}
-        aria-label={label}
-        checked={checked}
-        onCheckedChange={onChange}
-        disabled={disabled}
-      />
-    </div>
-  );
-}
-
 /** A label above its control (the control sits inside the label, so they are linked). */
 export function Field({
   label,
@@ -374,22 +256,6 @@ export function Segmented<T extends string>({
   );
 }
 
-export function Empty({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
-  return (
-    <ShEmpty className="gap-3 py-10 text-sm text-faint md:p-6">
-      {icon && (
-        <EmptyMedia
-          variant="icon"
-          className="mb-0 size-9 rounded-xl text-muted [&_svg:not([class*='size-'])]:size-[18px]"
-        >
-          {icon}
-        </EmptyMedia>
-      )}
-      <EmptyDescription className="text-faint">{children}</EmptyDescription>
-    </ShEmpty>
-  );
-}
-
 const NOTICE: Record<"neutral" | "ok" | "warn" | "err", [string, string]> = {
   neutral: ["border-line bg-surface-2/70 text-muted", "text-faint"],
   ok: ["border-accent/25 bg-accent-soft text-fg", "text-accent"],
@@ -420,15 +286,6 @@ export function Notice({
       {icon && <span className={cx("mt-0.5 [&>svg]:size-4", NOTICE[tone][1])}>{icon}</span>}
       <div className={cx("min-w-0", icon ? "col-start-2" : "col-span-2")}>{children}</div>
     </Alert>
-  );
-}
-
-export function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-line py-3 text-sm last:border-0">
-      <span className="text-muted">{label}</span>
-      <span className="num min-w-0 truncate text-right">{children}</span>
-    </div>
   );
 }
 

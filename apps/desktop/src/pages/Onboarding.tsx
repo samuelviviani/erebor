@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Cpu, Gpu, Monitor, Zap, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Cpu, Gpu, PcCase, Zap, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { CurrencyPicker } from "../components/Currency";
 import { HoursSlider, useEstimate } from "../components/Estimate";
@@ -225,7 +225,7 @@ export default function Onboarding() {
                     />
                   </Row>
                   {noDraw && (
-                    <Row icon={Monitor} label={t("est.watts")} hint={t("est.watts.hint")}>
+                    <Row icon={PcCase} label={t("est.watts")} hint={t("est.watts.hint")}>
                       <NumberField
                         live
                         label={t("est.watts")}
@@ -251,7 +251,7 @@ export default function Onboarding() {
                     </CollapsibleTrigger>
                     <CollapsibleContent className="page-in">
                       <div className="mt-2 rounded-2xl bg-fill">
-                        <Row icon={Monitor} label={t("est.other")} hint={t("est.other.hint")}>
+                        <Row icon={PcCase} label={t("est.other")} hint={t("est.other.hint")}>
                           <NumberField
                             live
                             label={t("est.other")}

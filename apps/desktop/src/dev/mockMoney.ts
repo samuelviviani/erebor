@@ -96,23 +96,15 @@ export function mockDiscover(a: Assumptions, c: AppConfig, coins: Coin[]): Disco
   };
 }
 
-const typed = new Map<string, { amount: number; at: number }>();
-/** `?payout=pool` (a balance the pool gives), `reached`, `silent` (it stopped answering). */
-export function mockPayouts(
-  id: string,
-  c: AppConfig,
-  cmd: string,
-  args: Record<string, unknown>,
-): Payout[] {
+/** `?payout=pool` (a balance the pool gives), `reached`, `silent` (it stopped
+ * answering), `past` (a private balance over its minimum). */
+export function mockPayouts(c: AppConfig): Payout[] {
   const kind = new URLSearchParams(location.search).get("payout") ?? "";
   const pool = kind === "pool" || kind === "silent" || kind === "reached";
-  const slot = `${id}|${c.wallet}`;
-  if (cmd === "sync_payout") typed.set(slot, { amount: Number(args.amount), at: Number(args.at) });
-  const synced = typed.get(slot) ?? null;
   const now = Math.floor(Date.now() / 1000);
   const threshold = pool ? 0.00075 : 0.00025;
-  const mined = synced ? 0 : 0.0001842;
-  const amount = kind === "reached" ? 0.00076 : pool ? 0.00041237 : mined + (synced?.amount ?? 0);
+  const mined = kind === "past" ? 0.0006 : 0.0001842;
+  const amount = kind === "reached" ? 0.00076 : pool ? 0.00041237 : mined;
   const perDay = 0.0000219;
   const remaining = Math.max(0, threshold - amount);
   if (!c.wallet && !c.demoMode) return [];
@@ -136,8 +128,7 @@ export function mockPayouts(
       error: kind === "silent" ? "timeout" : null,
       estimate: pool ? null : amount,
       mined: pool ? null : mined,
-      minedSince: pool || synced ? null : now - 9 * 86_400,
-      synced,
+      minedSince: pool ? null : now - 9 * 86_400,
       perDay,
       perDayFromPool: pool,
       progress: {

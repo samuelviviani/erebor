@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Monitor, Server } from "lucide-react";
+import { CircleCheck, CircleX, PcCase, Server } from "lucide-react";
 import { useEffect } from "react";
 import { type DeviceKind, type DeviceRow, type OpResult } from "../lib/api";
 import { useMoney } from "../lib/currency";
@@ -6,10 +6,11 @@ import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { Button, Modal } from "./ui";
 import { everyVisible } from "../lib/visible";
+import { about } from "../lib/format";
 
-export const KIND_ICON: Record<DeviceKind, typeof Monitor> = {
-  local_pc: Monitor,
-  remote_pc: Monitor,
+export const KIND_ICON: Record<DeviceKind, typeof PcCase> = {
+  local_pc: PcCase,
+  remote_pc: PcCase,
   server: Server,
 };
 
@@ -125,7 +126,7 @@ export function useIssue() {
         case "rejected":
           return t("fleet.why.rejected", { p: Math.round(v) });
         case "loss":
-          return t("fleet.why.loss", { v: money(v, r.currency) });
+          return t("fleet.why.loss", { v: about(money(v, r.currency)) });
       }
     })();
     return { level: i.level, text };

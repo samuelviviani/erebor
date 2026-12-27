@@ -6,6 +6,7 @@ members = [
     "crates/erebor-tui",
     "crates/erebor-cli",
     "apps/desktop/src-tauri",
+    "apps/ios/bridge",
 ]
 
 [workspace.package]

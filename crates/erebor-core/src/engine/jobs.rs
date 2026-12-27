@@ -282,10 +282,18 @@ pub fn spawn_loops(engine: Arc<Mutex<Engine>>) {
     });
     let e4 = engine.clone();
     every(Duration::from_secs(10), "payouts", move || {
-        let due = lock(&e4).payouts_due();
+        let (due, worker) = {
+            let e = lock(&e4);
+            (e.payouts_due(), e.worker())
+        };
         for r in due {
-            let res = crate::payouts::fetch(&r);
+            let res = crate::payouts::fetch(&r, &worker);
             lock(&e4).set_payout(r, res);
+        }
+        let measure = lock(&e4).measure_due();
+        if let Some((r, coin)) = measure {
+            let res = crate::payouts::fetch_measured(coin, &r.address, &worker);
+            lock(&e4).set_measured(&r.key, res);
         }
         lock(&e4).check_payouts();
     });

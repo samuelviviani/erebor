@@ -102,7 +102,7 @@ pub(super) fn status(dir: &Path, json: bool) -> Result<(), Fail> {
                 format!(
                     "{} {}",
                     ui::paint(
-                        format!("{} / day", money(net, &e.currency)),
+                        format!("≈ {} / day", money(net, &e.currency)),
                         if net < 0.0 { ui::ERR } else { ui::OK }
                     ),
                     ui::paint(

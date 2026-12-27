@@ -99,11 +99,29 @@ impl Engine {
         self.refresh_mined();
     }
 
-    pub(super) fn mined_btc(&self) -> Option<f64> {
+    /// `mined` as the pool credits it: after its fee and the miner's.
+    pub(super) fn mined_net(&self) -> Vec<crate::store::CoinAmount> {
+        let mut out = self.mined.clone();
+        for m in &mut out {
+            let pool = self
+                .coin_market(&m.coin)
+                .map_or(0.0, |c| c.pool_fee_percent);
+            let miner = coins::find(&m.coin).map_or(0.0, |c| c.miner_fee_percent);
+            let net = (1.0 - pool / 100.0) * (1.0 - miner / 100.0);
+            m.amount *= net;
+            m.confirmed *= net;
+        }
+        out
+    }
+
+    /// Coins at today's prices: all of them, and the part the pools confirmed.
+    pub(super) fn mined_btc(&self, mined: &[crate::store::CoinAmount]) -> Option<(f64, f64)> {
         let mut total = None;
-        for m in &self.mined {
-            if let Some(c) = self.market.coins.iter().find(|c| c.id == m.coin) {
-                *total.get_or_insert(0.0) += m.amount * c.price_btc;
+        for m in mined {
+            if let Some(c) = self.coin_market(&m.coin) {
+                let t = total.get_or_insert((0.0, 0.0));
+                t.0 += m.amount * c.price_btc;
+                t.1 += m.confirmed * c.price_btc;
             }
         }
         total
@@ -138,6 +156,7 @@ impl Engine {
             None => self.mined.push(crate::store::CoinAmount {
                 coin: s.coin.clone(),
                 amount: h * s.secs * per_hash,
+                confirmed: 0.0,
                 secs: s.secs,
             }),
         }

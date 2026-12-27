@@ -75,7 +75,7 @@ meaning of a field does.
 
 ## Pairing
 
-The agent creates a code with `erebor-agent pair`: 12 symbols of Crockford base32 (60 bits),
+The agent creates a code with `erebor pair` (`erebor-agent pair` on a system service): 12 symbols of Crockford base32 (60 bits),
 `remote/pairing.json`, 10 minutes, 5 attempts. Input is normalised (case, `-`, `O→0`,
 `I/L→1`).
 

@@ -21,14 +21,12 @@ const notes = (o: { secs: number; hash: number; limit?: number | null }) =>
     NOW,
   );
 
-test("gpu share: quiet while warming up, a warning when low, good news when it is as usual", () => {
+test("gpu share: quiet while warming up, a warning when low, nothing when it is as usual", () => {
   expect(notes({ secs: 60, hash: 20e6 })).toEqual([]);
   const [low] = notes({ secs: 600, hash: 24.8e6 });
   expect(low).toMatchObject({ level: "warning", text: "gpuCheck.low 62", action: "charts" });
-  const [ok] = notes({ secs: 600, hash: 39e6 });
-  expect(ok).toMatchObject({ level: "good", text: "gpuCheck.ok 98", source: "gaming-pc" });
-  // Dismissed, it stays away in the next session: a low one is said again another day.
-  expect(notes({ secs: 90_000, hash: 39e6 })[0].id).toBe(ok.id);
+  expect(notes({ secs: 600, hash: 39e6 })).toEqual([]);
+  // Dismissed, it is said again another day.
   expect(notes({ secs: 200_000, hash: 24.8e6 })[0].id).not.toBe(low.id);
 });
 

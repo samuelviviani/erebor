@@ -268,7 +268,7 @@ fn agent_setup_starts_a_stopped_agent_and_returns_a_code() {
         p2p: false,
     };
     cfg.save(dir).unwrap();
-    let (code, setup) = json(dir, &["agent", "setup"]);
+    let (code, setup) = json(dir, &["pair"]);
     assert_eq!(code, 0, "{setup}");
     assert_eq!(setup["code"].as_str().unwrap().replace('-', "").len(), 12);
     assert!(erebor_core::remote::RemoteConfig::load(dir).enabled);
@@ -312,7 +312,7 @@ fn cli_manages_a_remote_agent() {
         std::thread::sleep(Duration::from_millis(100));
     }
     assert_eq!(json(adir, &["start"]).0, 0);
-    let (setup_code, setup) = json(adir, &["agent", "setup"]);
+    let (setup_code, setup) = json(adir, &["pair"]);
     assert_eq!(setup_code, 0, "{setup}");
     assert_eq!(json(adir, &["status"]).1["state"], "running");
     let t = Instant::now();

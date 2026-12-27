@@ -300,7 +300,7 @@ export function AddDevice({ open, onClose }: { open: boolean; onClose: () => voi
             </div>
           )}
           <p className="text-center text-xs text-faint">
-            {t("fleet.add.headless")} <code className="num text-muted">erebor agent setup</code>
+            {t("fleet.add.headless")} <code className="num text-muted">erebor pair</code>
           </p>
         </div>
       ) : (

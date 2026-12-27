@@ -53,7 +53,7 @@ pub fn earnings_over(s: &erebor_core::fleet::Snapshot, days: f64) -> Option<Stri
 }
 
 pub fn earnings(s: &erebor_core::fleet::Snapshot) -> String {
-    earnings_over(s, 1.0).map_or(NA.into(), |v| format!("{v} / day (estimate)"))
+    earnings_over(s, 1.0).map_or(NA.into(), |v| format!("≈ {v} / day"))
 }
 
 pub fn preset(p: erebor_core::config::Preset) -> &'static str {
@@ -141,7 +141,7 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
         ),
         "remote_setup_update_required" => (
             "the running agent needs to be updated before pairing",
-            Some("restart the agent after updating (mining stops), then run: erebor agent setup"),
+            Some("restart the agent after updating (mining stops), then run: erebor pair"),
         ),
         "not_saved_switched" => ("not saved: another computer was opened meanwhile", None),
         "mining_off_here" => (
@@ -196,7 +196,7 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
             "the guided setup needs an interactive terminal",
             Some("in scripts use: erebor onboard --non-interactive --wallet <ADDRESS>"),
         ),
-        "invalid_address" => (
+        _ if code.starts_with("invalid_address") => (
             "not a valid payout address (public Monero address, Kryptex ID or Bitcoin address)",
             None,
         ),
@@ -210,10 +210,15 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
         "no_gpu" => ("needs a supported GPU", None),
         "platform_unsupported" => ("no miner build for this system", None),
         "kryptex_or_btc_required" => ("needs a Kryptex ID payout", None),
+        "own_wallet_required" => ("paid only to your own wallet for that coin", None),
         "windows_only" => ("Windows only for now", None),
         "invalid_worker" => (
             "worker name: letters, digits, '_' and '-' only, max 32 (EREBOR is reserved)",
             None,
+        ),
+        _ if code.starts_with("invalid_value") => (
+            "that setting does not take this value",
+            Some("see what it holds now: erebor config get <KEY>"),
         ),
         _ if code.starts_with("unknown_key") => (
             "no setting with that key",
@@ -277,11 +282,6 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
             Some("check the connection and try again in a minute"),
         ),
         "invalid_amount" => ("not a valid amount", None),
-        "unknown_payout" => ("that payout is no longer in the settings", None),
-        "payout_known" => (
-            "the pool gives this balance itself: there is nothing to type",
-            None,
-        ),
         "invalid_host" => ("not a valid host name or port", None),
         "worker_reserved" => (
             "EREBOR is a reserved worker name",
@@ -337,11 +337,11 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
         "clock_skew" => ("the two computers' clocks differ by over 10 minutes", None),
         "pairing_not_active" => (
             "no pairing code is active on that computer",
-            Some("on that computer: erebor agent setup"),
+            Some("on that computer: erebor pair"),
         ),
         "pairing_failed" => (
             "wrong pairing code (it stops working after 5 attempts)",
-            Some("get a new one on that computer: erebor agent pair"),
+            Some("get a new one on that computer: erebor pair"),
         ),
         "pairing_not_found" => (
             "no computer is showing this code",
@@ -354,7 +354,7 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
         ),
         "remote_disabled" | "remote_agent_disabled" => (
             "remote control is off on that computer",
-            Some("on that computer: erebor agent setup"),
+            Some("on that computer: erebor pair"),
         ),
         "cannot_remove_local" => ("this computer cannot be removed from its own list", None),
         "agent_left" => ("Erebor was closed or the computer turned off", None),

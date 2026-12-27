@@ -32,7 +32,7 @@ function showEvents() {
           deviceId: "sim-pc-2",
           deviceName: "sim-pc-2",
           level: "info",
-          code: "device_added",
+          code: "update_available",
           detail: null,
         },
       ],
@@ -215,7 +215,7 @@ test("notifications are one list in a panel: each can be deleted, or all after a
   // Under the page only the problem, not the routine event.
   const urgent = screen.getByRole("region", { name: "Important now", hidden: true });
   expect(urgent).toHaveTextContent("sim-gaming-1 Went offline");
-  expect(urgent).not.toHaveTextContent("Device added");
+  expect(urgent).not.toHaveTextContent("update available");
   const del = await screen.findAllByRole("button", { name: /^Delete:/ });
   // No split between problems and the rest.
   expect(screen.queryByRole("radio", { name: /Problems/ })).not.toBeInTheDocument();
@@ -349,7 +349,7 @@ test("earnings open on this month, with everything so far under it and a day to 
   render(<App />);
   await list();
   act(() => useApp.getState().setPage("stats"));
-  expect(await screen.findByText(/^\+.*[1-9].* in all$/)).toBeInTheDocument();
+  expect(await screen.findByText(/^≈.*[1-9].* in all$/)).toBeInTheDocument();
   const now = new Date();
   const month = now.toLocaleDateString("en", { month: "long" });
   expect(screen.getByRole("combobox", { name: "Month" })).toHaveTextContent(month);

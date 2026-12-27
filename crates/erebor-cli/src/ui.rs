@@ -82,8 +82,8 @@ pub const MAIN: &[(&str, &str)] = &[
     ("wallet", "Where your earnings are paid"),
     ("payout", "How far the next payout is"),
     (
-        "agent setup",
-        "Let another Erebor manage this computer (pairing code)",
+        "pair",
+        "Show a code to manage this computer from another Erebor",
     ),
     (
         "service",
@@ -94,7 +94,7 @@ pub const MAIN: &[(&str, &str)] = &[
         "Find out what's wrong: hardware, miners, wallet, pool",
     ),
     ("update", "Install the latest Erebor"),
-    ("advanced", "Every other command: settings, pools, pairing…"),
+    ("advanced", "Every other command: settings, pools, logs…"),
 ];
 
 /// `erebor advanced`, by topic.
@@ -102,7 +102,7 @@ pub const ADVANCED: &[(&str, &[(&str, &str)])] = &[
     (
         "Several computers",
         &[
-            ("agent", "The background process, pairing and controllers"),
+            ("agent", "The background process and who controls it"),
             ("sim", "Simulated computers to try all this"),
         ],
     ),

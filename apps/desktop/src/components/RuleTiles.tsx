@@ -16,7 +16,7 @@ const PROFIT = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2, 3
  * The two rules changed by the day: mine only while nobody uses the computer, only when it
  * pays. Off, a row says what happens instead; on, its value is a menu in that same place.
  */
-export function Rules({ c, save }: { c: AppConfig; save: (next: AppConfig) => void }) {
+function Rules({ c, save }: { c: AppConfig; save: (next: AppConfig) => void }) {
   const t = useT();
   const locale = useLocale();
   const { energy: e, performance: p } = c;

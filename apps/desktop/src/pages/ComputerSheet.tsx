@@ -14,7 +14,7 @@ import { blurField, CloseButton, OverlayWindow, ROUND } from "../components/Over
 import { Collapsible, CollapsibleContent } from "../components/shadcn/collapsible";
 import { DialogTitle } from "../components/shadcn/dialog";
 import { cx } from "../components/ui";
-import { hashrate, mainChip } from "../lib/format";
+import { hashrate, mainChip, about } from "../lib/format";
 import { useMoney } from "../lib/currency";
 import { toastError, useT } from "../lib/i18n";
 import { useApp, useAppPick, useOwnMines, type ComputerPage } from "../lib/store";
@@ -178,7 +178,7 @@ function Header({
   const figures: [string, string][] = [
     [mining ? hashrate(status.stats?.hashrate10s ?? row?.hashrate) : "—", t("fleet.hashrate")],
     [mining && row?.powerW != null ? watts(row.powerW) : "—", t("day.draw")],
-    [mining && net != null ? signed(net, row!.currency) : "—", t("computer.perDay")],
+    [mining && net != null ? about(signed(net, row!.currency)) : "—", t("computer.perDay")],
   ];
   return (
     <header className="flex shrink-0 items-center gap-3 py-4 pr-4 pl-6">

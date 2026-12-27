@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Monitor, Pause, Plus, Settings2 } from "lucide-react";
+import { ChevronDown, ChevronRight, PcCase, Pause, Plus, Settings2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CoinIcon } from "./components/CoinIcon";
 import { KIND_ICON, tempTone, useIssue, watts } from "./components/fleet";
@@ -24,7 +24,7 @@ import {
 } from "./lib/api";
 import { useMoney } from "./lib/currency";
 import { COIN_NAME } from "./lib/day";
-import { hashrate } from "./lib/format";
+import { hashrate, about } from "./lib/format";
 import { translateError, useT } from "./lib/i18n";
 import { minesHere, noteMarket, readCurrency, useApp, useResolvedTheme } from "./lib/store";
 
@@ -195,7 +195,7 @@ export default function TrayPanel() {
                 <CoinIcon id={status.coin.id} size={44} />
               ) : (
                 <span className="grid size-11 shrink-0 place-items-center rounded-full bg-fill text-muted">
-                  <Monitor className="size-[22px]" strokeWidth={1.7} aria-hidden />
+                  <PcCase className="size-[22px]" strokeWidth={1.7} aria-hidden />
                 </span>
               )}
               <div className="min-w-0 flex-1">
@@ -224,7 +224,7 @@ export default function TrayPanel() {
                     day < 0 && "text-danger",
                   )}
                 >
-                  {signed(day, m!.currency)}
+                  {about(signed(day, m!.currency))}
                 </span>
                 <span className="text-sm text-muted">
                   {/* More than this computer in it: said, or it reads as this one's. */}
@@ -537,7 +537,7 @@ function DeviceLine({
           )}
           {on && net != null && (
             <span className={cx("num min-w-14 text-right text-sm", net < 0 && "text-danger")}>
-              {signed(net, d.currency)}
+              {about(signed(net, d.currency))}
             </span>
           )}
           <ChevronDown

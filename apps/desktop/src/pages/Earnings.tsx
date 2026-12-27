@@ -13,90 +13,23 @@ import { ChartContainer } from "../components/shadcn/chart";
 import { cx, Select } from "../components/ui";
 import { api, on, type AppConfig, type DeviceRow, type StatsReport, type Status } from "../lib/api";
 import { useMoney } from "../lib/currency";
-import { dateTime, decimals, duration } from "../lib/format";
+import { dateTime, decimals, duration, about } from "../lib/format";
 import { toastError, useLocale, useT } from "../lib/i18n";
+import { at, readAll, readMonth, sumOf, worth, type Month, type Sum } from "../lib/months";
+import { confirmedShare, credited } from "../lib/payouts";
 import { useAppPick, useNoComputers, useOwnMines, useRemote } from "../lib/store";
 import { together } from "../lib/together";
 import { everyVisible } from "../lib/visible";
 
 const DAY = 86_400;
-/** `get_stats` gives 60 buckets: 60 days ending at a midnight are one bucket a day. */
-const SPAN = 60 * DAY;
 const MONTHS = 12;
 /** How long the page waits for every computer before showing the ones that answered (ms). */
 const WAIT = 4000;
-/** The most `get_stats` sums at once. */
-const YEAR = 366 * DAY;
-/** Erebor's first month: nothing was mined with it before. */
-const FIRST = new Date(2026, 10, 1).getTime() / 1000;
 
-/** Midnight at the start of a day, unix seconds; day 0 and 32 roll over like `Date`. */
-const at = (year: number, month: number, day: number) =>
-  new Date(year, month, day).getTime() / 1000;
-
-interface Sum {
-  revenue: number;
-  cost: number;
-}
 /** What a computer mined so far, and where it is paid. */
 interface Paid {
   status: Status;
   config: AppConfig;
-}
-/** One computer's month: exact totals, and its days shared out from them. */
-interface Month {
-  total: Sum;
-  days: Map<number, Sum>;
-  priced: boolean;
-  miningSecs: number;
-}
-
-const worth = (r: StatsReport): Sum => ({
-  revenue: r.earnings.netValue ?? 0,
-  cost: r.earnings.energyCost ?? 0,
-});
-
-const sumOf = (list: Sum[]): Sum =>
-  list.reduce((s, x) => ({ revenue: s.revenue + x.revenue, cost: s.cost + x.cost }), {
-    revenue: 0,
-    cost: 0,
-  });
-
-/**
- * Every computer's month. The days come from its series, valued at that period's average
- * coin price and tariff; the picked day and the month's totals are its engine's own sums.
- */
-async function readMonth(id: string, first: number, end: number): Promise<Month> {
-  const [long, month] = await Promise.all([
-    on.stats(id, SPAN, end),
-    on.stats(id, end - first, end),
-  ]);
-  const sats = long.series.reduce((s, p) => s + p.userBtc, 0);
-  const wh = long.series.reduce((s, p) => s + (p.energyWh ?? 0), 0);
-  const w = worth(long);
-  const days = new Map<number, Sum>();
-  for (const p of long.series) {
-    if (p.ts + DAY / 2 < first) continue;
-    // The middle of the bucket: an hour's shift of the clocks stays on the right day.
-    const d = new Date((p.ts + DAY / 2) * 1000).getDate();
-    days.set(d, {
-      revenue: sats ? (p.userBtc / sats) * w.revenue : 0,
-      cost: wh ? ((p.energyWh ?? 0) / wh) * w.cost : 0,
-    });
-  }
-  return {
-    total: worth(month),
-    days,
-    priced: month.earnings.energyCost != null,
-    miningSecs: month.earnings.miningSecs,
-  };
-}
-
-/** Everything a computer mined since the first day. */
-async function readAll(id: string): Promise<Sum> {
-  const ends: number[] = [];
-  for (let to = Math.ceil(Date.now() / 1000); to > FIRST; to -= YEAR) ends.push(to);
-  return sumOf((await Promise.all(ends.map((to) => on.stats(id, YEAR, to)))).map(worth));
 }
 
 /**
@@ -189,7 +122,12 @@ export default function Earnings() {
   const shown = (id: string, x: Sum): Sum => {
     const from =
       states[id]?.config.energy.currency ?? rows.find((r) => r.id === id)?.currency ?? cur;
-    return { revenue: to(x.revenue, from) ?? 0, cost: to(x.cost, from) ?? 0 };
+    return {
+      revenue: to(x.revenue, from) ?? 0,
+      cost: to(x.cost, from) ?? 0,
+      confirmed: to(x.confirmed, from) ?? 0,
+      measured: to(x.measured, from) ?? 0,
+    };
   };
   // Only the computers that answer now: one that went away takes its figures with it.
   const here = <T,>(list: Record<string, T>) =>
@@ -245,10 +183,18 @@ export default function Earnings() {
             {t(priced || !all.length ? "month.net" : "month.revenue", { m: name(month) })}
             {rows.length > 1 && ` · ${t("month.everyComputer")}`}
           </h1>
-          <HeroMoney value={all.length ? total.revenue - total.cost : null} />
+          <HeroMoney
+            value={all.length ? total.revenue - total.cost : null}
+            exact={credited(total.confirmed, total.revenue)}
+          />
           <p className="num mt-1 min-h-5 text-sm text-muted">
             {Object.keys(ever).length > 0 &&
-              t("month.ever", { v: signed(inAll.revenue - inAll.cost) })}
+              t("month.ever", {
+                v: about(
+                  signed(inAll.revenue - inAll.cost),
+                  !credited(inAll.confirmed, inAll.revenue),
+                ),
+              })}
           </p>
         </div>
         <div className="flex items-center gap-2.5 pb-1">
@@ -285,7 +231,7 @@ export default function Earnings() {
         values={bars}
         picked={day}
         until={back === 0 ? today.getDate() : last}
-        fmt={(v) => signed(v)}
+        fmt={(v) => about(signed(v), !credited(total.confirmed, total.revenue))}
         axis={(v) => money(v)}
         label={(d) =>
           new Date(y, m, d).toLocaleDateString(locale, { day: "numeric", month: "long" })
@@ -486,7 +432,9 @@ function DayPanel({
         maximumFractionDigits: decimals(cur),
       })
       .replace("-", "−");
-  const { revenue, cost } = sumOf(Object.entries(got).map(([id, r]) => shown(id, worth(r))));
+  const { revenue, cost, confirmed } = sumOf(
+    Object.entries(got).map(([id, r]) => shown(id, worth(r))),
+  );
   const cell = "num py-3 pl-2 text-right";
   return (
     <>
@@ -520,9 +468,13 @@ function DayPanel({
                 </th>
                 {s ? (
                   <>
-                    <td className={cell}>{n(s.revenue)}</td>
+                    <td className={cell}>
+                      {about(n(s.revenue), !credited(s.confirmed, s.revenue))}
+                    </td>
                     <td className={cell}>{known ? n(s.cost) : "—"}</td>
-                    <td className={cell}>{n(s.revenue - s.cost)}</td>
+                    <td className={cell}>
+                      {about(n(s.revenue - s.cost), !credited(s.confirmed, s.revenue))}
+                    </td>
                   </>
                 ) : (
                   <td colSpan={3} className="py-3 text-right text-muted">
@@ -536,17 +488,30 @@ function DayPanel({
             <th scope="row" className="py-3 text-left">
               {t("month.total")}
             </th>
-            <td className={cell}>{n(revenue)}</td>
+            <td className={cell}>{about(n(revenue), !credited(confirmed, revenue))}</td>
             <td className={cell}>{n(cost)}</td>
-            <td className={cell}>{n(revenue - cost)}</td>
+            <td className={cell}>{about(n(revenue - cost), !credited(confirmed, revenue))}</td>
           </tr>
         </tbody>
       </table>
       <dl className="mt-auto space-y-2 border-t border-line pt-4">
         <div className="flex justify-between">
           <dt className="text-muted">{t("month.sumRevenue")}</dt>
-          <dd className="num font-semibold">{money(total.revenue)}</dd>
+          <dd className="num font-semibold">
+            {about(money(total.revenue), !credited(total.confirmed, total.revenue))}
+          </dd>
         </div>
+        {(["confirmed", "measured"] as const).map(
+          (k) =>
+            total[k] > 0 && (
+              <div key={k} className="flex justify-between">
+                <dt className="text-muted">
+                  {t(k === "confirmed" ? "month.sumConfirmed" : "month.sumMeasured")}
+                </dt>
+                <dd className="num font-semibold">{about(money(total[k]), k === "measured")}</dd>
+              </div>
+            ),
+        )}
         <div className="flex justify-between">
           <dt className="text-muted">{t("month.sumPower")}</dt>
           <dd className="num font-semibold">{priced ? money(total.cost) : "—"}</dd>
@@ -556,17 +521,24 @@ function DayPanel({
   );
 }
 
+function Confirmed({ share }: { share: string | null }) {
+  const t = useT();
+  if (!share) return null;
+  return <span className="num block text-sm text-muted">{t("month.confirmed", { p: share })}</span>;
+}
+
 /** Coins mined so far and where they go. The balance itself is the pool's to say. */
 function Mined({ paid }: { paid: Paid[] }) {
   const t = useT();
   const { money } = useMoney();
   const locale = useLocale();
   // Per coin: how much on every computer together, and every place it goes to.
-  const amounts = new Map<string, { amount: number; to: Set<string> }>();
+  const amounts = new Map<string, { amount: number; confirmed: number; to: Set<string> }>();
   for (const { status, config } of paid)
     for (const m of status.mined) {
-      const x = amounts.get(m.coin) ?? { amount: 0, to: new Set() };
+      const x = amounts.get(m.coin) ?? { amount: 0, confirmed: 0, to: new Set() };
       x.amount += m.amount;
+      x.confirmed += m.confirmed ?? 0;
       x.to.add(
         config.coinWallets?.[m.coin]
           ? t("month.toOwn", { c: m.coin })
@@ -581,6 +553,7 @@ function Mined({ paid }: { paid: Paid[] }) {
   const paysBtc = inBtc.length > 0;
   const kryptex = inBtc.some(({ config: c }) => payoutMode(c.wallet) === "kryptex");
   const btc = inBtc.reduce((s, x) => s + (x.status.minedBtc ?? 0), 0);
+  const btcConfirmed = inBtc.reduce((s, x) => s + (x.status.minedBtcConfirmed ?? 0), 0);
   const price = paid[0]?.status.market.btc?.eur;
   if (!amounts.size && !paysBtc) return null;
   return (
@@ -594,26 +567,38 @@ function Mined({ paid }: { paid: Paid[] }) {
             <CoinIcon id="BTC" size={32} />
             <span className="min-w-0">
               <span className="num block truncate font-semibold">
-                {btc.toLocaleString(locale, { minimumFractionDigits: 8, maximumFractionDigits: 8 })}{" "}
+                {about(
+                  btc.toLocaleString(locale, {
+                    minimumFractionDigits: 8,
+                    maximumFractionDigits: 8,
+                  }),
+                  !credited(btcConfirmed, btc),
+                )}{" "}
                 BTC
                 {price != null && (
-                  <span className="font-normal text-muted"> ≈ {money(btc * price, "EUR")}</span>
+                  <span className="font-normal text-muted"> · {money(btc * price, "EUR")}</span>
                 )}
               </span>
               <span className="block text-sm text-muted">
-                {t(kryptex ? "home.btc.kryptex.short" : "home.btc.unmineable.short")}
+                {t(kryptex ? "home.btc.kryptex" : "home.btc.unmineable")}
               </span>
+              {!kryptex && <Confirmed share={confirmedShare(btcConfirmed, btc)} />}
             </span>
           </li>
         )}
-        {[...amounts].map(([coin, { amount, to }]) => (
+        {[...amounts].map(([coin, { amount, confirmed, to }]) => (
           <li key={coin} className="flex items-center gap-3">
             <CoinIcon id={coin} size={32} />
             <span className="min-w-0">
               <span className="num block truncate font-semibold">
-                {amount.toLocaleString(locale, { maximumSignificantDigits: 4 })} {coin}
+                {about(
+                  amount.toLocaleString(locale, { maximumSignificantDigits: 4 }),
+                  !credited(confirmed, amount),
+                )}{" "}
+                {coin}
               </span>
               <span className="block truncate text-sm text-muted">{[...to].join(" · ")}</span>
+              <Confirmed share={confirmedShare(confirmed, amount)} />
             </span>
           </li>
         ))}

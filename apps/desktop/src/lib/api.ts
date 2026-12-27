@@ -126,7 +126,6 @@ export interface AppConfig {
     at: number;
     minerVersion: string | null;
   } | null;
-  checkUpdates: boolean;
   autoUpdateMiners: boolean;
   startOnLaunch: boolean;
   defenderAllowed: boolean;
@@ -152,6 +151,8 @@ export interface CoinPoolChoice {
   tls: boolean;
   /** Catalog pool used while the main one is unreachable; "" = none. */
   backup: string;
+  /** P2Pool: read what the address was paid from p2pool.observer. */
+  observer?: boolean;
 }
 
 /** One pool a coin can be mined on with an own wallet (verified catalog). */
@@ -242,6 +243,10 @@ export interface Earnings {
   miningSecs: number;
   price: number | null;
   netBtc: number;
+  /** The part of `netBtc` the pool confirmed; missing on an Erebor from before it. */
+  confirmedBtc?: number;
+  /** The part whose work the pool measured (Kryptex accounts: their balance is private). */
+  measuredBtc?: number;
   netValue: number | null;
   energyKwh: number | null;
   energySource: EnergySource;
@@ -359,12 +364,13 @@ export interface Status {
   coin: Coin;
   autoCoin: boolean;
   projection: Projection | null;
-  mined: { coin: string; amount: number; secs: number }[];
+  mined: { coin: string; amount: number; confirmed?: number; secs: number }[];
   /** `mined` valued in BTC at today's prices (what Kryptex/unMineable pay out). */
   minedBtc: number | null;
+  minedBtcConfirmed?: number | null;
   advice: Advice;
   /** Mining is on but waiting for this. */
-  held: "in_use" | "unprofitable" | null;
+  held: "in_use" | "app" | "unprofitable" | null;
   /** Absent from older agents. */
   outside?: Outside;
   /** Speed as a percentage of normal, while the card mines slower than that. */
@@ -444,15 +450,6 @@ export interface PoolInfo {
   apiBase: string;
 }
 
-export interface PoolAccount {
-  unpaidXmr: number | null;
-  paidXmr: number | null;
-  poolHashrate: number | null;
-  validShares: number | null;
-  invalidShares: number | null;
-  payments: { ts: number; amountXmr: number; txHash: string | null }[];
-}
-
 export interface SeriesPoint {
   ts: number;
   hashrate: number | null;
@@ -491,11 +488,6 @@ export type WalletError =
       code: "invalid_encoding" | "unknown_prefix" | "bad_checksum" | "kryptex_only";
     }
   | { code: "wrong_network"; network: string };
-
-export interface AddressInfo {
-  network: "mainnet" | "testnet" | "stagenet";
-  kind: "standard" | "integrated" | "subaddress" | "kryptex" | "bitcoin" | "converted";
-}
 
 /** `recognise_wallet`: main payout (`payout` set) or the coins the address fits. */
 export interface Recognised {
@@ -582,7 +574,6 @@ export interface Payout {
   estimate: number | null;
   mined: number | null;
   minedSince: number | null;
-  synced: { amount: number; at: number } | null;
   perDay: number | null;
   perDayFromPool: boolean;
   progress: { percent: number; remaining: number; etaDays: number | null } | null;
@@ -634,9 +625,6 @@ export const on = {
     if (id === "local") await own.ensureGpuPower();
     await engineOf<void>(id, "tune_power");
   },
-  /** The balance read on the pool's site, at a time (unix s; default now). */
-  syncPayout: (id: string, key: string, amount: number, at?: number) =>
-    engineOf<Payout[]>(id, "sync_payout", { key, amount, at: at ?? null }),
 };
 export const setTarget = (id: string | null) => {
   target = id;
@@ -683,7 +671,6 @@ export const api = {
   appInfo: () => engine<AppInfo>("app_info"),
   getConfig: () => engine<AppConfig>("get_config"),
   updateConfig: (config: AppConfig) => engine<AppConfig>("update_config", { config }),
-  validateWallet: (address: string) => engine<AddressInfo>("validate_wallet", { address }),
   recogniseWallet: (address: string) => engine<Recognised>("recognise_wallet", { address }),
   coinOptions: () => engine<CoinOption[]>("coin_options"),
   /** Forget a coin's measured speed: it is measured again the next time it is mined. */
@@ -692,7 +679,6 @@ export const api = {
     engine<void>("validate_coin_wallet", { coin, address }),
   poolCatalog: () => engine<PoolInfo[]>("pool_catalog"),
   checkPool: (host: string, port: number) => engine<number>("check_pool", { host, port }),
-  poolAccount: () => engine<PoolAccount>("pool_account"),
   detectHardware: () => engine<HardwareInfo>("detect_hardware"),
   installMiner: (kind: MinerKind = "xmrig") => engine<void>("install_miner", { kind }),
   /** Every miner that is behind, now: also while mining (it restarts on the new build). */
@@ -710,7 +696,6 @@ export const api = {
   cancelJob: () => engine<void>("cancel_job"),
   startMining: () => engine<void>("start_mining"),
   stopMining: () => engine<void>("stop_mining"),
-  resumeMining: () => engine<void>("resume_mining"),
   getStatus: () => engine<Status>("get_status"),
   /** The engine's last 5 minutes of live readings (oldest first) and its clock (ms). */
   readings: () => engine<{ now: number; readings: Omit<Sample, "gap">[] }>("readings"),

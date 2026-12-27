@@ -3,7 +3,6 @@ export const en = {
   "nav.dashboard": "Computers",
   "nav.stats": "Earnings",
   "nav.settings": "Settings",
-  "nav.computerSettings": "Settings",
   "demo.banner": "Demo mode: all data is simulated. No real miner is running.",
   "demo.exit": "Exit demo",
   "demo.short": "Demo · simulated data",
@@ -16,16 +15,13 @@ export const en = {
   "update.notify.body": "Click the download icon in Erebor to update.",
   "update.icon": "Erebor {v} is available: click to restart and update. Mining resumes by itself.",
 
-  "state.running": "Mining active",
   "state.paused": "Mining paused",
-  "state.stopped": "Mining inactive",
   "state.error": "Mining interrupted",
   "dash.start.long": "Start mining",
   "dash.stop.long": "Stop mining",
   "dash.restartIn": "It stopped: automatic restart in {s} s",
 
   na: "Not available",
-  "na.temp": "The system does not expose the temperature",
   estimated: "estimated",
   measured: "measured",
 
@@ -42,10 +38,6 @@ export const en = {
 
   "hw.cpu": "CPU",
   "hw.gpus.none": "No GPU detected",
-  "hw.mode.eco": "Eco",
-  "hw.mode.balanced": "Balanced",
-  "hw.mode.performance": "Performance",
-  "hw.mode.custom": "Custom",
   "hw.maxTemp": "Maximum temperature",
   "hw.stopOnOverheat": "Stop mining above the threshold",
 
@@ -81,6 +73,7 @@ export const en = {
   "energy.bands.remove": "Remove band",
   "energy.now": "Now {p}/kWh",
   "held.in_use": "Waiting: you're using the PC",
+  "held.app": "Waiting: a program you chose is open",
   "held.unprofitable": "Waiting: it doesn't pay right now",
   "alert.hashrate_dropped": "The miner is at {p}% of its usual speed: restarting it",
   "alert.hashrate_low":
@@ -116,7 +109,6 @@ export const en = {
   "gpu.hashrate": "Hashrate",
   "gpu.efficiency": "{v} per watt",
   "gpu.belowExpected": "{p}% of what this model usually does",
-  "gpuCheck.ok": "{gpu} earns {p}% of what this model usually does on {c}.",
   "gpuCheck.low":
     "{gpu} earns only {p}% of what this model usually does on {c}: look at temperature, clocks and other apps using the card.",
   "gpuCheck.open": "Show its charts",
@@ -147,19 +139,13 @@ export const en = {
   "adv.backup.none": "None",
   "adv.p2pool.address":
     "P2Pool pays the address set on your node: here it only identifies the coin. The node must run on this PC (port 3333).",
+  "adv.p2pool.observer": "Read my payments",
+  "adv.p2pool.observer.hint":
+    "From p2pool.observer, a public site: it sees your address. Use your node's address above, with only this PC mining to it.",
   "region.eu": "Europe",
   "region.us": "USA",
   "region.asia": "Asia",
   "region.local": "This PC",
-  "help.ownWallets.title": "Wallet and pool per coin",
-  "help.ownWallets.body":
-    "Normally everything goes to one payout (Kryptex account or Bitcoin wallet), converted to BTC. Here you choose, coin by coin, your address and the pool: you receive that coin as it is.",
-  "help.poolChoice.title": "Pool and server",
-  "help.poolChoice.body":
-    "A pool gathers many miners and shares the rewards. Pools differ by fee, payout scheme (PPLNS: pays on recently found blocks; PROP: in proportion to the round's work; PPS+: a fixed amount per share) and minimum payout. Pick the server closest to you: less latency, fewer stale shares.",
-  "help.backupPool.title": "Backup pool",
-  "help.backupPool.body":
-    "If the main pool doesn't answer for 3 minutes, Erebor switches to this one and tries the main pool again every 15 minutes. No hours of mining lost to a pool that is down.",
   "alert.pool_failover": "The pool isn't answering: carrying on with the backup pool ({d})",
   "alert.pool_primary_retry": "Trying the main pool again",
   "settings.price.short": "Electricity price",
@@ -319,26 +305,19 @@ export const en = {
   "err.platform_unsupported": "Graphics-card mining is not available on this operating system.",
   "err.pause_unsupported": "This mining program cannot be paused: use Stop.",
   "err.hot_switch_unsupported": "Pool switch without restart not supported.",
-  "nav.system": "System",
   "help.what": "What is:",
-  "help.earnings.title": "Estimated earnings",
-  "help.earnings.body":
-    "An estimate of what you are earning, based on your computer's speed and market prices. It is not money you already have: the pool pays out once you pass its minimum threshold.",
-  "help.coin.title": "Coin",
-  "help.coin.body":
-    "The cryptocurrency your computer is mining. With Kryptex, whatever coin you mine, your earnings arrive in Bitcoin.",
-  "help.pool.title": "Pool",
-  "help.pool.body":
-    "A group of miners working together and sharing the rewards. Alone you would win very rarely; in a group you receive a little, regularly.",
   "help.wallet.title": "Where earnings go",
   "help.wallet.body":
     "Your account or address that receives payments. With Kryptex your ID (krx…) is enough. Erebor can never withdraw or move your money.",
   "help.kryptex.title": "Kryptex",
   "help.kryptex.body":
     "A mining service: it gives you a personal ID, collects earnings from every coin and credits them to you in Bitcoin. On kryptex.com you see your balance and withdraw.",
-  "help.gpu.title": "Graphics card and processor",
-  "help.gpu.body":
-    "Both the processor (CPU) and the graphics card (GPU) can mine. NVIDIA or AMD graphics cards are usually much faster, so Erebor prefers them.",
+  "help.btc.title": "Bitcoin without mining Bitcoin",
+  "help.btc.body":
+    "Mining Bitcoin with a normal computer doesn't pay: it takes special machines. Instead your computer mines the coin that suits it best, and the pool converts it to Bitcoin for you automatically.",
+  "help.pool.title": "Pool",
+  "help.pool.body":
+    "A group of miners working together and sharing the rewards. Alone you would win very rarely; in a group you receive a little, regularly.",
   "help.auto.title": "Automatic choice",
   "help.auto.body":
     "Erebor recognises your graphics card, looks up its expected speed for each coin in WhatToMine's public statistics and mines the one that pays the most at today's prices, checking again every half hour.",
@@ -351,9 +330,6 @@ export const en = {
   "help.miner.title": "Mining program",
   "help.miner.body":
     "The program doing the actual work: XMRig for the processor, SRBMiner for the graphics card. Erebor downloads them from the official sites and checks their integrity.",
-  "help.estimate.title": "Why it's an estimate",
-  "help.estimate.body":
-    "Prices and difficulty change all the time. Erebor uses the latest data, but real earnings may differ a little.",
   "confirm.coin.title": "Switch to {c}?",
   "confirm.coin.body":
     "Erebor will mine {c}. If it is already mining, the mining program restarts: it takes a few seconds and you lose nothing you have already earned.",
@@ -369,9 +345,9 @@ export const en = {
   "hw.mode.custom.share": "{u} share",
   "home.sub.held.in_use":
     "Resumes by itself once the PC is idle. Press Stop to turn it off completely.",
+  "home.sub.held.app": "A program you chose is open: mining starts again when it closes.",
   "home.sub.held.unprofitable":
     "At the current electricity price it would lose money: it resumes by itself when it pays again.",
-  "dash.waiting": "Waiting",
   "req.own_wallet": "Paid to your {c} wallet",
   "req.main_payout": "The main payout receives it",
   "req.installing": "Installing {m}",
@@ -398,8 +374,8 @@ export const en = {
   "coins.dest.kryptex": "BTC to your Kryptex account",
   "coins.gpu": "With the graphics card",
   "coins.cpu": "With the processor",
-  "home.btc.kryptex.short": "Sent to Kryptex in all (estimate)",
-  "home.btc.unmineable.short": "Sent to unMineable in all (estimate)",
+  "home.btc.kryptex": "Sent to Kryptex in all",
+  "home.btc.unmineable": "Sent to unMineable in all",
   "home.outside.allow": "Let Erebor set it",
   "home.outside.admin": "Apply as administrator",
   "home.outside.allowRemote": "On {d}, once, from a terminal:",
@@ -411,7 +387,6 @@ export const en = {
   "home.outside.capped":
     "The graphics card runs at {l} W instead of its stock {s} W, a limit set outside Erebor: it earns less. To restore it, as administrator:",
   "home.setPrice": "Set the price",
-  "home.mode": "Mode",
   "home.mode.eco.desc":
     "25% of the processor, lowest priority: the least power, heat and noise, lower earnings.",
   "home.mode.balanced.desc":
@@ -452,9 +427,6 @@ export const en = {
   "advice.backToAuto": "Use the automatic choice",
   "advice.changePayout": "Change payout",
   "confirm.wallet.body": "Applies to future earnings: what you already earned stays where it is.",
-  "help.mode.title": "Mode",
-  "help.mode.body":
-    "Decides how hard the graphics card and the processor work. Eco: quiet, ideal while you use the computer. Balanced: the right compromise. Performance: maximum earnings, but more heat, power use and noise. Change it whenever you like.",
   "wallet.ok.bitcoin":
     "Valid Bitcoin address: earnings go straight to your wallet through unMineable.",
   "wallet.ok.converted":
@@ -480,11 +452,12 @@ export const en = {
     "Erebor adds its unMineable referral code ({code}): per unMineable it lowers your fee and gives Erebor a small share, paid by unMineable, not by you.",
   "coin.blocker.kryptex_or_btc_required":
     "Needs a Kryptex ID or a Bitcoin address, or your own wallet",
+  "coin.blocker.own_wallet_required": "Needs your own wallet for this coin",
+  "err.own_wallet_required": "This coin is paid only to your own wallet: add it in Payouts.",
+  "coinWallet.hint.QUBITCOIN":
+    "From your Qubitcoin wallet. It looks like a Bitcoin address: a Bitcoin one would not receive these coins.",
   "err.kryptex_or_btc_required":
     "Graphics-card mining needs a Kryptex ID or a Bitcoin address: set it in Payouts.",
-  "help.btc.title": "Bitcoin without mining Bitcoin",
-  "help.btc.body":
-    "Mining Bitcoin with a normal computer doesn't pay: it takes special machines. Instead your computer mines the coin that suits it best, and the pool converts it to Bitcoin for you automatically.",
   "gpu.temp": "Temperature",
   "gpu.load": "Load",
   "gpu.power": "Power",
@@ -512,10 +485,6 @@ export const en = {
   "wallet.oneLine.monero": "You get Monero in your wallet once you pass the pool's minimum.",
   "wallet.oneLine.convert":
     "unMineable converts everything and pays your wallet in the coin you chose, above low thresholds.",
-  "home.mined": "Mined so far",
-  "help.mined.title": "Coins mined",
-  "help.mined.body":
-    "How many coins your computer's work has produced so far, coin by coin, before pool fees. The confirmed balance and payouts are on the pool's website (the link is in Payouts).",
   "phase.switching": "Switching coin: starting {c}…",
   "phase.starting": "Starting the miner…",
   "phase.connecting": "Connecting to the pool…",
@@ -535,6 +504,10 @@ export const en = {
   "earn.end.schedule": "end of schedule",
   "earn.end.overheat": "too hot",
   "earn.end.crash": "miner crashed",
+  "earn.end.in_use": "you were using the PC",
+  "earn.end.app": "a program was open",
+  "earn.end.unprofitable": "not worth it then",
+  "earn.end.agent_exit": "Erebor closed",
   "earn.end.app_exit": "Erebor closed",
   "earn.end.coin_switch": "switched coin",
   "earn.end.mining_off_here": "computer set to manage only",
@@ -550,7 +523,6 @@ export const en = {
   "startup.dock.hint": "Erebor stays in the menu bar and keeps running: open it from the pickaxe.",
   "startup.mine": "Start mining on launch",
   "startup.mine.desc": "Without pressing Start.",
-  "nav.computer": "Computer",
   "energy.today.noPrice": "No price set",
   "computer.retry": "Retry",
   "settings.group.support": "Support Erebor",
@@ -559,7 +531,7 @@ export const en = {
     "Optional: extra mining time to support development. Off until you choose it; turn it off whenever you like.",
   "settings.donation.off": "No",
   "hw.sensors": "Sensors",
-  "gpu.fan": "fan",
+  "gpu.fan": "Fan",
   "tune.title": "Most profitable limit",
   "mining.select.short": "Choose file…",
   "mining.install.short": "Install",
@@ -595,13 +567,10 @@ export const en = {
   "none.mineHere.hint": "Needed to manage this computer from another one.",
   "energy.overnight": "Ends the next day, at {t}.",
   "energy.band": "Band {n}",
-  "alert.mining_stopped.schedule": "The scheduled hours are over: mining has stopped",
   "alert.tune_done.stock": "no limit, stock power",
   cancel: "Cancel",
   save: "Save",
-  "nav.devices": "Devices",
   "nav.notifications": "Notifications",
-  "fleet.simulated.short": "{n} simulated",
   "onb.use.backToDevices": "Back to computers",
   "fleet.why.offline": "Last contact {ago}",
   "fleet.why.hot": "{t} °C, limit {max} °C",
@@ -705,7 +674,7 @@ export const en = {
     "The agent's identity changed: pair it again if you expected it (new key or reinstall)",
   "err.protocol_incompatible": "This agent's version is too different: update it",
   "err.clock_skew": "The two computers' clocks differ by more than 10 minutes",
-  "err.pairing_not_active": "No active code on that agent: run erebor-agent pair there",
+  "err.pairing_not_active": "No active code on that agent: run erebor pair there",
   "err.pairing_failed": "Wrong code (after 5 attempts it stops working)",
   "err.pairing_not_found":
     "No computer is showing this code. Check it, and that the other computer is on and online.",
@@ -734,7 +703,6 @@ export const en = {
   "fleet.local.on": "Stop if you only manage the others from here.",
   "fleet.local.stop": "Stop",
   "fleet.local.turnOn": "Turn on",
-  "switcher.manageOnly": "Manages only · not mining",
   "switcher.thisComputer": "This computer",
   "switcher.empty": "No computer with that name",
   "err.agent_update_required":
@@ -834,6 +802,8 @@ export const en = {
   "day.net": "Net today",
   "day.revenue": "Revenue today",
   "day.soFar": "{v} so far, the rest is an estimate",
+  "day.soFar.confirmed": "{v} so far, {p} confirmed by the pool. The rest is an estimate",
+  "day.soFar.measured": "{v} so far, {p} measured by the pool. The rest is an estimate",
   "day.working": "{n} of {of} working",
   "day.noneWorking": "None working",
   "day.stopAll": "Stop all",
@@ -852,6 +822,7 @@ export const en = {
   "day.off": "Stopped",
   "day.back": "Back at {t}",
   "day.held.in_use": "Paused, in use",
+  "day.held.app": "Paused, a program is open",
   "day.held.unprofitable": "Waiting, not worth it now",
   "day.whenFree": "Back when it's free",
   "day.checkIt": "Check that it is on and online, with Erebor running.",
@@ -878,6 +849,9 @@ export const en = {
   "month.total": "Total",
   "month.sumRevenue": "Month's revenue",
   "month.sumPower": "Month's power",
+  "month.sumConfirmed": "Confirmed by the pool",
+  "month.sumMeasured": "Measured by the pool",
+  "month.confirmed": "{p} confirmed",
   "month.mined": "Mined so far",
   "month.toOwn": "To your {c} wallet",
   "mix.change": "Wallet and pool",
@@ -960,7 +934,8 @@ export const en = {
   "payout.reached.manual":
     "Minimum reached: you can withdraw it from {p}. Nothing has been sent yet.",
   "payout.reached.auto": "Minimum reached: {p} pays it by itself. Nothing has been sent yet.",
-  "payout.reached.estimate": "By this estimate the minimum is reached: check the balance on {p}.",
+  "payout.reached.estimate":
+    "Past the minimum: you can withdraw it on {p}, unless you already did.",
   "payout.before": "From a wallet or pool used before",
   "payout.nothing": "Nothing mined there yet",
   "payout.asking": "Asking the pool…",
@@ -968,11 +943,12 @@ export const en = {
   "payout.noMinimum": "This pool's minimum isn't known",
   "payout.source.pool": "Balance from {p}",
   "payout.source.old": "Balance from {p} of {t}: it isn't answering now",
+  "payout.source.measured": "From the work {p} measured, withdrawals not taken off",
   "payout.source.estimate": "Estimated by Erebor, not confirmed by {p}",
   "payout.progress": "Progress to the {p} minimum",
   "payout.details": "Details",
   "payout.balance": "Balance",
-  "payout.estimate": "Estimate",
+  "payout.estimate": "Mined there",
   "payout.unconfirmed": "Mined, not confirmed yet",
   "payout.perDay": "Average a day, lately",
   "payout.perDay.pool": "Average a day, every miner of this wallet",
@@ -985,10 +961,6 @@ export const en = {
   "payout.last": "Last payment sent",
   "payout.since": "Counted since",
   "payout.open": "Open {p}",
-  "payout.type": "Know the balance on {p}?",
-  "payout.type.hint":
-    "Copy it here and the estimate goes on from there. After a withdrawal, what is left.",
-  "payout.type.save": "Save",
   "alert.payout_reached": "Minimum payout reached: {d}. The payment is still to come.",
   "alert.payout_reached_estimate":
     "By Erebor's estimate the minimum payout is reached: {d}. Check the balance on its site.",
@@ -996,8 +968,6 @@ export const en = {
   "err.rates_unavailable":
     "No exchange rates right now, so past costs can't follow the new currency: try again in a minute",
   "err.invalid_amount": "That isn't a valid amount",
-  "err.unknown_payout": "That payout is no longer in the settings",
-  "err.payout_known": "The pool gives this balance itself: there is nothing to type",
 } as const;
 
 export type Key = keyof typeof en;

@@ -100,7 +100,8 @@ erebor-agent init [--listen ADDR] [--no-discovery]   # then restart the agent
 erebor-agent pair | status | controllers | revoke NAME | rotate-key | disable
 ```
 
-The same commands exist as `erebor agent init|pair|controllers|revoke|disable`. The
+On a personal computer `erebor pair` does it all: starts the agent, turns remote control on, shows
+the code. The rest also exists as `erebor agent init|controllers|revoke|disable`. The
 release binary `erebor` behaves as `erebor-agent` when started through a link with that
 name (the installers create it).
 

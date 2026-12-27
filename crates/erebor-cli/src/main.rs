@@ -159,6 +159,7 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
         Cmd::Service { state } => service(dir, state, json),
         Cmd::Power { level } => power(dir, level, json),
         Cmd::Gpu { cmd } => gpu::gpu(dir, cmd.unwrap_or(GpuCmd::Show), json),
+        Cmd::Pair => pair(dir, json),
         Cmd::Update => update(dir, json),
         Cmd::Stop(t) => mining(dir, MiningCmd::Stop(t), json),
         Cmd::Onboard(o) => onboard::run(dir, o, json),
@@ -204,11 +205,11 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
             Ok(())
         }
         Cmd::Wallet { cmd } => wallet_cmd(dir, cmd, json),
-        Cmd::Pools { cmd } => pools_cmd(dir, cmd, json),
+        Cmd::Pools { cmd } => pools_cmd(dir, cmd.unwrap_or(PoolsCmd::List), json),
         Cmd::Monitor => erebor_tui::run(dir.to_path_buf()).map_err(Fail::from),
         Cmd::Config { cmd } => config_cmd(dir, cmd.unwrap_or(ConfigCmd::Show), json),
         Cmd::Estimate(o) => money::estimate(dir, o, json),
-        Cmd::Payout { balance } => money::payout(dir, balance, json),
+        Cmd::Payout => money::payout(dir, json),
         Cmd::Coins { all, cmd } => coins_cmd(dir, cmd.unwrap_or(CoinsCmd::List), all, json),
         Cmd::Logs {
             device: Some(device),
@@ -270,7 +271,7 @@ fn needs_engine(cmd: &Cmd) -> bool {
             | Cmd::Power { level: Some(_) }
             | Cmd::Demo { .. }
             | Cmd::Miner { .. }
-            | Cmd::Payout { .. }
+            | Cmd::Payout
             | Cmd::Coins { .. }
             | Cmd::Gpu {
                 cmd: Some(GpuCmd::Limit { .. })
@@ -282,7 +283,7 @@ fn needs_engine(cmd: &Cmd) -> bool {
                 cmd: WalletCmd::Set { .. }
             }
             | Cmd::Pools {
-                cmd: PoolsCmd::Set { .. }
+                cmd: Some(PoolsCmd::Set { .. })
             }
     )
 }

@@ -1,46 +1,62 @@
 {
  "source": "https://whattomine.com/gpus",
- "updated": "2026-12-26",
+ "updated": "2026-12-27",
  "gpus": {
   "rtx 5090": {
+   "DCR": 48000000000,
    "CFX": 175000000,
    "PRL": 415000000000000,
-   "QUANTUS": 1800000000
+   "QUANTUS": 1800000000,
+   "QUBITCOIN": 5000000000
   },
   "rtx 4090": {
+   "DCR": 40000000000,
    "CFX": 120000000,
    "PRL": 320000000000000,
-   "QUANTUS": 1130000000
+   "QUANTUS": 1130000000,
+   "QUBITCOIN": 5100000000
   },
   "rtx 5080": {
+   "DCR": 21400000000,
    "CFX": 122000000,
    "PRL": 210000000000000,
-   "QUANTUS": 900000000
+   "QUANTUS": 900000000,
+   "QUBITCOIN": 3100000000
   },
   "rtx 4080 super": {
+   "DCR": 25000000000,
    "CFX": 95000000,
    "PRL": 200000000000000,
-   "QUANTUS": 840000000
+   "QUANTUS": 840000000,
+   "QUBITCOIN": 3200000000
   },
   "rtx 4080": {
+   "DCR": 22500000000,
    "CFX": 92000000,
    "PRL": 190000000000000,
-   "QUANTUS": 800000000
+   "QUANTUS": 800000000,
+   "QUBITCOIN": 2900000000
   },
   "rtx 5070 ti": {
+   "DCR": 18600000000,
    "CFX": 88000000,
    "PRL": 175000000000000,
-   "QUANTUS": 730000000
+   "QUANTUS": 730000000,
+   "QUBITCOIN": 2800000000
   },
   "rtx 4070 ti super": {
+   "DCR": 20500000000,
    "CFX": 83000000,
    "PRL": 165000000000000,
-   "QUANTUS": 690000000
+   "QUANTUS": 690000000,
+   "QUBITCOIN": 2650000000
   },
   "rtx 4070 ti": {
+   "DCR": 18500000000,
    "CFX": 67000000,
    "PRL": 150000000000000,
-   "QUANTUS": 630000000
+   "QUANTUS": 630000000,
+   "QUBITCOIN": 2400000000
   },
   "rx 9070 xt": {
    "CFX": 79000000,
@@ -48,34 +64,46 @@
    "QUANTUS": 320000000
   },
   "rtx 4070 super": {
+   "DCR": 17500000000,
    "CFX": 67000000,
    "PRL": 140000000000000,
-   "QUANTUS": 580000000
+   "QUANTUS": 580000000,
+   "QUBITCOIN": 2050000000
   },
   "rtx 3090 ti": {
+   "DCR": 17500000000,
    "CFX": 122000000,
    "PRL": 130000000000000,
-   "QUANTUS": 570000000
+   "QUANTUS": 570000000,
+   "QUBITCOIN": 2050000000
   },
   "rtx 3090": {
+   "DCR": 17400000000,
    "CFX": 100000000,
    "PRL": 125000000000000,
-   "QUANTUS": 530000000
+   "QUANTUS": 530000000,
+   "QUBITCOIN": 2000000000
   },
   "rtx 3080 ti": {
+   "DCR": 17000000000,
    "CFX": 100000000,
    "PRL": 120000000000000,
-   "QUANTUS": 520000000
+   "QUANTUS": 520000000,
+   "QUBITCOIN": 1950000000
   },
   "rtx 5070": {
+   "DCR": 12200000000,
    "CFX": 85000000,
    "PRL": 120000000000000,
-   "QUANTUS": 515000000
+   "QUANTUS": 515000000,
+   "QUBITCOIN": 1800000000
   },
   "rtx 4070": {
+   "DCR": 14300000000,
    "CFX": 62000000,
    "PRL": 115000000000000,
-   "QUANTUS": 480000000
+   "QUANTUS": 480000000,
+   "QUBITCOIN": 1850000000
   },
   "rx 9070": {
    "CFX": 79000000,
@@ -83,201 +111,273 @@
    "QUANTUS": 250000000
   },
   "rtx 3080": {
+   "DCR": 14500000000,
    "CFX": 95000000,
    "PRL": 100000000000000,
-   "QUANTUS": 440000000
+   "QUANTUS": 440000000,
+   "QUBITCOIN": 1650000000
   },
   "rtx 2080 ti": {
+   "DCR": 14200000000,
    "CFX": 79000000,
    "PRL": 90000000000000,
-   "QUANTUS": 370000000
+   "QUANTUS": 370000000,
+   "QUBITCOIN": 1700000000
   },
   "rtx 5060 ti": {
+   "DCR": 9000000000,
    "CFX": 57000000,
    "PRL": 90000000000000,
-   "QUANTUS": 350000000
+   "QUANTUS": 350000000,
+   "QUBITCOIN": 1350000000
   },
   "rtx 4060 ti": {
+   "DCR": 10500000000,
    "CFX": 38000000,
    "PRL": 85000000000000,
-   "QUANTUS": 350000000
+   "QUANTUS": 350000000,
+   "QUBITCOIN": 1350000000
   },
   "rx 9060 xt": {
    "PRL": 78000000000000,
    "QUANTUS": 160000000
   },
   "rtx 3070 ti": {
+   "DCR": 10000000000,
    "CFX": 0,
    "PRL": 76000000000000,
-   "QUANTUS": 340000000
+   "QUANTUS": 340000000,
+   "QUBITCOIN": 1200000000
   },
   "rtx 2080 super": {
+   "DCR": 10000000000,
    "CFX": 0,
    "PRL": 70000000000000,
-   "QUANTUS": 270000000
+   "QUANTUS": 270000000,
+   "QUBITCOIN": 1200000000
   },
   "rtx 3070": {
+   "DCR": 9800000000,
    "PRL": 69000000000000,
-   "QUANTUS": 300000000
+   "QUANTUS": 300000000,
+   "QUBITCOIN": 1140000000
   },
   "rtx 5060": {
+   "DCR": 6500000000,
    "CFX": 0,
    "PRL": 65100000000000,
-   "QUANTUS": 270000000
+   "QUANTUS": 270000000,
+   "QUBITCOIN": 1000000000
   },
   "rtx 2080": {
+   "DCR": 9700000000,
    "CFX": 0,
    "PRL": 65000000000000,
-   "QUANTUS": 270000000
+   "QUANTUS": 270000000,
+   "QUBITCOIN": 1150000000
   },
   "rx 7900 xtx": {
    "CFX": 111000000,
    "PRL": 48000000000000,
-   "QUANTUS": 400000000
+   "QUANTUS": 400000000,
+   "QUBITCOIN": 2200000000
   },
   "rtx 4060": {
+   "DCR": 7200000000,
    "CFX": 0,
    "PRL": 60000000000000,
-   "QUANTUS": 250000000
+   "QUANTUS": 250000000,
+   "QUBITCOIN": 950000000
   },
   "rtx 2070 super": {
+   "DCR": 8300000000,
    "CFX": 0,
    "PRL": 60000000000000,
-   "QUANTUS": 230000000
+   "QUANTUS": 230000000,
+   "QUBITCOIN": 1050000000
   },
   "rtx 3060 ti": {
+   "DCR": 7900000000,
    "CFX": 0,
    "PRL": 59000000000000,
-   "QUANTUS": 220000000
-  },
-  "rtx 2070": {
-   "CFX": 0,
-   "PRL": 51000000000000,
-   "QUANTUS": 210000000
+   "QUANTUS": 220000000,
+   "QUBITCOIN": 930000000
   },
   "rx 7900 xt": {
    "CFX": 81000000,
    "PRL": 41000000000000,
-   "QUANTUS": 350000000
+   "QUANTUS": 350000000,
+   "QUBITCOIN": 1950000000
+  },
+  "rtx 2070": {
+   "DCR": 7500000000,
+   "CFX": 0,
+   "PRL": 51000000000000,
+   "QUANTUS": 210000000,
+   "QUBITCOIN": 850000000
   },
   "rtx a5000": {
    "CFX": 84500000
   },
-  "rtx 3060": {
-   "CFX": 42000000,
-   "PRL": 41000000000000,
-   "QUANTUS": 175000000
-  },
   "rx 6900 xt": {
+   "DCR": 18000000000,
    "CFX": 65000000,
    "PRL": 25000000000000,
-   "QUANTUS": 330000000
+   "QUANTUS": 330000000,
+   "QUBITCOIN": 1850000000
   },
   "rx 6950 xt": {
+   "DCR": 18000000000,
    "CFX": 66000000,
    "PRL": 26000000000000,
-   "QUANTUS": 340000000
+   "QUANTUS": 340000000,
+   "QUBITCOIN": 1850000000
+  },
+  "rtx 3060": {
+   "DCR": 5900000000,
+   "CFX": 42000000,
+   "PRL": 41000000000000,
+   "QUANTUS": 175000000,
+   "QUBITCOIN": 700000000
   },
   "rx 7800 xt": {
    "CFX": 67000000,
    "PRL": 30000000000000,
-   "QUANTUS": 240000000
+   "QUANTUS": 240000000,
+   "QUBITCOIN": 1450000000
   },
   "rtx 2060 super": {
+   "DCR": 7000000000,
    "CFX": 0,
    "PRL": 38000000000000,
-   "QUANTUS": 195000000
-  },
-  "rtx 2060": {
-   "CFX": 0,
-   "PRL": 37000000000000,
-   "QUANTUS": 160000000
+   "QUANTUS": 195000000,
+   "QUBITCOIN": 780000000
   },
   "rx 6800 xt": {
+   "DCR": 14000000000,
    "CFX": 66000000,
    "PRL": 24000000000000,
-   "QUANTUS": 300000000
+   "QUANTUS": 300000000,
+   "QUBITCOIN": 1750000000
+  },
+  "rtx 2060": {
+   "DCR": 6400000000,
+   "CFX": 0,
+   "PRL": 37000000000000,
+   "QUANTUS": 160000000,
+   "QUBITCOIN": 730000000
   },
   "rx 6800": {
+   "DCR": 13000000000,
    "CFX": 65000000,
    "PRL": 21000000000000,
-   "QUANTUS": 230000000
-  },
-  "gtx 1080 ti": {
-   "CFX": 13600000
+   "QUANTUS": 230000000,
+   "QUBITCOIN": 1500000000
   },
   "vii": {
-   "CFX": 0
+   "CFX": 0,
+   "QUBITCOIN": 900000000
   },
-  "rx 6750 xt": {
-   "CFX": 46000000,
-   "PRL": 17000000000000,
-   "QUANTUS": 190000000
-  },
-  "rx 6700 xt": {
-   "CFX": 45000000,
-   "PRL": 16000000000000,
-   "QUANTUS": 180000000
-  },
-  "gtx 1080": {
-   "CFX": 0
+  "gtx 1080 ti": {
+   "DCR": 7000000000,
+   "CFX": 13600000
   },
   "rx vega 64": {
    "CFX": 0
   },
-  "rtx 3050": {
-   "CFX": 0,
-   "PRL": 22000000000000,
-   "QUANTUS": 110000000
+  "gtx 1080": {
+   "DCR": 5300000000,
+   "CFX": 0
+  },
+  "rx 6750 xt": {
+   "DCR": 7500000000,
+   "CFX": 46000000,
+   "PRL": 17000000000000,
+   "QUANTUS": 190000000,
+   "QUBITCOIN": 930000000
+  },
+  "rx 6700 xt": {
+   "DCR": 7500000000,
+   "CFX": 45000000,
+   "PRL": 16000000000000,
+   "QUANTUS": 180000000,
+   "QUBITCOIN": 930000000
   },
   "rx vega 56": {
    "CFX": 0
   },
   "rx 5700 xt": {
+   "DCR": 5900000000,
    "CFX": 0,
-   "QUANTUS": 125000000
+   "QUANTUS": 125000000,
+   "QUBITCOIN": 750000000
   },
   "gtx 1070 ti": {
+   "DCR": 5000000000,
    "CFX": 0
   },
   "gtx 1070": {
+   "DCR": 4000000000,
    "CFX": 0
+  },
+  "rtx 3050": {
+   "DCR": 4000000000,
+   "CFX": 0,
+   "PRL": 22000000000000,
+   "QUANTUS": 110000000,
+   "QUBITCOIN": 470000000
   },
   "rx 5700": {
+   "DCR": 4900000000,
    "CFX": 0,
-   "QUANTUS": 115000000
+   "QUANTUS": 115000000,
+   "QUBITCOIN": 750000000
   },
   "rx 6650 xt": {
+   "DCR": 6500000000,
    "CFX": 0,
    "PRL": 12000000000000,
-   "QUANTUS": 150000000
+   "QUANTUS": 150000000,
+   "QUBITCOIN": 750000000
   },
   "rx 6600 xt": {
+   "DCR": 6500000000,
    "CFX": 0,
    "PRL": 11000000000000,
-   "QUANTUS": 140000000
-  },
-  "gtx 1660 ti": {
-   "CFX": 0,
-   "PRL": 800000000000,
-   "QUANTUS": 140000000
-  },
-  "rx 6600": {
-   "PRL": 8000000000000,
-   "QUANTUS": 120000000
+   "QUANTUS": 140000000,
+   "QUBITCOIN": 750000000
   },
   "rx 5600 xt": {
-   "CFX": 0
-  },
-  "gtx 1660 super": {
+   "DCR": 4800000000,
    "CFX": 0,
-   "PRL": 700000000000,
-   "QUANTUS": 130000000
+   "QUBITCOIN": 650000000
+  },
+  "rx 6600": {
+   "DCR": 5500000000,
+   "PRL": 8000000000000,
+   "QUANTUS": 120000000,
+   "QUBITCOIN": 700000000
+  },
+  "gtx 1660 ti": {
+   "DCR": 4700000000,
+   "CFX": 0,
+   "PRL": 800000000000,
+   "QUANTUS": 140000000,
+   "QUBITCOIN": 550000000
   },
   "gtx 1660": {
+   "DCR": 4500000000,
    "CFX": 0,
    "PRL": 650000000000,
-   "QUANTUS": 120000000
+   "QUANTUS": 120000000,
+   "QUBITCOIN": 500000000
+  },
+  "gtx 1660 super": {
+   "DCR": 4600000000,
+   "CFX": 0,
+   "PRL": 700000000000,
+   "QUANTUS": 130000000,
+   "QUBITCOIN": 550000000
   },
   "rx 480": {
    "CFX": 0
@@ -286,7 +386,11 @@
    "CFX": 0
   },
   "gtx 1060": {
+   "DCR": 2500000000,
    "CFX": 0
+  },
+  "rx 5500 xt": {
+   "DCR": 3000000000
   },
   "rtx a2000": {
    "CFX": 0
@@ -294,44 +398,60 @@
  },
  "watts": {
   "rtx 5090": {
+   "DCR": 300,
    "CFX": 400,
    "PRL": 560,
-   "QUANTUS": 580
+   "QUANTUS": 580,
+   "QUBITCOIN": 300
   },
   "rtx 4090": {
+   "DCR": 280,
    "CFX": 280,
    "PRL": 340,
-   "QUANTUS": 300
+   "QUANTUS": 300,
+   "QUBITCOIN": 300
   },
   "rtx 5080": {
+   "DCR": 150,
    "CFX": 240,
    "PRL": 200,
-   "QUANTUS": 230
+   "QUANTUS": 230,
+   "QUBITCOIN": 160
   },
   "rtx 4080 super": {
+   "DCR": 220,
    "CFX": 250,
    "PRL": 210,
-   "QUANTUS": 270
+   "QUANTUS": 270,
+   "QUBITCOIN": 210
   },
   "rtx 4080": {
+   "DCR": 200,
    "CFX": 260,
    "PRL": 200,
-   "QUANTUS": 260
+   "QUANTUS": 260,
+   "QUBITCOIN": 200
   },
   "rtx 5070 ti": {
+   "DCR": 140,
    "CFX": 180,
    "PRL": 180,
-   "QUANTUS": 200
+   "QUANTUS": 200,
+   "QUBITCOIN": 140
   },
   "rtx 4070 ti super": {
+   "DCR": 180,
    "CFX": 220,
    "PRL": 190,
-   "QUANTUS": 230
+   "QUANTUS": 230,
+   "QUBITCOIN": 180
   },
   "rtx 4070 ti": {
+   "DCR": 170,
    "CFX": 190,
    "PRL": 180,
-   "QUANTUS": 200
+   "QUANTUS": 200,
+   "QUBITCOIN": 170
   },
   "rx 9070 xt": {
    "CFX": 230,
@@ -339,34 +459,46 @@
    "QUANTUS": 270
   },
   "rtx 4070 super": {
+   "DCR": 170,
    "CFX": 180,
    "PRL": 170,
-   "QUANTUS": 200
+   "QUANTUS": 200,
+   "QUBITCOIN": 150
   },
   "rtx 3090 ti": {
+   "DCR": 200,
    "CFX": 380,
    "PRL": 230,
-   "QUANTUS": 230
+   "QUANTUS": 230,
+   "QUBITCOIN": 160
   },
   "rtx 3090": {
+   "DCR": 190,
    "CFX": 300,
    "PRL": 200,
-   "QUANTUS": 220
+   "QUANTUS": 220,
+   "QUBITCOIN": 160
   },
   "rtx 3080 ti": {
+   "DCR": 200,
    "CFX": 310,
    "PRL": 220,
-   "QUANTUS": 220
+   "QUANTUS": 220,
+   "QUBITCOIN": 170
   },
   "rtx 5070": {
+   "DCR": 100,
    "CFX": 170,
    "PRL": 130,
-   "QUANTUS": 150
+   "QUANTUS": 150,
+   "QUBITCOIN": 100
   },
   "rtx 4070": {
+   "DCR": 120,
    "CFX": 160,
    "PRL": 120,
-   "QUANTUS": 150
+   "QUANTUS": 150,
+   "QUBITCOIN": 110
   },
   "rx 9070": {
    "CFX": 230,
@@ -374,201 +506,273 @@
    "QUANTUS": 170
   },
   "rtx 3080": {
+   "DCR": 150,
    "CFX": 320,
    "PRL": 170,
-   "QUANTUS": 170
+   "QUANTUS": 170,
+   "QUBITCOIN": 150
   },
   "rtx 2080 ti": {
+   "DCR": 180,
    "CFX": 220,
    "PRL": 220,
-   "QUANTUS": 150
+   "QUANTUS": 150,
+   "QUBITCOIN": 150
   },
   "rtx 5060 ti": {
+   "DCR": 80,
    "CFX": 110,
    "PRL": 100,
-   "QUANTUS": 120
+   "QUANTUS": 120,
+   "QUBITCOIN": 70
   },
   "rtx 4060 ti": {
+   "DCR": 90,
    "CFX": 110,
    "PRL": 90,
-   "QUANTUS": 110
+   "QUANTUS": 110,
+   "QUBITCOIN": 90
   },
   "rx 9060 xt": {
    "PRL": 180,
    "QUANTUS": 110
   },
   "rtx 3070 ti": {
+   "DCR": 110,
    "CFX": 0,
    "PRL": 140,
-   "QUANTUS": 140
+   "QUANTUS": 140,
+   "QUBITCOIN": 110
   },
   "rtx 2080 super": {
+   "DCR": 100,
    "CFX": 0,
    "PRL": 190,
-   "QUANTUS": 110
+   "QUANTUS": 110,
+   "QUBITCOIN": 100
   },
   "rtx 3070": {
+   "DCR": 110,
    "PRL": 120,
-   "QUANTUS": 120
+   "QUANTUS": 120,
+   "QUBITCOIN": 90
   },
   "rtx 5060": {
+   "DCR": 70,
    "CFX": 0,
    "PRL": 80,
-   "QUANTUS": 110
+   "QUANTUS": 110,
+   "QUBITCOIN": 60
   },
   "rtx 2080": {
+   "DCR": 90,
    "CFX": 0,
    "PRL": 170,
-   "QUANTUS": 90
+   "QUANTUS": 90,
+   "QUBITCOIN": 80
   },
   "rx 7900 xtx": {
    "CFX": 310,
    "PRL": 240,
-   "QUANTUS": 220
+   "QUANTUS": 220,
+   "QUBITCOIN": 210
   },
   "rtx 4060": {
+   "DCR": 80,
    "CFX": 0,
    "PRL": 80,
-   "QUANTUS": 90
+   "QUANTUS": 90,
+   "QUBITCOIN": 80
   },
   "rtx 2070 super": {
+   "DCR": 70,
    "CFX": 0,
    "PRL": 150,
-   "QUANTUS": 100
+   "QUANTUS": 100,
+   "QUBITCOIN": 80
   },
   "rtx 3060 ti": {
+   "DCR": 70,
    "CFX": 0,
    "PRL": 110,
-   "QUANTUS": 80
-  },
-  "rtx 2070": {
-   "CFX": 0,
-   "PRL": 140,
-   "QUANTUS": 90
+   "QUANTUS": 80,
+   "QUBITCOIN": 80
   },
   "rx 7900 xt": {
    "CFX": 250,
    "PRL": 240,
-   "QUANTUS": 190
+   "QUANTUS": 190,
+   "QUBITCOIN": 200
+  },
+  "rtx 2070": {
+   "DCR": 90,
+   "CFX": 0,
+   "PRL": 140,
+   "QUANTUS": 90,
+   "QUBITCOIN": 80
   },
   "rtx a5000": {
    "CFX": 240
   },
-  "rtx 3060": {
-   "CFX": 140,
-   "PRL": 70,
-   "QUANTUS": 70
-  },
   "rx 6900 xt": {
+   "DCR": 260,
    "CFX": 200,
    "PRL": 240,
-   "QUANTUS": 190
+   "QUANTUS": 190,
+   "QUBITCOIN": 140
   },
   "rx 6950 xt": {
+   "DCR": 260,
    "CFX": 200,
    "PRL": 240,
-   "QUANTUS": 210
+   "QUANTUS": 210,
+   "QUBITCOIN": 140
+  },
+  "rtx 3060": {
+   "DCR": 60,
+   "CFX": 140,
+   "PRL": 70,
+   "QUANTUS": 70,
+   "QUBITCOIN": 60
   },
   "rx 7800 xt": {
    "CFX": 220,
    "PRL": 220,
-   "QUANTUS": 160
+   "QUANTUS": 160,
+   "QUBITCOIN": 160
   },
   "rtx 2060 super": {
+   "DCR": 80,
    "CFX": 0,
    "PRL": 90,
-   "QUANTUS": 90
-  },
-  "rtx 2060": {
-   "CFX": 0,
-   "PRL": 90,
-   "QUANTUS": 80
+   "QUANTUS": 90,
+   "QUBITCOIN": 70
   },
   "rx 6800 xt": {
+   "DCR": 200,
    "CFX": 180,
    "PRL": 220,
-   "QUANTUS": 180
+   "QUANTUS": 180,
+   "QUBITCOIN": 140
+  },
+  "rtx 2060": {
+   "DCR": 70,
+   "CFX": 0,
+   "PRL": 90,
+   "QUANTUS": 80,
+   "QUBITCOIN": 70
   },
   "rx 6800": {
+   "DCR": 200,
    "CFX": 190,
    "PRL": 210,
-   "QUANTUS": 160
-  },
-  "gtx 1080 ti": {
-   "CFX": 200
+   "QUANTUS": 160,
+   "QUBITCOIN": 130
   },
   "vii": {
-   "CFX": 0
+   "CFX": 0,
+   "QUBITCOIN": 120
   },
-  "rx 6750 xt": {
-   "CFX": 150,
-   "PRL": 160,
-   "QUANTUS": 120
-  },
-  "rx 6700 xt": {
-   "CFX": 150,
-   "PRL": 150,
-   "QUANTUS": 110
-  },
-  "gtx 1080": {
-   "CFX": 0
+  "gtx 1080 ti": {
+   "DCR": 110,
+   "CFX": 200
   },
   "rx vega 64": {
    "CFX": 0
   },
-  "rtx 3050": {
-   "CFX": 0,
-   "PRL": 60,
-   "QUANTUS": 60
+  "gtx 1080": {
+   "DCR": 80,
+   "CFX": 0
+  },
+  "rx 6750 xt": {
+   "DCR": 90,
+   "CFX": 150,
+   "PRL": 160,
+   "QUANTUS": 120,
+   "QUBITCOIN": 70
+  },
+  "rx 6700 xt": {
+   "DCR": 82,
+   "CFX": 150,
+   "PRL": 150,
+   "QUANTUS": 110,
+   "QUBITCOIN": 70
   },
   "rx vega 56": {
    "CFX": 0
   },
   "rx 5700 xt": {
+   "DCR": 150,
    "CFX": 0,
-   "QUANTUS": 140
+   "QUANTUS": 140,
+   "QUBITCOIN": 130
   },
   "gtx 1070 ti": {
+   "DCR": 70,
    "CFX": 0
   },
   "gtx 1070": {
+   "DCR": 60,
    "CFX": 0
+  },
+  "rtx 3050": {
+   "DCR": 50,
+   "CFX": 0,
+   "PRL": 60,
+   "QUANTUS": 60,
+   "QUBITCOIN": 50
   },
   "rx 5700": {
+   "DCR": 130,
    "CFX": 0,
-   "QUANTUS": 130
+   "QUANTUS": 130,
+   "QUBITCOIN": 130
   },
   "rx 6650 xt": {
+   "DCR": 80,
    "CFX": 0,
    "PRL": 140,
-   "QUANTUS": 110
+   "QUANTUS": 110,
+   "QUBITCOIN": 60
   },
   "rx 6600 xt": {
+   "DCR": 70,
    "CFX": 0,
    "PRL": 130,
-   "QUANTUS": 100
-  },
-  "gtx 1660 ti": {
-   "CFX": 0,
-   "PRL": 40,
-   "QUANTUS": 60
-  },
-  "rx 6600": {
-   "PRL": 110,
-   "QUANTUS": 90
+   "QUANTUS": 100,
+   "QUBITCOIN": 60
   },
   "rx 5600 xt": {
-   "CFX": 0
-  },
-  "gtx 1660 super": {
+   "DCR": 110,
    "CFX": 0,
-   "PRL": 30,
-   "QUANTUS": 60
+   "QUBITCOIN": 110
+  },
+  "rx 6600": {
+   "DCR": 60,
+   "PRL": 110,
+   "QUANTUS": 90,
+   "QUBITCOIN": 50
+  },
+  "gtx 1660 ti": {
+   "DCR": 50,
+   "CFX": 0,
+   "PRL": 40,
+   "QUANTUS": 60,
+   "QUBITCOIN": 50
   },
   "gtx 1660": {
+   "DCR": 50,
    "CFX": 0,
    "PRL": 30,
-   "QUANTUS": 50
+   "QUANTUS": 50,
+   "QUBITCOIN": 50
+  },
+  "gtx 1660 super": {
+   "DCR": 50,
+   "CFX": 0,
+   "PRL": 30,
+   "QUANTUS": 60,
+   "QUBITCOIN": 50
   },
   "rx 480": {
    "CFX": 0
@@ -577,7 +781,11 @@
    "CFX": 0
   },
   "gtx 1060": {
+   "DCR": 50,
    "CFX": 0
+  },
+  "rx 5500 xt": {
+   "DCR": 90
   },
   "rtx a2000": {
    "CFX": 0

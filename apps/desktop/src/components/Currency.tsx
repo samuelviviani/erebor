@@ -1,5 +1,5 @@
 import { CURRENCIES, type Currency, currencyName, symbolOf, useMoney } from "../lib/currency";
-import { DASH } from "../lib/format";
+import { DASH, about } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "./shadcn/select";
@@ -40,8 +40,8 @@ export function CurrencyPicker({
   );
 }
 
-/** The page's big figure: a click changes the currency of every amount in the app. */
-export function HeroMoney({ value }: { value: number | null }) {
+/** The page's big figure, "≈" unless it is `exact`: a click changes the currency of every amount in the app. */
+export function HeroMoney({ value, exact }: { value: number | null; exact: boolean }) {
   const { cur, signed, canPick } = useMoney();
   const setCurrency = useApp((s) => s.setCurrency);
   return (
@@ -51,7 +51,7 @@ export function HeroMoney({ value }: { value: number | null }) {
       disabled={!canPick}
       className="num -mx-2 gap-2 rounded-2xl px-2 py-0 text-hero! font-bold! hover:bg-fill focus-visible:border-transparent focus-visible:bg-fill focus-visible:ring-0 [&_svg]:size-5!"
     >
-      {value == null ? `${DASH} ${symbolOf(cur)}` : signed(value)}
+      {value == null ? `${DASH} ${symbolOf(cur)}` : about(signed(value), !exact)}
     </CurrencyPicker>
   );
 }

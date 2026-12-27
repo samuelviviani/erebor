@@ -3,7 +3,7 @@
 import { mockHistory } from "./mockEngines";
 import type { DeviceRow, FleetEvent, FleetSettings, OpResult } from "../lib/api";
 
-export const cap = (supported: boolean, reason: string | null = null) => ({
+const cap = (supported: boolean, reason: string | null = null) => ({
   supported,
   reason: supported ? null : reason,
 });
@@ -29,7 +29,7 @@ function issueOf(r: DeviceRow): DeviceRow["issue"] {
   return null;
 }
 
-export function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kind">): DeviceRow {
+function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kind">): DeviceRow {
   return {
     address: "127.0.0.1",
     conn: "online",
@@ -55,7 +55,7 @@ export function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kin
       hashrateDropPercent: 30,
       powerRisePercent: 50,
       rejectedPercent: 5,
-      cooldownMinutes: 30,
+      cooldownMinutes: 360,
     },
     currency: "EUR",
     accepted: 120,

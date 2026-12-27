@@ -1,26 +1,36 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { api, type HardwareInfo } from "../lib/api";
-import { bytes, hashrate } from "../lib/format";
+import { hashrate } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { type Sample, useApp, useAppPick } from "../lib/store";
-import { Meter, useSeries } from "./Spark";
+import { Spark, useSeries } from "./Spark";
+import { cx } from "./ui";
 
-const CALM = "text-muted";
-
-/** Colour for a temperature against the user's safety limit; grey below it. */
+/** Colour for a temperature against the user's safety limit; none below it. */
 function tempTone(t: number | null | undefined, max: number) {
-  if (t == null) return CALM;
-  if (t >= max) return "text-stop";
-  if (t >= max - 10) return "text-hold";
-  return CALM;
+  if (t == null || t < max - 10) return undefined;
+  return t >= max ? "text-stop" : "text-hold";
 }
 
-const fix = (v: number | null | undefined, unit: string) =>
-  v != null ? `${v.toFixed(0)} ${unit}` : "—";
+/** A reading of a chip: its figure and its last 5 minutes. */
+interface Reading {
+  label: string;
+  value: number | null | undefined;
+  show?: (v: number) => string;
+  unit?: string;
+  /** What it must stay under, on the chart and beside the figure. */
+  limit?: number | null;
+  domain?: [number, number];
+  values: (number | null)[];
+  /** Colour of the figure and its line, when it says something (hot, below expected). */
+  tone?: string;
+}
+
+const whole = (v: number) => v.toFixed(0);
 
 /**
- * The chips the shown computer mines with, with live charts of the last 5 minutes: load,
- * temperature (amber near the limit, red past it), draw and speed. The others are a small line under them.
+ * The chips the shown computer mines with: speed, temperature (amber near the limit, red past
+ * it), draw and load, each with its last 5 minutes. What doesn't mine is a line under them.
  */
 export function Sensors() {
   const t = useT();
@@ -36,56 +46,52 @@ export function Sensors() {
   const maxT = config?.safety.maxTempC ?? 85;
   // What it mines with, or will at the next start.
   const onCpu = status?.coin.device === "cpu";
-  const cpuMining = status?.state === "running" && status.coin.device === "cpu";
+  const cpuMining = status?.state === "running" && onCpu;
   const h = status?.stats?.hashrate10s ?? status?.stats?.hashrate60s ?? null;
   const series = useSeries();
-  // The graphics built into the processor, beside a real card: it doesn't mine.
+  // The graphics built into the processor, beside a real card: it doesn't mine, so it isn't here.
   const cards = status?.gpus ?? [];
   const miners = cards.filter((g) => g.expected != null);
   const idle = (i: number) =>
     miners.length > 0 && cards[i]?.expected == null && cards[i]?.hashrate == null;
-  const cpuTempTone = tempTone(live?.cpuTempC, maxT);
+  const cpu = hw?.cpuBrand || t("hw.cpu");
 
   return (
     <section aria-label={t("hw.sensors")} className="divide-y divide-line">
       {onCpu ? (
         <Chip
-          name={hw?.cpuBrand || t("hw.cpu")}
-          detail={
-            hw && live
-              ? `${hw.physicalCores ?? "—"}C/${hw.logicalThreads}T · RAM ${bytes(live.memUsedBytes).replace(/ GB$/, "")}/${bytes(live.memTotalBytes)}`
-              : undefined
-          }
-        >
-          <Meter
-            label={t("gpu.load")}
-            value={live ? `${live.cpuUsage.toFixed(0)} %` : "—"}
-            values={series((s) => s.cpu)}
-            max={100}
-            tone={CALM}
-          />
-          <Meter
-            label={t("gpu.temp")}
-            value={live && live.cpuTempC == null ? t("na") : fix(live?.cpuTempC, "°C")}
-            sub={live && live.cpuTempC == null ? t("na.temp") : undefined}
-            values={series((s) => s.cpuTemp)}
-            max={Math.max(maxT, 100)}
-            tone={cpuTempTone}
-            valueTone={cpuTempTone === CALM ? undefined : cpuTempTone}
-          />
-          <Meter
-            label={t("gpu.power")}
-            value={fix(live?.powerW, "W")}
-            values={series((s) => s.cpuPower)}
-            tone={CALM}
-          />
-          <Meter
-            label={t("gpu.hashrate")}
-            value={cpuMining && h ? hashrate(h) : "—"}
-            values={series((s) => (cpuMining ? s.hash : null))}
-            tone={CALM}
-          />
-        </Chip>
+          name={cpu}
+          perWatt={cpuMining && h && live?.powerW ? h / live.powerW : null}
+          readings={[
+            {
+              label: t("gpu.hashrate"),
+              value: cpuMining ? h : null,
+              show: hashrate,
+              values: series((s) => (cpuMining ? s.hash : null)),
+            },
+            {
+              label: t("gpu.temp"),
+              value: live?.cpuTempC,
+              unit: "°C",
+              limit: maxT,
+              values: series((s) => s.cpuTemp),
+              tone: tempTone(live?.cpuTempC, maxT),
+            },
+            {
+              label: t("gpu.power"),
+              value: live?.powerW,
+              unit: "W",
+              values: series((s) => s.cpuPower),
+            },
+            {
+              label: t("gpu.load"),
+              value: live?.cpuUsage,
+              unit: "%",
+              domain: [0, 104],
+              values: series((s) => s.cpu),
+            },
+          ]}
+        />
       ) : (
         <>
           {live?.gpus.map(
@@ -106,93 +112,102 @@ export function Sensors() {
               )}
             </p>
           )}
+          {live && <Quiet name={cpu} load={live.cpuUsage} temp={live.cpuTempC} maxT={maxT} />}
         </>
-      )}
-      {live && (
-        <ul className="space-y-1.5 py-3 empty:hidden">
-          {live.gpus.map(
-            (g, i) =>
-              (onCpu || idle(i)) && (
-                <Quiet
-                  key={i}
-                  name={g.name}
-                  load={g.utilPercent}
-                  temp={g.tempC}
-                  power={g.powerW}
-                  maxT={maxT}
-                />
-              ),
-          )}
-          {!onCpu && (
-            <Quiet
-              name={hw?.cpuBrand || t("hw.cpu")}
-              load={live.cpuUsage}
-              temp={live.cpuTempC}
-              power={live.powerW}
-              maxT={maxT}
-            />
-          )}
-        </ul>
       )}
     </section>
   );
 }
 
-/** A chip that isn't the one mining: its readings on one small line, no charts. */
+/** The processor while the card mines: how busy and how hot, on one line. */
 function Quiet({
   name,
   load,
   temp,
-  power,
   maxT,
 }: {
   name: string;
-  load: number | null | undefined;
-  temp: number | null | undefined;
-  power: number | null | undefined;
+  load: number;
+  temp: number | null;
   maxT: number;
 }) {
   const t = useT();
-  // What it can't read is left out.
-  const figures = [
-    [t("gpu.load"), load, "%", ""],
-    [t("gpu.temp"), temp, "°C", tempTone(temp, maxT)],
-    [t("gpu.power"), power, "W", ""],
-  ] as const;
   return (
-    <li className="flex items-baseline justify-between gap-4 text-xs text-muted">
-      <span className="truncate">{name}</span>
-      <span className="num flex shrink-0 gap-4">
-        {figures.map(
-          ([label, v, unit, tone]) =>
-            v != null && (
-              <span key={label} title={label} className={tone}>
-                <span className="sr-only">{label} </span>
-                {fix(v, unit)}
-              </span>
-            ),
-        )}
+    <p className="num flex items-baseline gap-5 py-3 text-sm text-muted">
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <span>
+        {t("gpu.load")} <span className="text-fg">{whole(load)} %</span>
       </span>
-    </li>
+      {temp != null && (
+        <span>
+          {t("gpu.temp")}{" "}
+          <span className={tempTone(temp, maxT) ?? "text-fg"}>{whole(temp)} °C</span>
+        </span>
+      )}
+    </p>
   );
 }
 
-/** One chip: its name and specs on a line, then its charts side by side. */
-function Chip({ name, detail, children }: { name: string; detail?: string; children: ReactNode }) {
+/** One chip: its name, then its figures side by side, each over its own chart. */
+function Chip({
+  name,
+  perWatt,
+  fan,
+  warn,
+  readings,
+}: {
+  name: string;
+  perWatt: number | null;
+  fan?: number | null;
+  warn?: string | false;
+  readings: Reading[];
+}) {
+  const t = useT();
   return (
-    <div className="py-4">
-      <p className="mb-3 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <span className="flex min-w-0 items-center gap-2 text-sm font-medium [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-faint">
-          <span className="truncate">{name}</span>
-        </span>
-        {detail && <span className="num truncate text-xs text-faint">{detail}</span>}
+    <div className="pt-2 pb-4">
+      <p className="num mb-4 flex items-baseline gap-4 text-sm">
+        <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+        {warn ? (
+          <span className="text-hold">{warn}</span>
+        ) : (
+          perWatt != null && (
+            <span className="text-muted">{t("gpu.efficiency", { v: hashrate(perWatt) })}</span>
+          )
+        )}
+        {fan != null && (
+          <span className="text-muted">
+            {t("gpu.fan")} {whole(fan)} %
+          </span>
+        )}
       </p>
-      <div className="grid grid-cols-4 gap-x-5">{children}</div>
+      <div className="grid grid-cols-4 gap-x-6">
+        {readings.map((r) => (
+          <div key={r.label} className="min-w-0">
+            <p className="text-sm text-muted">{r.label}</p>
+            <p className={cx("num mb-2 text-xl font-semibold whitespace-nowrap", r.tone)}>
+              {r.value != null ? (r.show ?? whole)(r.value) : "—"}
+              {r.value != null && r.unit && (
+                <span className="text-sm font-medium text-muted">
+                  {r.limit != null && ` / ${whole(r.limit)}`} {r.unit}
+                </span>
+              )}
+            </p>
+            <Spark
+              className="h-14"
+              values={r.values}
+              domain={r.domain}
+              limit={r.limit ?? undefined}
+              tone={r.tone}
+              label={r.label}
+            />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
-/** One card: its readings, speed, and how it compares with the same model elsewhere. */
+/** One card: its readings, and how its speed compares with the same model elsewhere. */
 function GpuChip({
   i,
   alone,
@@ -208,64 +223,50 @@ function GpuChip({
   const t = useT();
   const g = useApp((s) => s.status?.hardware.gpus[i]);
   const row = useApp((s) => s.status?.gpus[i]);
-  if (!g) return null;
   const total = useApp((s) =>
     alone && s.status?.state === "running" ? (s.status.stats?.hashrate10s ?? null) : null,
   );
+  if (!g) return null;
   const h = row?.hashrate ?? total;
   const share = h != null && row?.expected ? h / row.expected : null;
   const low = share != null && share < 0.8;
-  const vram =
-    g.memUsedMb != null && g.memTotalMb
-      ? `${(g.memUsedMb / 1024).toFixed(1)} / ${(g.memTotalMb / 1024).toFixed(0)} GB`
-      : null;
-  const tone = tempTone(g.tempC, maxT);
   return (
     <Chip
       name={g.name}
-      detail={[
-        g.vendor,
-        g.fanPercent != null && `${t("gpu.fan")} ${g.fanPercent.toFixed(0)}%`,
-        vram,
-      ]
-        .filter(Boolean)
-        .join(" · ")}
-    >
-      <Meter
-        label={t("gpu.load")}
-        value={fix(g.utilPercent, "%")}
-        values={series((s) => s.gpus[i]?.util ?? null)}
-        max={100}
-        tone={CALM}
-      />
-      <Meter
-        label={t("gpu.temp")}
-        value={fix(g.tempC, "°C")}
-        values={series((s) => s.gpus[i]?.temp ?? null)}
-        max={Math.max(maxT, 100)}
-        tone={tone}
-        valueTone={tone === CALM ? undefined : tone}
-      />
-      <Meter
-        label={t("gpu.power")}
-        value={fix(g.powerW, "W")}
-        values={series((s) => s.gpus[i]?.power ?? null)}
-        tone={CALM}
-      />
-      <Meter
-        label={t("gpu.hashrate")}
-        value={h != null ? hashrate(h) : "—"}
-        sub={
-          low
-            ? t("gpu.belowExpected", { p: Math.round(share! * 100) })
-            : h != null && g.powerW
-              ? t("gpu.efficiency", { v: hashrate(h / g.powerW) })
-              : undefined
-        }
-        values={series((s) => s.gpus[i]?.hash ?? (alone ? s.hash : null))}
-        tone={low ? "text-hold" : CALM}
-        valueTone={low ? "text-hold" : undefined}
-      />
-    </Chip>
+      fan={g.fanPercent}
+      perWatt={h != null && g.powerW ? h / g.powerW : null}
+      warn={low && t("gpu.belowExpected", { p: Math.round(share * 100) })}
+      readings={[
+        {
+          label: t("gpu.hashrate"),
+          value: h,
+          show: hashrate,
+          values: series((s) => s.gpus[i]?.hash ?? (alone ? s.hash : null)),
+          tone: low ? "text-hold" : undefined,
+        },
+        {
+          label: t("gpu.temp"),
+          value: g.tempC,
+          unit: "°C",
+          limit: maxT,
+          values: series((s) => s.gpus[i]?.temp ?? null),
+          tone: tempTone(g.tempC, maxT),
+        },
+        {
+          label: t("gpu.power"),
+          value: g.powerW,
+          unit: "W",
+          limit: g.powerLimitW,
+          values: series((s) => s.gpus[i]?.power ?? null),
+        },
+        {
+          label: t("gpu.load"),
+          value: g.utilPercent,
+          unit: "%",
+          domain: [0, 104],
+          values: series((s) => s.gpus[i]?.util ?? null),
+        },
+      ]}
+    />
   );
 }

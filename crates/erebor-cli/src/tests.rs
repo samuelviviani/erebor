@@ -142,6 +142,10 @@ fn error_codes_have_hints() {
         assert!(explain(code).1.is_some(), "{code}");
     }
     assert_eq!(explain("weird").0, "weird");
+    // With a detail after the code too.
+    for code in ["invalid_address: Empty", "invalid_value: a.b: expected f64"] {
+        assert_ne!(explain(code).0, code);
+    }
 }
 
 /// The app has a sentence for every error code the engine returns (type-checked in both
@@ -196,10 +200,8 @@ fn every_command_is_in_the_main_help_or_the_advanced_one() {
             "`{n}` is in neither ui::MAIN nor ui::ADVANCED"
         );
     }
-    // `agent` is in both: its setup in the main list, the rest in the advanced one.
     let mut once = listed.clone();
-    once.retain(|c| *c != "agent");
     once.sort();
     once.dedup();
-    assert_eq!(once.len(), listed.len() - 2, "a command is listed twice");
+    assert_eq!(once.len(), listed.len(), "a command is listed twice");
 }

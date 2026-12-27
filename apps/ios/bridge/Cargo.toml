@@ -1,0 +1,16 @@
+[package]
+name = "erebor-ios"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "C bridge between the iPhone app and erebor-core's device controller"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+erebor-core = { path = "../../../crates/erebor-core" }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

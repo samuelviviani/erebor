@@ -89,6 +89,9 @@ pub fn payout_blocker(
     if own {
         return None;
     }
+    if !coin.on_main_payout() {
+        return Some("own_wallet_required");
+    }
     if main.is_empty() && !demo {
         return Some("wallet_missing");
     }
@@ -277,6 +280,10 @@ pub fn validate_coin_address(coin: &str, input: &str) -> Result<(), WalletError>
     }
     let ok = match coin {
         "XMR" => return validate_mainnet_address(s).map(|_| ()),
+        // Same formats and prefixes as Bitcoin's: only the user knows which wallet it is.
+        "QUBITCOIN" => return validate_bitcoin_address(s).map(|_| ()),
+        // The pool takes a mistyped one without a word: the checksum is checked here.
+        "DCR" => return validate_decred(s),
         "PRL" => {
             s.len() == 63
                 && s.starts_with("prl1p")
@@ -342,7 +349,8 @@ pub fn recognise(input: &str) -> Result<Recognised, WalletError> {
     if let Some(w) = UNMINEABLE_PAYOUTS
         .iter()
         .map(|t| format!("{t}:{s}"))
-        .find(|w| validate_converted(w) == Some(Ok(())))
+        // A Decred address passes for a Dogecoin one, whose checksum is not verified.
+        .find(|w| validate_decred(s).is_err() && validate_converted(w) == Some(Ok(())))
     {
         return Ok(payout(w, AddressKind::Converted));
     }
@@ -369,6 +377,100 @@ pub fn recognise(input: &str) -> Result<Recognised, WalletError> {
 /// What kind of payout a (validated) wallet string is.
 pub fn payout_kind(input: &str) -> Option<AddressKind> {
     validate_payout(input).ok().map(|i| i.kind)
+}
+
+// ---------- Decred ----------
+
+/// Mainnet address (`Ds…`, `Dc…`): base58 of 2 + 20 bytes and 4 of a double BLAKE-256.
+fn validate_decred(s: &str) -> Result<(), WalletError> {
+    let mut raw = [0u8; 26];
+    for c in s.bytes() {
+        let mut carry = ALPHABET
+            .iter()
+            .position(|a| *a == c)
+            .ok_or(WalletError::InvalidCharacters)?;
+        for b in raw.iter_mut().rev() {
+            carry += *b as usize * 58;
+            *b = carry as u8;
+            carry >>= 8;
+        }
+        if carry != 0 {
+            return Err(WalletError::InvalidLength);
+        }
+    }
+    if !matches!(raw[..2], [0x07, 0x3f] | [0x07, 0x1a]) {
+        return Err(WalletError::UnknownPrefix);
+    }
+    if blake256(&blake256(&raw[..22]))[..4] != raw[22..] {
+        return Err(WalletError::BadChecksum);
+    }
+    Ok(())
+}
+
+/// BLAKE-256 (the SHA-3 finalist, not BLAKE2 or 3) of at most 55 bytes: one block.
+fn blake256(msg: &[u8]) -> [u8; 32] {
+    const IV: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    const C: [u32; 16] = [
+        0x243f6a88, 0x85a308d3, 0x13198a2e, 0x03707344, 0xa4093822, 0x299f31d0, 0x082efa98,
+        0xec4e6c89, 0x452821e6, 0x38d01377, 0xbe5466cf, 0x34e90c6c, 0xc0ac29b7, 0xc97c50dd,
+        0x3f84d5b5, 0xb5470917,
+    ];
+    const SIGMA: [[usize; 16]; 10] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
+        [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4],
+        [7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8],
+        [9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13],
+        [2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9],
+        [12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11],
+        [13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10],
+        [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5],
+        [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0],
+    ];
+    const MIX: [[usize; 4]; 8] = [
+        [0, 4, 8, 12],
+        [1, 5, 9, 13],
+        [2, 6, 10, 14],
+        [3, 7, 11, 15],
+        [0, 5, 10, 15],
+        [1, 6, 11, 12],
+        [2, 7, 8, 13],
+        [3, 4, 9, 14],
+    ];
+    assert!(msg.len() <= 55);
+    let bits = msg.len() as u32 * 8;
+    let mut block = [0u8; 64];
+    block[..msg.len()].copy_from_slice(msg);
+    block[msg.len()] = 0x80;
+    block[55] |= 1;
+    block[60..].copy_from_slice(&bits.to_be_bytes());
+    let m: [u32; 16] =
+        std::array::from_fn(|i| u32::from_be_bytes(block[i * 4..][..4].try_into().unwrap()));
+    let mut v = [0u32; 16];
+    v[..8].copy_from_slice(&IV);
+    v[8..].copy_from_slice(&C[..8]);
+    v[12] ^= bits;
+    v[13] ^= bits;
+    for round in 0..14 {
+        let s = &SIGMA[round % 10];
+        for (i, [a, b, c, d]) in MIX.into_iter().enumerate() {
+            let (x, y) = (s[i * 2], s[i * 2 + 1]);
+            for (k, r1, r2) in [(m[x] ^ C[y], 16, 12), (m[y] ^ C[x], 8, 7)] {
+                v[a] = v[a].wrapping_add(v[b]).wrapping_add(k);
+                v[d] = (v[d] ^ v[a]).rotate_right(r1);
+                v[c] = v[c].wrapping_add(v[d]);
+                v[b] = (v[b] ^ v[c]).rotate_right(r2);
+            }
+        }
+    }
+    let mut out = [0u8; 32];
+    for i in 0..8 {
+        out[i * 4..][..4].copy_from_slice(&(IV[i] ^ v[i] ^ v[i + 8]).to_be_bytes());
+    }
+    out
 }
 
 // ---------- Bitcoin ----------
@@ -658,6 +760,17 @@ mod tests {
         );
         assert!(validate_coin_address("PRL", "not an address").is_err());
         assert!(validate_coin_address("BTC", "anything").is_err());
+        let dcr = "DsgtH6CdzrKGbhMzeFKTrRfrBCYvM9WaENP";
+        assert_eq!(validate_coin_address("DCR", dcr), Ok(()));
+        assert_eq!(recognise(dcr).unwrap().coins, ["DCR"]);
+        let typo = dcr.replace("WaENP", "WaENQ");
+        assert_eq!(
+            validate_coin_address("DCR", &typo),
+            Err(WalletError::BadChecksum)
+        );
+        let bc1 = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+        assert!(validate_coin_address("QUBITCOIN", bc1).is_ok());
+        assert!(validate_coin_address("DCR", bc1).is_err());
     }
 
     #[test]

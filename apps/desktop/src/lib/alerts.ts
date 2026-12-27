@@ -4,6 +4,7 @@ import { translate, translateError } from "./i18n";
 /** Stops the screen already explains (the person pressed Stop, a setting restarted the miner…). */
 const QUIET_STOPS = new Set([
   "user",
+  "schedule",
   "config_changed",
   "mode_changed",
   "app_exit",
@@ -12,14 +13,36 @@ const QUIET_STOPS = new Set([
   "overheat", // followed by its own "stopped_overheat"
 ]);
 
+/**
+ * Changes of state, and problems Erebor solves by itself: the page shows how things are now,
+ * and when it can't solve one, "restart_failed" says so. Same rule as `notify::message`.
+ */
+const QUIET = new Set([
+  "mining_started",
+  "mining_resumed",
+  "held_in_use",
+  "held_app",
+  "held_unprofitable",
+  "coin_switched",
+  "miner_crashed",
+  "miner_restarted",
+  "hashrate_dropped",
+  "pool_failover",
+  "pool_primary_retry",
+  "switch_failed_restarting",
+  "miner_installed",
+  "miner_updated",
+  "miner_update_failed",
+  // Older Erebor versions (and older agents) still report these.
+  "devfee_started",
+  "devfee_ended",
+]);
+
 /** Alerts whose detail is a raw error from the miner or the system: shown only if translated. */
 const ERROR_DETAIL = new Set([
-  "miner_crashed",
   "restart_failed",
   "schedule_start_failed",
-  "miner_update_failed",
   "miner_api_unreachable",
-  "switch_failed_restarting",
   "storage_error",
   "miner_install_failed",
 ]);
@@ -31,14 +54,10 @@ const ERROR_DETAIL = new Set([
  */
 export function alertText(a: Pick<Alert, "code" | "detail">): string | null {
   const d = a.detail ?? "";
-  if (a.code === "mining_started") return null;
-  // Older Erebor versions (and older agents) still report these; nothing to say.
-  if (a.code === "devfee_started" || a.code === "devfee_ended") return null;
-  // Older Erebor versions call the planned pool change restart of SRBMiner/lolMiner a problem.
-  if (a.code === "switch_failed_restarting" && d === "hot_switch_unsupported") return null;
+  if (QUIET.has(a.code)) return null;
   if (a.code === "mining_stopped") {
     if (QUIET_STOPS.has(d)) return null;
-    return translate(d === "schedule" ? "alert.mining_stopped.schedule" : "alert.mining_stopped");
+    return translate("alert.mining_stopped");
   }
   const key = `alert.${a.code}`;
   const base = translate(key);

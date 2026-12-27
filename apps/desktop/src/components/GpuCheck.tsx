@@ -10,11 +10,11 @@ const WARM_SECS = 180;
 const OFFER_SECS = 3600;
 
 /**
- * What there is to say about a computer's graphics cards while they mine, good or bad:
- * whether they earn what that model usually does on this coin (all cards together: a low
+ * What there is to say about a computer's graphics cards while they mine:
+ * that they earn less than what that model usually does on this coin (all cards together: a low
  * share is the first sign of a stuck clock, a hot card or another app on the GPU), and, after
  * an hour with a known electricity price and no power limit yet, that the efficiency search
- * may save some. Dismissed, a good one stays away; a low share is said again another day.
+ * may save some. Dismissed, the offer stays away; a low share is said again another day.
  */
 export function gpuNotes(
   t: ReturnType<typeof useT>,
@@ -37,22 +37,22 @@ export function gpuNotes(
   if (s.sessionSecs >= WARM_SECS && rows.length) {
     const sum = (f: (g: (typeof rows)[number]) => number) => rows.reduce((a, g) => a + f(g), 0);
     const share = sum((g) => g.hashrate!) / sum((g) => g.expected!);
-    const low = share < LOW;
     const names = s.hardware.gpus.map((g) => g.name);
     const gpu = names.length === 1 ? names[0] : t("gpuCheck.cards", { n: names.length });
     const day = Math.floor(started / 86_400);
-    out.push(
-      note(low ? `gpu-low:${s.coin.id}:${day}` : `gpu-ok:${s.coin.id}`, WARM_SECS, {
-        level: low ? "warning" : "good",
-        code: "gpu_share",
-        text: t(low ? "gpuCheck.low" : "gpuCheck.ok", {
-          gpu,
-          p: Math.round(share * 100),
-          c: s.coin.name,
+    if (share < LOW)
+      out.push(
+        note(`gpu-low:${s.coin.id}:${day}`, WARM_SECS, {
+          level: "warning",
+          code: "gpu_share",
+          text: t("gpuCheck.low", {
+            gpu,
+            p: Math.round(share * 100),
+            c: s.coin.name,
+          }),
+          action: "charts",
         }),
-        action: low ? "charts" : undefined,
-      }),
-    );
+      );
   }
   if (
     s.sessionSecs >= OFFER_SECS &&
