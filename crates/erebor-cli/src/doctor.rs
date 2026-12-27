@@ -103,7 +103,10 @@ pub fn run(dir: &Path, cfg: &AppConfig, offline: bool) -> Vec<Check> {
         .reduce(|a, b| a + b);
     v.push(match (gpu_w, live.power_w) {
         (Some(g), _) => check("power", Ok, format!("GPUs {g:.0} W (measured)"), None),
-        (None, Some(w)) => check("power", Ok, format!("CPU package {w:.0} W (measured)"), None),
+        (None, Some(w)) => {
+            let what = if live.power_whole { "whole computer" } else { "CPU package" };
+            check("power", Ok, format!("{what} {w:.0} W (measured)"), None)
+        }
         (None, None) => check(
             "power",
             Warn,

@@ -10,14 +10,14 @@ import { CoinAdvice } from "./Advice";
 import { useCoinChange, useCoinOptions } from "./CoinChange";
 import { CoinIcon } from "./CoinIcon";
 import { KIND_ICON, tempTone, useIssue, watts } from "./fleet";
-import { GpuHealth, TuneOffer } from "./GpuCheck";
 import { feeLeft, useMinerPhase } from "./MinerStatus";
+import { firstStart, Stop, usePrepare, type Tour } from "./FirstStart";
 import { LiveConfig } from "./LiveConfig";
 import { LevelPicker, PauseFor, RunButton, ShareSlider } from "./MiningControls";
 import { Outside } from "./Outside";
 import { RuleTiles } from "./RuleTiles";
-import { AntivirusCard } from "./shared";
-import { Spark } from "./Spark";
+import { AntivirusCard, JobProgress } from "./shared";
+import { Spark, useSeries } from "./Spark";
 import { ConfirmDialog, cx, Select } from "./ui";
 
 /**
@@ -144,22 +144,39 @@ const field = "h-11! rounded-xl! border-0 bg-fill! px-3 text-base font-semibold 
 
 function Controls({ day }: { day: Day }) {
   const t = useT();
-  const { row, stats } = day;
-  const { config, status, saveConfig, refreshStatus, refreshFleet, setPage } = useAppPick(
+  const { row } = day;
+  const { config, status, saveConfig, refreshStatus, refreshFleet } = useAppPick(
     "config",
     "status",
     "saveConfig",
     "refreshStatus",
     "refreshFleet",
-    "setPage",
   );
   const c = config!;
   const s = status!;
   const phase = useMinerPhase();
+  const sensors = useApp((st) => st.sensors === row.id);
   const locale = useLocale();
   const [busy, setBusy] = useState(false);
   const active = s.state === "running" || s.state === "paused" || !!s.held;
   const mining = s.state === "running";
+  // This computer, just set up: its miners arrive, and the first Start explains the panel.
+  const [first, setFirst] = useState(() => row.id === "local" && firstStart.pending());
+  const fresh = first && !c.demoMode && !active;
+  const prep = usePrepare(fresh);
+  const step = useApp((st) => st.tourStep);
+  const setStep = (tourStep: number | null) => useApp.setState({ tourStep });
+  useEffect(() => {
+    // Started from anywhere: nothing left to explain.
+    if (first && mining && !c.demoMode) {
+      firstStart.done();
+      setFirst(false);
+      useApp.setState({ tourStep: null });
+    }
+  }, [first, mining, c.demoMode]);
+  const options = useCoinOptions();
+  const best = options.find((o) => o.coin.id === s.coin.id);
+  const loses = best != null && (dayValue(best) ?? 0) < 0;
   const save = (next: AppConfig) => saveConfig(next).catch(toastError);
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -172,6 +189,14 @@ function Controls({ day }: { day: Day }) {
       setBusy(false);
     }
   };
+  const tour: Tour = {
+    at: fresh && prep.ready ? step : null,
+    go: setStep,
+    start: () => {
+      setStep(null);
+      void run(api.startMining);
+    },
+  };
   const fee = feeLeft(s);
   const clock = (secs: number) =>
     new Date(Date.now() + secs * 1000).toLocaleTimeString(locale, {
@@ -179,8 +204,9 @@ function Controls({ day }: { day: Day }) {
       minute: "2-digit",
     });
   // Only what the row on the left doesn't say: a step in progress, a break, what blocks it.
-  const said =
-    phase.busy || s.state === "error" || (!active && s.startBlocker)
+  const said = !prep.ready
+    ? null
+    : phase.busy || s.state === "error" || (!active && s.startBlocker)
       ? phase.text
       : s.held
         ? t(`home.sub.held.${s.held}`)
@@ -190,7 +216,7 @@ function Controls({ day }: { day: Day }) {
             ? t("day.now.until", { t: clock(s.rulesOffSecs) })
             : null;
   const [speed, unit] = hashrate(mining ? (s.stats?.hashrate10s ?? row.hashrate) : null).split(" ");
-  const speeds = stats?.series.map((p) => p.hashrate) ?? [];
+  const speeds = useSeries()((x) => x.hash);
 
   return (
     <div className="page-in flex flex-col gap-6">
@@ -198,10 +224,16 @@ function Controls({ day }: { day: Day }) {
         <div className="flex gap-2">
           <RunButton
             active={active}
-            busy={busy || (active && phase.busy)}
-            disabled={busy || (!active && !!s.startBlocker)}
-            label={t(active ? "day.stop" : s.resumeInSecs != null ? "day.resume" : "day.start")}
-            onClick={() => run(active ? api.stopMining : api.startMining)}
+            busy={busy || prep.installing || (active && phase.busy)}
+            disabled={busy || !prep.ready || (!active && !!s.startBlocker) || tour.at != null}
+            label={
+              prep.installing
+                ? t("first.installing", { n: Math.floor(prep.share * 100) })
+                : t(active ? "day.stop" : s.resumeInSecs != null ? "day.resume" : "day.start")
+            }
+            onClick={() =>
+              fresh ? setStep(0) : void run(active ? api.stopMining : api.startMining)
+            }
           />
           {mining && <PauseFor disabled={busy} onPick={(m) => run(() => api.stopFor(m))} />}
           {/* Only when a rule makes it wait (older agents can't: `undefined`). */}
@@ -234,11 +266,12 @@ function Controls({ day }: { day: Day }) {
         )}
       </div>
 
-      {/* The live figures, over the speed since midnight; the sensors one click away. */}
+      {/* The live figures, over the hashrate of the last minutes; a click unfolds the charts under its line. */}
       <button
         type="button"
-        onClick={() => setPage("computer")}
-        aria-label={t("day.sensors")}
+        onClick={() => useApp.setState({ sensors: sensors ? null : row.id })}
+        aria-label={t("hw.sensors")}
+        aria-expanded={sensors}
         className="press -mx-3 -my-2 rounded-2xl px-3 py-2 text-left transition-colors hover:bg-fill"
       >
         <span className="grid grid-cols-3 gap-2">
@@ -258,28 +291,46 @@ function Controls({ day }: { day: Day }) {
             sub={t("day.draw")}
           />
         </span>
-        {speeds.filter((v) => v != null).length > 2 && (
+        {(mining || speeds.some((v) => v != null)) && (
           <span className="mt-3 block">
-            <Spark values={speeds} tone="text-muted" label={t("day.speedToday")} />
+            <Spark values={speeds} close label={t("day.speedLive")} />
+            <span aria-hidden className="mt-1.5 block text-xs text-faint">
+              {t("day.speedLive")}
+            </span>
           </span>
         )}
       </button>
 
       <div className="flex flex-col gap-[18px] border-t border-line pt-5">
-        <CoinField />
-        <PowerField active={active} save={save} c={c} gpu={s.coin.device === "gpu"} />
-        <LiveConfig>
-          <RuleTiles />
-        </LiveConfig>
+        <Stop tour={tour} step={0} title={t("first.coin")} text={t("first.coin.body")}>
+          <CoinField />
+        </Stop>
+        <Stop tour={tour} step={1} title={t("first.power")} text={t("first.power.body")}>
+          <PowerField active={active} save={save} c={c} gpu={s.coin.device === "gpu"} />
+        </Stop>
+        <Stop
+          tour={tour}
+          step={2}
+          title={t("first.rules")}
+          text={
+            <>
+              <p>{t("first.rules.body")}</p>
+              {loses && <p className="text-warn">{t("first.rules.loss")}</p>}
+            </>
+          }
+        >
+          <LiveConfig>
+            <RuleTiles />
+          </LiveConfig>
+        </Stop>
       </div>
 
       {/* Only when there is something to say. */}
       <div className="space-y-4 empty:hidden">
-        <AntivirusCard />
+        {prep.card || <AntivirusCard />}
         <Outside />
-        <GpuHealth />
         <CoinAdvice card={false} warnOnly />
-        <TuneOffer />
+        {s.job?.kind === "tune" && !s.job.done && <JobProgress />}
       </div>
     </div>
   );

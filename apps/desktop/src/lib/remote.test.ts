@@ -19,19 +19,19 @@ test("the pages' commands go to the computer shown; this computer's own stay her
   expect(st.calls.slice(-2)).toEqual(["get_status", "get_config"]);
 });
 
-test("another computer is shown in this one's language and keeps its own", async () => {
-  const st = installMockBackend({ language: "it" });
+test("another computer is shown in this one's theme and keeps its own", async () => {
+  const st = installMockBackend({ theme: "light" });
   await useApp.getState().init();
-  // The mock has one engine: pretend the other computer is set to English.
-  st.config = { ...st.config, language: "en" };
+  // The mock has one engine: pretend the other computer is set to dark.
+  st.config = { ...st.config, theme: "dark" };
   await useApp.getState().selectDevice("agent:rig");
-  expect(useApp.getState().config?.language).toBe("it");
+  expect(useApp.getState().config?.theme).toBe("light");
 
   const c = useApp.getState().config!;
   await useApp.getState().saveConfig({ ...c, pool: { ...c.pool, worker: "rig02" } });
   expect(st.config.pool.worker).toBe("rig02");
-  expect(st.config.language).toBe("en");
-  expect(useApp.getState().config?.language).toBe("it");
+  expect(st.config.theme).toBe("dark");
+  expect(useApp.getState().config?.theme).toBe("light");
 
   await useApp.getState().selectDevice(null);
   expect(st.calls.at(-1)).not.toMatch(/^fleet_engine/);

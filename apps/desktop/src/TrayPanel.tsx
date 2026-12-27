@@ -1,57 +1,56 @@
-import {
-  ChevronRight,
-  Gauge,
-  LayoutDashboard,
-  Monitor,
-  Power,
-  Server,
-  Settings,
-  type LucideIcon,
-} from "lucide-react";
-import { Kbd } from "./components/shadcn/kbd";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ButtonHTMLAttributes,
-  type ReactNode,
-} from "react";
-import { cx, Tip } from "./components/ui";
-import { LEVEL_TONE, LEVELS, ModeIcon, RunIcon } from "./components/MiningControls";
+import { ChevronDown, ChevronRight, Monitor, Pause, Plus, Settings2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { CoinIcon } from "./components/CoinIcon";
+import { KIND_ICON, tempTone, useIssue, watts } from "./components/fleet";
+import { Logo } from "./components/Logo";
 import { feeLeft } from "./components/MinerStatus";
+import { LevelPicker, RunButton, RunIcon } from "./components/MiningControls";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "./components/shadcn/collapsible";
+import { Switch } from "./components/shadcn/switch";
+import { cx, Tip } from "./components/ui";
 import {
   api,
   errorText,
   fleet,
   trayPanel,
+  type AppConfig,
   type DeviceRow,
   type FleetList,
-  type Preset,
   type Status,
 } from "./lib/api";
-import { btc, DASH, hashrate } from "./lib/format";
-import { translateError, useLocale, useT } from "./lib/i18n";
 import { useMoney } from "./lib/currency";
-import { minesHere, noteMarket, readCurrency, useApp } from "./lib/store";
+import { COIN_NAME } from "./lib/day";
+import { hashrate } from "./lib/format";
+import { translateError, useT } from "./lib/i18n";
+import { minesHere, noteMarket, readCurrency, useApp, useResolvedTheme } from "./lib/store";
 
-/** Rows shown before "All devices". */
+/** Other computers listed; the rest are in the app. */
 const MAX_DEVICES = 4;
+/** The breaks one click away, in minutes. */
+const BREAKS = [30, 60, 240];
 
 /**
- * The macOS menu bar panel (src-tauri/src/panel.rs): this computer and the other devices
- * at a glance, start/stop and the mode, links into the app. Same engine and commands as
- * the main window, read only while the panel is open.
+ * The macOS menu bar panel (src-tauri/src/panel.rs): what is needed without opening Erebor.
+ * On a computer that mines: what it makes, start or stop, a break, how hard, the two rules,
+ * then the others. On one that only manages: how they are doing together, then each.
+ * Another computer is stopped only from beside its own figures. Solid, in the
+ * app's own theme. Read only while the panel is open.
  */
 export default function TrayPanel() {
   const t = useT();
-  const { money } = useMoney();
+  const { signed } = useMoney();
   const config = useApp((s) => s.config);
   const [status, setStatus] = useState<Status | null>(null);
   const [list, setList] = useState<FleetList | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [modes, setModes] = useState(false);
+  const [pausing, setPausing] = useState(false);
+  // The computer unfolded under its line; undefined: none picked yet.
+  const [unfolded, setUnfolded] = useState<string | null>();
   const body = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => {
@@ -68,7 +67,7 @@ export default function TrayPanel() {
     refresh();
     const id = setInterval(() => document.hasFocus() && refresh(), 2000);
     const onFocus = () => {
-      setModes(false);
+      setPausing(false);
       refresh();
     };
     window.addEventListener("focus", onFocus);
@@ -78,14 +77,10 @@ export default function TrayPanel() {
     };
   }, [refresh]);
 
-  // Light or dark with the menu bar, not with the app's own theme.
+  const theme = useResolvedTheme();
   useEffect(() => {
-    const q = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => (document.documentElement.dataset.theme = q.matches ? "dark" : "light");
-    apply();
-    q.addEventListener("change", apply);
-    return () => q.removeEventListener("change", apply);
-  }, []);
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   // The window takes the height of the content.
   useEffect(() => {
@@ -112,24 +107,6 @@ export default function TrayPanel() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const lang = config?.language ?? "en";
-  // Mining here is set up and not turned off (a laptop that only manages the others).
-  const local = !!config?.onboardingCompleted && minesHere(config);
-  const devices = list?.devices ?? [];
-  const others = devices.some((d) => d.kind !== "local_pc");
-  const o = list?.overview;
-  const currency = config?.energy.currency ?? "EUR";
-  const m = o?.money.find((x) => x.currency === currency) ?? o?.money[0];
-  const net = m?.netDay ?? null;
-  const gpu = status?.coin.device === "gpu";
-  const preset: Preset | undefined = config
-    ? gpu
-      ? config.performance.gpuPreset
-      : config.performance.preset
-    : undefined;
-  const on =
-    !!status && (status.state === "running" || status.state === "paused" || status.held != null);
-
   const act = async (f: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
@@ -137,321 +114,524 @@ export default function TrayPanel() {
       await f();
       await refresh();
     } catch (e) {
-      setError(translateError(lang, errorText(e)));
+      setError(translateError(errorText(e)));
     } finally {
       setBusy(false);
     }
   };
-  const setMode = (p: Preset) =>
-    config &&
-    act(() =>
-      api.updateConfig({
-        ...config,
-        performance: {
-          ...config.performance,
-          [gpu ? "gpuPreset" : "preset"]: p,
-        },
-      }),
-    );
+  const save = (next: AppConfig) => act(() => api.updateConfig(next));
 
+  // Mining here is set up and not turned off (a laptop that only manages the others).
+  const local = !!config?.onboardingCompleted && minesHere(config);
+  const setup = !!config && !config.onboardingCompleted && minesHere(config);
+  const devices = list?.devices ?? [];
+  const here = local ? devices.find((d) => d.kind === "local_pc") : undefined;
+  const others = devices.filter((d) => d.kind !== "local_pc");
+  const o = list?.overview;
+  const m = o?.money.find((x) => x.currency === config?.energy.currency) ?? o?.money[0];
+  const day = m?.netDay ?? m?.revenueDay ?? null;
+  const mining = status?.state === "running";
+  const on = mining || status?.state === "paused" || status?.held != null;
+  // Something is making money: here, or on another computer.
+  const earning = (local && mining) || (o?.mining ?? 0) > 0;
+  const gpu = status?.coin.device === "gpu";
+  const h = status?.stats?.hashrate10s ?? status?.stats?.hashrate60s ?? here?.hashrate;
+  const figures =
+    local && mining
+      ? [
+          h ? hashrate(h) : null,
+          here?.tempC != null ? `${Math.round(here.tempC)}°` : null,
+          here?.powerW != null ? watts(here.powerW) : null,
+        ].filter(Boolean)
+      : [];
+
+  const state = stateOf(t, {
+    status: local ? status : null,
+    setup,
+    mining: o?.mining ?? 0,
+    total: others.length + (local ? 1 : 0),
+  });
+  // How the ones at work are doing, on a computer that only manages: the hottest, and the draw.
+  const working = others.filter((d) => d.conn === "online" && isOn(d));
+  const hottest = working
+    .filter((d) => d.tempC != null)
+    .sort((a, b) => b.tempC! - a.tempC!)
+    .at(0);
+  const draw = working.reduce((a, d) => a + (d.powerW ?? 0), 0);
+  // With a single computer there is nothing to pick.
+  const shown = unfolded === undefined && !local && others.length === 1 ? others[0].id : unfolded;
+  const power = (ids: string[], start: boolean) =>
+    act(async () => {
+      const failed = (await fleet.mining(ids, start ? "start" : "stop")).find(
+        (r) => r.state === "failed",
+      );
+      if (failed) throw failed.error ?? "failed";
+    });
   return (
-    <div ref={body} className="flex max-w-[340px] flex-col gap-3 p-4 text-fg">
-      <header className="flex items-center gap-2">
-        <Pickaxe className="size-5" />
-        <span className="text-base font-semibold">Erebor</span>
-        {status?.demo && (
-          <Tip content={t("demo.short")}>
-            <span className="text-2xs text-faint">Demo</span>
-          </Tip>
-        )}
-        <span className="ml-auto">
-          {config && <StateLabel status={local ? status : null} mining={o?.mining ?? 0} />}
-        </span>
-      </header>
-
-      <Rule />
-
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-        <Figure label={t(net != null || m?.revenueDay == null ? "tray.net" : "tray.revenue")}>
-          <span className={cx(net != null && net < 0 && "text-danger")}>
-            {money(net ?? m?.revenueDay, m?.currency ?? currency)}
-          </span>
-        </Figure>
-        <Figure label={t("tray.hashrate")}>
-          {o?.hashrate.length
-            ? o.hashrate.map((h, i) => (
-                <span key={h.algo} className={cx("block truncate", i > 0 && "text-sm font-medium")}>
-                  {hashrate(h.hashrate)}
-                  {o.hashrate.length > 1 && (
-                    <span className="ml-1.5 text-2xs font-normal text-faint">{h.algo}</span>
-                  )}
-                </span>
-              ))
-            : DASH}
-        </Figure>
-        <Figure label={t("tray.power")}>
-          {o && o.powerW > 0
-            ? `${o.powerMeasuredW < o.powerW ? "≈ " : ""}${Math.round(o.powerW)} W`
-            : DASH}
-        </Figure>
-        {others || !local ? (
-          <Figure label={t("tray.mining")}>
-            {o ? t("tray.miningOf", { n: o.mining, total: o.total }) : DASH}
-          </Figure>
-        ) : (
-          <Figure label={t("home.mined")}>{btc(status?.minedBtc)}</Figure>
-        )}
-      </dl>
-
-      {others && (
-        <>
-          <Rule />
-          <section>
-            <div className="mb-1.5 flex items-baseline justify-between text-xs">
-              <span className="text-muted">{t("nav.devices")}</span>
-              <span className="text-muted">{t("tray.online", { n: o?.online ?? 0 })}</span>
-            </div>
-            <ul className="-mx-2">
-              {sortDevices(devices)
-                .slice(0, MAX_DEVICES)
-                .map((d) => (
-                  <DeviceLine key={d.id} d={d} onOpen={() => open("dashboard", d.id)} />
-                ))}
-              {devices.length > MAX_DEVICES && (
-                <li>
-                  <Row onClick={() => open("dashboard")}>
-                    <span className="text-muted">{t("tray.all", { n: devices.length })}</span>
-                    <ChevronRight className="ml-auto size-4 text-faint" aria-hidden />
-                  </Row>
-                </li>
-              )}
-            </ul>
-          </section>
-        </>
-      )}
-
-      {local && status && (
-        <>
-          <Rule />
-          <section className="flex flex-col gap-2">
-            <div className="-mx-2">
-              <Row onClick={() => setModes(!modes)} aria-expanded={modes}>
-                <Gauge className="size-4 text-muted" aria-hidden />
-                <span>
-                  {t("home.mode")}
-                  {gpu && <span className="ml-1 text-faint">· GPU</span>}
-                </span>
-                <span className="ml-auto text-muted">
-                  {preset && t(`hw.mode.${preset}`)}
-                  {preset === "custom" &&
-                    ` ${gpu ? config!.performance.customGpuPercent : config!.performance.customThreadsPercent}%`}
-                </span>
-                <ChevronRight
-                  className={cx("size-4 text-faint transition-transform", modes && "rotate-90")}
-                  aria-hidden
-                />
-              </Row>
-              {modes && (
-                <div role="radiogroup" aria-label={t("home.mode")} className="flex flex-col pl-6">
-                  {LEVELS.map((p) => {
-                    return (
-                      <Row
-                        key={p}
-                        role="radio"
-                        className="mode"
-                        aria-checked={preset === p}
-                        disabled={busy}
-                        onClick={() => setMode(p)}
-                      >
-                        <ModeIcon
-                          level={p}
-                          className={cx("size-4", preset === p ? LEVEL_TONE[p] : "text-faint")}
-                        />
-                        <span className={cx(preset !== p && "text-muted")}>
-                          {t(`hw.mode.${p}`)}
-                        </span>
-                        {preset === p && <span className="ml-auto text-xs text-faint">✓</span>}
-                      </Row>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+    <div
+      ref={body}
+      className="w-[360px] overflow-hidden rounded-[14px] border border-line-strong bg-bg p-3.5 text-fg select-none"
+    >
+      {config && status && list && (
+        <div className="flex flex-col gap-3.5">
+          <header className="flex items-center gap-2">
             <button
               type="button"
-              disabled={busy}
-              onClick={() => act(on ? api.stopMining : api.startMining)}
-              className="press flex h-10 items-center justify-center gap-2 rounded-xl bg-fg/10 text-sm font-medium transition-colors hover:bg-fg/15 disabled:opacity-60"
+              onClick={() => open()}
+              className="press mr-auto flex h-10 items-center gap-2 rounded-full border border-line-strong pr-4 pl-3 text-sm font-semibold transition-colors hover:bg-fill"
             >
-              <RunIcon active={on} busy={busy} className="size-4" />
-              {t(on ? "dash.stop.long" : "dash.start.long")}
+              <Logo className="h-[18px] w-auto" />
+              {t("tray.open")}
             </button>
+            {status.demo && <span className="pr-1 text-xs text-muted">Demo</span>}
+            <IconButton label={t("nav.settings")} keys="⌘," onClick={() => open("settings")}>
+              <Settings2 />
+            </IconButton>
+          </header>
+
+          <section className="rounded-2xl bg-surface p-4">
+            <div className="flex items-center gap-3">
+              {local && on ? (
+                <CoinIcon id={status.coin.id} size={44} />
+              ) : (
+                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-fill text-muted">
+                  <Monitor className="size-[22px]" strokeWidth={1.7} aria-hidden />
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <h1 className="truncate font-display text-xl leading-tight">
+                  {local || setup ? (here?.name ?? t("switcher.thisComputer")) : t("tray.yours")}
+                </h1>
+                <p
+                  role="status"
+                  className={cx("mt-0.5 text-sm leading-snug font-medium", state.tone)}
+                >
+                  {state.text}
+                </p>
+              </div>
+            </div>
+
+            {earning && day != null && (
+              <button
+                type="button"
+                onClick={() => open("stats")}
+                title={t("nav.stats")}
+                className="mt-4 flex w-full items-baseline gap-2 text-left"
+              >
+                <span
+                  className={cx(
+                    "num font-display text-[32px] leading-none tracking-tight",
+                    day < 0 && "text-danger",
+                  )}
+                >
+                  {signed(day, m!.currency)}
+                </span>
+                <span className="text-sm text-muted">
+                  {/* More than this computer in it: said, or it reads as this one's. */}
+                  {t(
+                    m!.netDay == null
+                      ? "tray.revenue"
+                      : local && (o?.mining ?? 0) > (mining ? 1 : 0)
+                        ? "tray.net.all"
+                        : "tray.net",
+                  )}
+                </span>
+              </button>
+            )}
+            {figures.length > 0 && (
+              <p className="num mt-2.5 flex gap-4 text-sm text-muted">
+                {figures.map((f) => (
+                  <span key={f}>{f}</span>
+                ))}
+              </p>
+            )}
+            {local && !on && status.startBlocker && (
+              <p className="mt-3 text-sm leading-snug text-muted">
+                {translateError(status.startBlocker)}
+              </p>
+            )}
+
+            {!local && working.length > 0 && (
+              <p className="num mt-2.5 flex gap-4 text-sm text-muted">
+                {hottest && (
+                  <span className={tempTone(hottest)}>
+                    {t("tray.hottest", { t: Math.round(hottest.tempC!), d: hottest.name })}
+                  </span>
+                )}
+                {draw > 0 && <span>{watts(draw)}</span>}
+              </p>
+            )}
+
+            <div className="mt-4 flex gap-2 empty:hidden">
+              {local ? (
+                <>
+                  <RunButton
+                    active={on}
+                    busy={busy}
+                    disabled={busy || (!on && !!status.startBlocker)}
+                    label={t(
+                      on
+                        ? "dash.stop.long"
+                        : status.resumeInSecs != null
+                          ? "day.resume"
+                          : "dash.start.long",
+                    )}
+                    onClick={() => act(on ? api.stopMining : api.startMining)}
+                  />
+                  {mining && (
+                    <Tip content={t("dash.stopFor")}>
+                      <button
+                        type="button"
+                        aria-label={t("dash.stopFor")}
+                        aria-expanded={pausing}
+                        disabled={busy}
+                        onClick={() => setPausing(!pausing)}
+                        className="press grid size-[52px] shrink-0 place-items-center rounded-2xl bg-fill transition-colors hover:bg-surface-3 aria-expanded:bg-surface-3"
+                      >
+                        <Pause className="size-5" fill="currentColor" strokeWidth={0} aria-hidden />
+                      </button>
+                    </Tip>
+                  )}
+                </>
+              ) : others.length > 0 ? null : (
+                <button
+                  type="button"
+                  onClick={() => open()}
+                  className="press flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-accent-solid text-[15px] font-semibold text-accent-fg"
+                >
+                  {!setup && <Plus className="size-5" aria-hidden />}
+                  {t(setup ? "onb.welcome.start" : "day.add")}
+                </button>
+              )}
+            </div>
+            {mining && local && pausing && (
+              <div
+                role="group"
+                aria-label={t("dash.stopFor")}
+                className="page-in mt-2 grid grid-cols-3 gap-2"
+              >
+                {BREAKS.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => (setPausing(false), act(() => api.stopFor(n)))}
+                    className="press h-9 rounded-xl bg-fill text-sm font-medium transition-colors hover:bg-surface-3"
+                  >
+                    {n < 60 ? `${n} min` : `${n / 60} h`}
+                  </button>
+                ))}
+              </div>
+            )}
             {error && (
-              <p role="alert" className="text-xs text-danger">
+              <p role="alert" className="mt-3 text-sm text-danger">
                 {error}
               </p>
             )}
           </section>
-        </>
-      )}
 
-      <Rule />
-      <nav className="-mx-2 flex flex-col">
-        <Row onClick={() => open()}>
-          <LayoutDashboard className="size-4 text-muted" aria-hidden />
-          {t("tray.open")}
-          <Shortcut>⌘ O</Shortcut>
-        </Row>
-        <Row onClick={() => open("settings")}>
-          <Settings className="size-4 text-muted" aria-hidden />
-          {t("nav.settings")}
-          <Shortcut>⌘ ,</Shortcut>
-        </Row>
-        <Row onClick={() => trayPanel("quit")}>
-          <Power className="size-4 text-muted" aria-hidden />
-          {t("tray.quit")}
-          <Shortcut>⌘ Q</Shortcut>
-        </Row>
-      </nav>
+          {local && (
+            <>
+              <section>
+                <h2 id="tray-level" className="mb-2 px-1 text-sm text-muted">
+                  {t("day.mode")}
+                </h2>
+                <LevelPicker
+                  value={gpu ? config.performance.gpuPreset : config.performance.preset}
+                  labelledBy="tray-level"
+                  describe={(l) => t(`day.mode.${l}`)}
+                  onPick={(l) =>
+                    save({
+                      ...config,
+                      performance: { ...config.performance, [gpu ? "gpuPreset" : "preset"]: l },
+                    })
+                  }
+                />
+              </section>
+              <section className="divide-y divide-line rounded-2xl bg-surface px-4">
+                <Rule
+                  label={t("tray.idle")}
+                  on={config.performance.idleMinutes != null}
+                  onToggle={(v) =>
+                    save({
+                      ...config,
+                      performance: { ...config.performance, idleMinutes: v ? 5 : null },
+                    })
+                  }
+                />
+                <Rule
+                  label={t("tray.pays")}
+                  on={config.energy.stopIfUnprofitable}
+                  onToggle={(stopIfUnprofitable) =>
+                    save({ ...config, energy: { ...config.energy, stopIfUnprofitable } })
+                  }
+                />
+              </section>
+            </>
+          )}
+
+          {others.length > 0 && (
+            <section>
+              <div className="mb-2 flex items-center justify-between px-1 text-sm">
+                <h2 className="text-muted">{t(local ? "tray.others" : "nav.dashboard")}</h2>
+                <button
+                  type="button"
+                  onClick={() => open("dashboard")}
+                  className="flex items-center gap-1 font-medium hover:text-accent"
+                >
+                  {t(others.length > MAX_DEVICES ? "tray.more" : "tray.all", {
+                    n: others.length - MAX_DEVICES,
+                  })}
+                  <ChevronRight className="size-4" aria-hidden />
+                </button>
+              </div>
+              <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">
+                {sortDevices(others)
+                  .slice(0, MAX_DEVICES)
+                  .map((d) => (
+                    <DeviceLine
+                      key={d.id}
+                      d={d}
+                      busy={busy}
+                      unfolded={shown === d.id}
+                      onUnfold={(on) => setUnfolded(on ? d.id : null)}
+                      onOpen={() => open("dashboard", d.id)}
+                      onPower={(start) => power([d.id], start)}
+                    />
+                  ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-/** This computer's state (or, when it does not mine, how many devices do). */
-function StateLabel({ status, mining }: { status: Status | null; mining: number }) {
-  const t = useT();
-  let tone = "text-faint";
-  let text: string;
-  if (!status) {
-    text = mining > 0 ? t("tray.miningN", { n: mining }) : t("state.stopped");
-    if (mining > 0) tone = "text-go";
-  } else if (status.held) {
-    [tone, text] = ["text-hold", t("dash.waiting")];
-  } else if (status.resumeInSecs != null) {
-    [tone, text] = ["text-hold", t("dash.resumeIn", { m: Math.ceil(status.resumeInSecs / 60) })];
-  } else if (feeLeft(status)) {
-    [tone, text] = ["text-go", t("devfee.short", { t: feeLeft(status)! })];
-  } else if (status.state === "running") {
-    [tone, text] = ["text-go", t("state.running")];
-  } else if (status.state === "paused") {
-    [tone, text] = ["text-hold", t("state.paused")];
-  } else if (status.state === "error") {
-    [tone, text] = ["text-stop", t("state.error")];
-  } else {
-    text = t("state.stopped");
+/** What is going on, in a few words and their colour: here, or on how many of the others. */
+function stateOf(
+  t: ReturnType<typeof useT>,
+  {
+    status: s,
+    setup,
+    mining,
+    total,
+  }: { status: Status | null; setup: boolean; mining: number; total: number },
+): { tone: string; text: string } {
+  const go = (text: string) => ({ tone: "text-go", text });
+  const hold = (text: string) => ({ tone: "text-hold", text });
+  const calm = (text: string) => ({ tone: "text-muted", text });
+  const others = () => go(t("day.working", { n: mining, of: total }));
+  if (!s) {
+    if (mining) return others();
+    return calm(t(total ? "day.noneWorking" : setup ? "tray.setup" : "tray.nobody"));
   }
+  const fee = feeLeft(s);
+  if (s.held) return hold(t(`held.${s.held}`));
+  if (s.resumeInSecs != null)
+    return hold(t("dash.resumeIn", { m: Math.max(1, Math.ceil(s.resumeInSecs / 60)) }));
+  if (fee) return go(t("devfee.short", { t: fee }));
+  if (s.state === "running")
+    return go(t("tray.mining", { c: COIN_NAME[s.coin.id] ?? s.coin.name }));
+  if (s.state === "paused") return hold(t("state.paused"));
+  if (s.state === "error")
+    return { tone: "text-stop", text: s.error ? translateError(s.error) : t("state.error") };
+  return mining ? others() : calm(t("tray.stopped"));
+}
+
+const isOn = (d: DeviceRow) => d.mining === "mining" || d.mining === "starting";
+
+function Rule({
+  label,
+  on,
+  onToggle,
+}: {
+  label: string;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+}) {
   return (
-    <span className={cx("flex items-center gap-1.5 text-xs", tone)}>
-      <span className="size-1.5 rounded-full bg-current" aria-hidden />
-      {text}
-    </span>
+    <label className="flex h-12 items-center justify-between gap-3 text-sm">
+      {label}
+      <Switch aria-label={label} checked={on} onCheckedChange={onToggle} />
+    </label>
   );
 }
 
-/** This computer first, then mining, online, and the rest. */
+/** Mining first, then online, then the rest. */
 function sortDevices(list: DeviceRow[]) {
-  const rank = (d: DeviceRow) =>
-    d.kind === "local_pc" ? 0 : d.mining === "mining" ? 1 : d.conn === "online" ? 2 : 3;
+  const rank = (d: DeviceRow) => (d.mining === "mining" ? 0 : d.conn === "online" ? 1 : 2);
   return [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
-const KIND_ICON: Partial<Record<DeviceRow["kind"], LucideIcon>> = {
-  server: Server,
-};
-
-function DeviceLine({ d, onOpen }: { d: DeviceRow; onOpen: () => void }) {
+/**
+ * Another computer. A click unfolds how it is doing (temperature against its limit, speed,
+ * draw), and only there, beside those figures, is what stops or starts it.
+ */
+function DeviceLine({
+  d,
+  busy,
+  unfolded,
+  onUnfold,
+  onOpen,
+  onPower,
+}: {
+  d: DeviceRow;
+  busy: boolean;
+  unfolded: boolean;
+  onUnfold: (on: boolean) => void;
+  onOpen: () => void;
+  onPower: (start: boolean) => void;
+}) {
   const t = useT();
-  const manageOnly = useApp((s) => d.kind === "local_pc" && !minesHere(s.config));
-  const locale = useLocale();
-  const Icon = KIND_ICON[d.kind] ?? Monitor;
+  const { signed } = useMoney();
+  const Icon = KIND_ICON[d.kind];
   const online = d.conn === "online";
-  // Offline: when it was last heard from, never the old figures as if they were live.
-  const right = !online
-    ? [
-        t(`fleet.conn.${d.conn}`),
-        d.lastSeen
-          ? new Date(d.lastSeen * 1000).toLocaleTimeString(locale, {
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : null,
-      ]
-    : [
-        manageOnly
-          ? t("switcher.manageOnly")
-          : d.mining === "mining"
-            ? hashrate(d.hashrate)
-            : t(`fleet.mining.${d.mining}`),
-        d.tempC != null ? `${Math.round(d.tempC)}°C` : null,
-      ];
-  const dot = !online
-    ? "bg-stop"
-    : d.mining === "mining"
-      ? "bg-go"
-      : d.mining === "error"
-        ? "bg-warn"
-        : "bg-faint";
+  const on = online && isOn(d);
+  const issue = useIssue()(d);
+  const net = d.netDay ?? d.revenueDay;
+  const max = d.maxTempC ?? 85;
+  const tone = tempTone(d);
+  const figures = [
+    [
+      t("gpu.temp"),
+      d.tempC != null ? `${Math.round(d.tempC)}°` : "—",
+      t("tray.max", { t: Math.round(max) }),
+      tone,
+    ],
+    [t("fleet.hashrate"), on && d.hashrate ? hashrate(d.hashrate) : "—"],
+    [t("gpu.power"), d.powerW != null ? watts(d.powerW) : "—"],
+  ];
   return (
-    <li>
-      <Row onClick={onOpen}>
-        <Icon className="size-4 shrink-0 text-muted" aria-hidden />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate">{d.name}</span>
-          <span className="block truncate text-xs text-faint">{d.hardware}</span>
-        </span>
-        <span className="shrink-0 text-right text-xs">
-          <span className="num block">{right[0]}</span>
-          <span className="num block text-faint">{right[1]}</span>
-        </span>
-        <span className={cx("size-1.5 shrink-0 rounded-full", dot)} aria-hidden />
-      </Row>
-    </li>
+    <Collapsible asChild open={unfolded} onOpenChange={onUnfold}>
+      <li>
+        <CollapsibleTrigger
+          className={cx(
+            "flex h-14 w-full items-center gap-3 pr-3 pl-4 text-left transition-colors hover:bg-fill",
+            !online && "text-muted",
+          )}
+        >
+          {on && d.coin ? (
+            <CoinIcon id={d.coin} size={26} />
+          ) : (
+            <span className="grid size-[26px] shrink-0 place-items-center">
+              <Icon className="size-[18px] text-muted" strokeWidth={1.7} aria-hidden />
+            </span>
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm leading-tight font-semibold">{d.name}</span>
+            <span
+              className={cx("block truncate text-xs", online && issue ? "text-hold" : "text-muted")}
+            >
+              {!online
+                ? t(`fleet.conn.${d.conn}`)
+                : issue
+                  ? issue.text
+                  : d.mining === "mining" && d.coin
+                    ? t("day.mines", { c: COIN_NAME[d.coin] ?? d.coin })
+                    : t(`fleet.mining.${d.mining}`)}
+            </span>
+          </span>
+          {on && d.tempC != null && (
+            <span className={cx("num text-sm", tone ?? "text-muted")}>{Math.round(d.tempC)}°</span>
+          )}
+          {on && net != null && (
+            <span className={cx("num min-w-14 text-right text-sm", net < 0 && "text-danger")}>
+              {signed(net, d.currency)}
+            </span>
+          )}
+          <ChevronDown
+            className={cx(
+              "size-4 shrink-0 text-muted transition-transform duration-200",
+              unfolded && "rotate-180",
+            )}
+            aria-hidden
+          />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="unfold overflow-hidden">
+          <div className="px-4 pt-1 pb-4">
+            {online ? (
+              <>
+                <dl className="grid grid-cols-3 gap-3">
+                  {figures.map(([name, value, sub, tone]) => (
+                    <div key={name}>
+                      <dt className="text-xs text-muted">{name}</dt>
+                      <dd className={cx("num mt-0.5 text-base font-semibold", tone)}>
+                        {value}
+                        {sub && value !== "—" && (
+                          <span className="ml-1.5 text-xs font-normal text-muted">{sub}</span>
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                {/* How close it is to its limit. */}
+                {d.tempC != null && (
+                  <div aria-hidden className="mt-3 h-1 overflow-hidden rounded-full bg-fill">
+                    <div
+                      className={cx("h-full rounded-full bg-current", tone ?? "text-accent")}
+                      style={{ width: `${Math.min(100, (d.tempC / max) * 100)}%` }}
+                    />
+                  </div>
+                )}
+              </>
+            ) : (
+              issue && <p className="text-sm leading-snug text-muted">{issue.text}</p>
+            )}
+            <div className="mt-3.5 flex gap-2">
+              {online && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={t(on ? "day.stopOne" : "day.startOne", { d: d.name })}
+                  onClick={() => onPower(!on)}
+                  className={cx(
+                    "press flex h-10 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors disabled:opacity-40",
+                    on
+                      ? "bg-fill hover:bg-danger/12 hover:text-danger"
+                      : "bg-accent-solid text-accent-fg",
+                  )}
+                >
+                  <RunIcon active={on} busy={busy} className="size-4" />
+                  {t(on ? "day.stop" : "day.start")}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpen}
+                className="press flex h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-fill text-sm font-medium transition-colors hover:bg-surface-3"
+              >
+                {t("tray.details")}
+                <ChevronRight className="size-4 text-muted" aria-hidden />
+              </button>
+            </div>
+          </div>
+        </CollapsibleContent>
+      </li>
+    </Collapsible>
   );
 }
 
-function Figure({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="truncate text-xs text-muted">{label}</dt>
-      <dd className="num mt-0.5 truncate text-lg font-semibold">{children}</dd>
-    </div>
-  );
-}
-
-function Row({ children, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+function IconButton({
+  label,
+  keys,
+  onClick,
+  children,
+}: {
+  label: string;
+  keys: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
-      {...rest}
-      className={cx(
-        "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-fg/8 focus-visible:bg-fg/8 focus-visible:outline-none disabled:opacity-60",
-        className,
-      )}
+      aria-label={label}
+      title={`${label} (${keys})`}
+      onClick={onClick}
+      className="press grid size-10 place-items-center rounded-full border border-line-strong text-muted transition-colors hover:bg-fill hover:text-fg [&>svg]:size-[18px]"
     >
       {children}
     </button>
-  );
-}
-
-const Rule = () => <hr className="border-line" />;
-const Shortcut = ({ children }: { children: ReactNode }) => (
-  <Kbd className="ml-auto bg-transparent text-faint">{children}</Kbd>
-);
-
-/** The menu bar glyph (brand/erebor-tray.svg): a pickaxe in two strokes. */
-function Pickaxe({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className={className}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      aria-hidden
-    >
-      <path d="M3.5 20.5 L16 8" />
-      <path d="M7.6 4.2 Q18.4 5.6 19.8 16.4" />
-    </svg>
   );
 }

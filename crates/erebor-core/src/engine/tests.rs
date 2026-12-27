@@ -635,13 +635,11 @@ fn a_new_power_limit_or_a_remeasure_starts_the_normal_speed_over() {
 /// Two coins on the same card: Quantus brings in more, Pearl draws much less.
 fn two_coins(e: &mut Engine) {
     e.estimates.clear();
+    e.estimated_watts.clear();
     e.hashrates = HashMap::from([("QUANTUS".into(), 1000.0), ("PRL".into(), 1000.0)]);
     e.watts = HashMap::from([("QUANTUS".into(), 250.0), ("PRL".into(), 100.0)]);
     e.market.coins = vec![market("QUANTUS", 1.2e-6), market("PRL", 1e-6)];
-    e.market.btc = Some(BtcPrice {
-        eur: 1000.0,
-        usd: 1000.0,
-    });
+    e.market.btc = Some(BtcPrice::new(1000.0, 1000.0));
     e.config.coin = AUTO_COIN.into();
 }
 
@@ -669,8 +667,8 @@ fn the_automatic_choice_counts_the_electricity() {
     // not nothing.
     e.watts.remove("QUANTUS");
     assert_eq!(
-        e.expected_watts(coins::find("QUANTUS").unwrap()),
-        Some(100.0)
+        e.expected_draw(coins::find("QUANTUS").unwrap()),
+        Some((100.0, false))
     );
     e.watts.clear();
     assert_eq!(opt(&e, "QUANTUS").net_per_day, None);
@@ -1189,6 +1187,31 @@ fn outdated_miners_are_announced_once_when_auto_update_is_off() {
 }
 
 #[test]
+fn a_miner_at_work_restarts_on_the_new_build() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, s) = engine(d.path(), false);
+    let build = |version: &str| install::Installed {
+        path: d.path().join("xmrig"),
+        version: version.into(),
+        sha256: String::new(),
+    };
+    // Not mining: only written down.
+    e.use_installed(MinerKind::Xmrig, build("1")).unwrap();
+    assert_eq!(e.state, RunState::Stopped);
+    e.start(false).unwrap();
+    let kind = e.coin.miner;
+    let starts = s.coins.lock().unwrap().len();
+    // Another miner's update leaves this one alone; its own puts it to work at once.
+    let other = MinerKind::ALL.into_iter().find(|&k| k != kind).unwrap();
+    e.use_installed(other, build("2")).unwrap();
+    assert_eq!(s.coins.lock().unwrap().len(), starts);
+    e.use_installed(kind, build("2")).unwrap();
+    assert_eq!(e.state, RunState::Running);
+    assert_eq!(s.coins.lock().unwrap().len(), starts + 1);
+    assert_eq!(e.config.miner_for(kind).version.as_deref(), Some("2"));
+}
+
+#[test]
 fn manual_coin_choice_is_respected() {
     let d = tempfile::tempdir().unwrap();
     let (mut e, s) = engine(d.path(), false);
@@ -1216,10 +1239,7 @@ fn projection_uses_live_speed_and_deducts_fees() {
     e.has_gpu = false;
     assert!(e.status().projection.is_none()); // nothing measured, no market: no guess
     e.market.coins = vec![market("XMR", 1e-6)];
-    e.market.btc = Some(BtcPrice {
-        eur: 50_000.0,
-        usd: 55_000.0,
-    });
+    e.market.btc = Some(BtcPrice::new(50_000.0, 55_000.0));
     e.start(false).unwrap();
     e.stats = Some(MinerStats {
         hashrate_60s: Some(1000.0),
@@ -1663,4 +1683,543 @@ fn the_engine_keeps_five_minutes_of_readings_whoever_watches() {
     e.tick();
     let v = e.readings();
     assert!(v["readings"].as_array().unwrap().last().unwrap()["hash"].is_null());
+}
+
+#[test]
+fn a_rate_goes_to_the_card_that_mines_not_to_the_built_in_graphics() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = gpu_engine(d.path());
+    let card = |name: &str| crate::hardware::GpuLive {
+        name: name.into(),
+        ..Default::default()
+    };
+    let mut rates = |cards: &[&str], measured: Vec<f64>| -> Vec<Option<f64>> {
+        e.live.gpus = cards.iter().map(|c| card(c)).collect();
+        e.stats = Some(MinerStats {
+            gpu_hashrates: measured,
+            ..Default::default()
+        });
+        e.gpu_rows().iter().map(|r| r.hashrate).collect()
+    };
+    let (rtx, amd) = ("NVIDIA GeForce RTX 4070", "AMD GPU (card1)");
+    assert_eq!(rates(&[rtx, amd], vec![5.0]), [Some(5.0), None]);
+    assert_eq!(rates(&[amd, rtx], vec![5.0]), [None, Some(5.0)]);
+    assert_eq!(rates(&[rtx, amd], vec![5.0, 1.0]), [Some(5.0), Some(1.0)]);
+    // Two that could be it: not guessed.
+    assert_eq!(rates(&[rtx, rtx], vec![5.0]), [None, None]);
+}
+
+// ---------- what it can earn, before anything is set up ----------
+
+/// A computer just installed: a card from the table, no wallet, no miner, market data.
+fn fresh(dir: &Path, cards: &[&str]) -> Engine {
+    let (mut e, _) = engine(dir, false);
+    e.config.wallet.clear();
+    e.config.miner.path = None;
+    e.gpu_platform = true;
+    e.has_gpu = !cards.is_empty();
+    e.gpu_names = cards.iter().map(|c| c.to_string()).collect();
+    let table = e.gpu_table.clone();
+    e.set_gpu_table(&table);
+    e.hashrates.clear();
+    e.watts.clear();
+    e.market.coins = vec![market("PRL", 1e-19), market("QUANTUS", 1e-20)];
+    e.market.btc = Some(BtcPrice::new(50_000.0, 60_000.0));
+    e.market.updated = Some(now_unix());
+    e
+}
+
+fn given(price: f64) -> Assumptions {
+    Assumptions {
+        price_per_kwh: Some(price),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_month_is_every_fee_once_and_the_electricity() {
+    let d = tempfile::tempdir().unwrap();
+    let e = fresh(d.path(), &["NVIDIA GeForce RTX 4070 Ti"]);
+    let r = e.discover(&given(0.25)).unwrap();
+    assert_eq!(e.state, RunState::Stopped, "looking starts nothing");
+    let c = &r.coins[0];
+    assert_eq!((c.coin.id, c.speed), ("PRL", discover::Known::Estimated));
+    let (h, w) = (
+        e.gpu_table.gpus["rtx 4070 ti"]["PRL"],
+        e.gpu_table.watts["rtx 4070 ti"]["PRL"],
+    );
+    assert_eq!((c.hashrate, c.watts), (h, Some(w)));
+    // coins × price × (1 - pool 1%) × (1 - miner 2%) × (1 - Erebor), each once.
+    let gross = h * 86_400.0 * 30.0 * 1e-19 * 1e-5;
+    let kept = 0.99 * 0.98 * (1.0 - e.devfee.status().percent / 100.0);
+    assert!((c.gross_btc / gross - 1.0).abs() < 1e-9);
+    assert!((c.btc / (gross * kept) - 1.0).abs() < 1e-9);
+    let value = c.btc * 50_000.0;
+    let cost = w / 1000.0 * 24.0 * 30.0 * 0.25;
+    assert!((c.value.unwrap() / value - 1.0).abs() < 1e-9);
+    assert!((c.energy_cost.unwrap() - cost).abs() < 1e-9);
+    assert!((c.net.unwrap() - (value - cost)).abs() < 1e-9);
+    // At the break-even price nothing is left; above it, a loss is shown as one.
+    let even = c.break_even.unwrap();
+    assert!(
+        e.discover(&given(even)).unwrap().coins[0]
+            .net
+            .unwrap()
+            .abs()
+            < 1e-9
+    );
+    let loses = e.discover(&given(even + 0.1)).unwrap();
+    assert!(loses.coins.iter().all(|c| c.net.unwrap() < 0.0));
+    // Half the hours, half of everything; the break-even stays.
+    let half = e
+        .discover(&Assumptions {
+            hours_per_day: Some(12.0),
+            ..given(0.25)
+        })
+        .unwrap();
+    assert!((half.coins[0].net.unwrap() * 2.0 - c.net.unwrap()).abs() < 1e-9);
+    assert!((half.coins[0].break_even.unwrap() - even).abs() < 1e-9);
+    // The rest of the computer costs too.
+    let whole = e
+        .discover(&Assumptions {
+            other_watts: Some(100.0),
+            ..given(0.25)
+        })
+        .unwrap();
+    assert_eq!(whole.coins[0].watts, Some(w + 100.0));
+}
+
+#[test]
+fn a_whole_computer_reading_counts_the_rest_once() {
+    let d = tempfile::tempdir().unwrap();
+    let mut e = fresh(d.path(), &[]);
+    e.market.coins = vec![market("XMR", 1e-14)];
+    e.hashrates.insert("XMR".into(), 3000.0);
+    e.watts.insert("XMR".into(), 28.0);
+    e.config.energy.other_watts = 40.0;
+    let r = e.discover(&given(0.25)).unwrap();
+    assert_eq!((r.coins[0].watts, r.whole_computer), (Some(68.0), false));
+    // A MacBook reads the whole computer: nothing to add.
+    e.live.power_whole = true;
+    let r = e.discover(&given(0.25)).unwrap();
+    assert_eq!((r.coins[0].watts, r.whole_computer), (Some(28.0), true));
+    assert_eq!(e.paid_watts(xmr(), None), Some((28.0, true)));
+    // The price moves what is left.
+    assert!(e.discover(&given(0.5)).unwrap().coins[0].net < r.coins[0].net);
+}
+
+#[test]
+fn what_nobody_knows_is_never_a_zero() {
+    let d = tempfile::tempdir().unwrap();
+    let mut e = fresh(d.path(), &["NVIDIA GeForce RTX 4070 Ti"]);
+    // No price for electricity: no net, not a free one.
+    let r = e.discover(&Assumptions::default()).unwrap();
+    assert_eq!((r.price_per_kwh, r.coins[0].net), (None, None));
+    assert!(r.coins[0].value.is_some());
+    // An unknown draw: no cost, no net.
+    e.estimated_watts.clear();
+    let r = e.discover(&given(0.25)).unwrap();
+    assert_eq!((r.coins[0].watts, r.coins[0].net), (None, None));
+    // A price of zero is a price.
+    e.set_gpu_table(&coins::bundled_gpu_table());
+    let r = e.discover(&given(0.0)).unwrap();
+    assert_eq!(r.coins[0].net, r.coins[0].value);
+    // No exchange rate for that currency: the BTC stands, the money doesn't.
+    let r = e
+        .discover(&Assumptions {
+            currency: Some("JPY".into()),
+            ..given(30.0)
+        })
+        .unwrap();
+    assert!(r.coins[0].btc > 0.0 && r.coins[0].value.is_none() && r.coins[0].net.is_none());
+    assert!(e.discover(&given(f64::NAN)).is_err());
+    assert!(e.discover(&given(-1.0)).is_err());
+    let odd = Assumptions {
+        currency: Some("XXX".into()),
+        ..given(1.0)
+    };
+    assert!(e.discover(&odd).is_err());
+}
+
+#[test]
+fn it_says_why_there_is_no_estimate() {
+    let why = |cards: &[&str], set: &dyn Fn(&mut Engine)| {
+        let d = tempfile::tempdir().unwrap();
+        let mut e = fresh(d.path(), cards);
+        set(&mut e);
+        let r = e.discover(&given(0.2)).unwrap();
+        assert_eq!(r.coins.is_empty(), r.missing.is_some());
+        r.missing
+    };
+    let known = ["NVIDIA GeForce RTX 4070 Ti"];
+    assert_eq!(why(&known, &|_| {}), None);
+    assert_eq!(
+        why(&["NVIDIA GeForce RTX 9999"], &|_| {}),
+        Some("unknown_gpu")
+    );
+    // Known, and WhatToMine lists no speed on any of our coins.
+    assert_eq!(
+        why(&["AMD Radeon RX 580"], &|_| {}),
+        Some("unsupported_gpu")
+    );
+    assert_eq!(
+        why(&known, &|e| e.market.coins.clear()),
+        Some("loading"),
+        "not asked yet"
+    );
+    assert_eq!(
+        why(&known, &|e| {
+            e.market.coins.clear();
+            e.market.error = Some("coins: x".into());
+        }),
+        Some("offline")
+    );
+    // A processor only: nothing to say before the test, everything after.
+    let cpu = |e: &mut Engine| {
+        e.market.coins = vec![market("XMR", 1e-12)];
+        e.config.miner.path = Some("/mock/xmrig".into());
+    };
+    assert_eq!(why(&[], &cpu), Some("not_measured"));
+    let tested = |e: &mut Engine| {
+        cpu(e);
+        e.config.benchmark = Some(crate::config::BenchmarkResult {
+            hashrate: 5000.0,
+            threads_percent: 50,
+            duration_secs: 90,
+            at: 1,
+            miner_version: None,
+        });
+    };
+    assert_eq!(why(&[], &tested), None);
+}
+
+#[test]
+fn several_cards_add_up_and_the_unknown_one_is_named() {
+    let d = tempfile::tempdir().unwrap();
+    let one = "NVIDIA GeForce RTX 4070 Ti";
+    let mut e = fresh(d.path(), &[one, one, "NVIDIA GeForce RTX 9999"]);
+    let r = e.discover(&given(0.2)).unwrap();
+    let w = e.gpu_table.watts["rtx 4070 ti"]["PRL"];
+    let prl = r.coins.iter().find(|c| c.coin.id == "PRL").unwrap();
+    assert_eq!(prl.watts, Some(w * 2.0));
+    let counted: Vec<bool> = r.cards.iter().map(|c| c.counted).collect();
+    assert_eq!(counted, [true, true, false]);
+    // Once mined, what was measured takes the place of the table.
+    e.hashrates.insert("PRL".into(), 2e14);
+    e.watts.insert("PRL".into(), 333.0);
+    let r = e.discover(&given(0.2)).unwrap();
+    let prl = r.coins.iter().find(|c| c.coin.id == "PRL").unwrap();
+    assert_eq!(
+        (prl.hashrate, prl.watts, prl.speed, prl.draw),
+        (
+            2e14,
+            Some(333.0),
+            discover::Known::Measured,
+            Some(discover::Known::Measured)
+        )
+    );
+}
+
+#[test]
+fn a_failed_refresh_never_makes_old_prices_look_new() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let fail = |e: &mut Engine| {
+        e.set_market(Err("x".into()), Err("x".into()), Err("offline".into()));
+    };
+    assert!(e.market_due());
+    fail(&mut e);
+    assert_eq!(e.market.updated, None);
+    e.set_market(
+        Err("x".into()),
+        Err("x".into()),
+        Ok((vec![market("PRL", 1e-19)], Some(BtcPrice::new(1.0, 1.0)))),
+    );
+    let hour_ago = now_unix() - 7200;
+    e.market.updated = Some(hour_ago);
+    fail(&mut e);
+    assert_eq!(e.market.updated, Some(hour_ago));
+    assert!(e.market.error.is_some() && !e.market.coins.is_empty());
+    assert!(e.discover(&given(0.2)).unwrap().market_stale);
+}
+
+#[test]
+fn past_costs_follow_the_bills_currency() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let mut btc = BtcPrice::new(50_000.0, 60_000.0);
+    btc.rates.insert("JPY".into(), 9_000_000.0);
+    let sample = Sample {
+        ts: now_unix() - 10,
+        secs: 3600.0,
+        hashrate: Some(1.0),
+        target: Target::User,
+        accepted: 0,
+        rejected: 0,
+        xmr_per_hash: None,
+        power_w: Some(1000.0),
+        power_measured: true,
+        temp_c: None,
+        coin: "PRL".into(),
+        btc_per_hash: Some(1e-9),
+        price_kwh: Some(0.2),
+        dest: None,
+    };
+    e.store.insert_sample(&sample).unwrap();
+    let mut c = e.config().clone();
+    c.energy.currency = "JPY".into();
+    // No rate: refused, rather than a history in two currencies.
+    assert_eq!(e.update_config(c.clone()), Err("rates_unavailable".into()));
+    assert_eq!(e.config.energy.currency, "EUR");
+    e.market.btc = Some(btc);
+    e.update_config(c).unwrap();
+    let cost = e.status().earnings_24h.energy_cost.unwrap();
+    assert!((cost - 0.2 * 180.0).abs() < 1e-6, "{cost}");
+    assert_eq!(e.btc_price(), Some(9_000_000.0));
+}
+
+#[test]
+fn a_dynamic_tariff_is_paid_in_the_bills_currency() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let mut c = e.config().clone();
+    c.energy.currency = "SEK".into();
+    c.energy.price_per_kwh = Some(2.0);
+    c.energy.dynamic.enabled = true;
+    c.energy.dynamic.surcharge = 0.5;
+    e.update_config(c).unwrap();
+    e.set_spot(Ok(vec![(now_unix() - 60, 0.1)]));
+    assert_eq!(
+        e.energy_price(),
+        Some(2.0),
+        "no exchange rate: the bill's price"
+    );
+    let mut btc = BtcPrice::new(50_000.0, 60_000.0);
+    btc.rates.insert("SEK".into(), 550_000.0);
+    e.market.btc = Some(btc);
+    assert!((e.energy_price().unwrap() - 1.6).abs() < 1e-9);
+}
+
+#[test]
+fn italian_settings_become_english() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(
+        d.path().join("config.json"),
+        r#"{"version":3,"language":"it","energy":{"currency":"USD","pricePerKwh":0.3}}"#,
+    )
+    .unwrap();
+    let c = AppConfig::load(&d.path().join("config.json"));
+    assert_eq!(
+        (c.language.as_str(), c.energy.currency.as_str()),
+        ("en", "USD")
+    );
+    assert_eq!(c.energy.price_per_kwh, Some(0.3));
+    c.validate().unwrap();
+}
+
+// ---------- the next payout ----------
+
+const PAID_BTC: &str = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+
+/// An hour of work ending `ago` seconds ago, worth `btc`, paid where the settings say.
+fn mined(e: &Engine, coin: &str, ago: i64, btc: f64, coins: f64) {
+    let c = coins::find(coin).unwrap();
+    let dest = e.route(c).map(|r| e.store.dest_id(&r.key).unwrap());
+    let s = Sample {
+        ts: now_unix() - ago,
+        secs: 3600.0,
+        hashrate: Some(1.0),
+        target: Target::User,
+        accepted: 0,
+        rejected: 0,
+        xmr_per_hash: Some(coins / 3600.0),
+        power_w: None,
+        power_measured: false,
+        temp_c: None,
+        coin: coin.into(),
+        btc_per_hash: Some(btc / 3600.0),
+        price_kwh: None,
+        dest,
+    };
+    e.store.insert_sample(&s).unwrap();
+}
+
+fn reading(balance: f64) -> crate::payouts::Reading {
+    crate::payouts::Reading {
+        at: now_unix(),
+        balance,
+        threshold: Some(0.00075),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn without_a_pool_balance_the_estimate_goes_on_from_what_the_person_typed() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false); // a Kryptex account: no public balance
+    let p = &e.payouts()[0];
+    assert_eq!(
+        (p.balance, p.estimate),
+        (None, None),
+        "nothing known, nothing shown"
+    );
+    mined(&e, "PRL", 3 * 86_400, 0.0001, 1.0);
+    let p = e.payouts().remove(0);
+    assert_eq!(p.balance, None, "never passed off as the account's balance");
+    assert!((p.estimate.unwrap() - 0.0001).abs() < 1e-12);
+    assert!((p.per_day.unwrap() - 0.0001 / 3.0).abs() < 1e-9);
+    let g = p.progress.unwrap();
+    assert!((g.percent - 40.0).abs() < 1e-6 && (g.remaining - 0.00015).abs() < 1e-12);
+    assert!((g.eta_days.unwrap() - 4.5).abs() < 0.01);
+    // A balance from before Erebor: what was mined until then is in it already.
+    let key = p.route.key.clone();
+    e.sync_payout(&key, 0.0002, Some(now_unix() - 86_400))
+        .unwrap();
+    assert_eq!(e.payouts()[0].estimate, Some(0.0002));
+    mined(&e, "PRL", 60, 0.00002, 1.0);
+    assert!((e.payouts()[0].estimate.unwrap() - 0.00022).abs() < 1e-12);
+    // An older figure from another computer doesn't win; a withdrawal starts over.
+    e.sync_payout(&key, 9.0, Some(now_unix() - 90_000)).unwrap();
+    assert!((e.payouts()[0].estimate.unwrap() - 0.00022).abs() < 1e-12);
+    e.sync_payout(&key, 0.0, None).unwrap();
+    assert_eq!(e.payouts()[0].estimate, Some(0.0));
+    assert!(e.sync_payout(&key, f64::NAN, None).is_err());
+    assert_eq!(
+        e.sync_payout("nope", 1.0, None),
+        Err("unknown_payout".into())
+    );
+}
+
+#[test]
+fn a_new_wallet_starts_its_own_count() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    mined(&e, "PRL", 7200, 0.0001, 1.0);
+    let mut c = e.config().clone();
+    c.wallet = PAID_BTC.into();
+    e.update_config(c.clone()).unwrap();
+    mined(&e, "PRL", 60, 0.00003, 1.0);
+    let p = e.payouts();
+    assert_eq!(p[0].route.provider, "unmineable");
+    assert!((p[0].estimate.unwrap() - 0.00003).abs() < 1e-12);
+    assert_eq!(
+        p.len(),
+        1,
+        "the old one was never looked at: nothing to list"
+    );
+    // Paid in another coin: its own count again, in that coin.
+    c.wallet = "DOGE:DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L".into();
+    e.update_config(c).unwrap();
+    mined(&e, "PRL", 30, 0.00002, 1.0);
+    assert_eq!(e.payouts()[0].estimate, None, "no price for DOGE yet");
+    let mut btc = BtcPrice::new(50_000.0, 60_000.0);
+    btc.payouts.insert("DOGE".into(), 2e-6);
+    e.market.btc = Some(btc);
+    let p = e.payouts().remove(0);
+    assert!((p.estimate.unwrap() - 10.0).abs() < 1e-9);
+    assert!((p.price.unwrap() - 0.1).abs() < 1e-9);
+}
+
+#[test]
+fn a_pool_balance_is_never_added_to_what_was_mined_here() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let mut c = e.config().clone();
+    c.wallet = PAID_BTC.into();
+    e.update_config(c).unwrap();
+    mined(&e, "PRL", 60, 0.0001, 1.0);
+    let r = e.payouts_due().remove(0);
+    e.set_payout(r.clone(), Ok(reading(0.0005)));
+    let p = e.payouts().remove(0);
+    assert_eq!((p.balance, p.estimate), (Some(0.0005), None));
+    assert!((p.progress.unwrap().remaining - 0.00025).abs() < 1e-12);
+    assert!(e.payouts_due().is_empty(), "asked a moment ago");
+    assert_eq!(
+        e.sync_payout(&r.key, 1.0, None),
+        Err("payout_known".into()),
+        "the pool's own figure stands"
+    );
+    // The pool doesn't answer: the last known balance, said to be that.
+    e.set_payout(r.clone(), Err("timeout".into()));
+    let p = e.payouts().remove(0);
+    assert_eq!(
+        (p.balance, p.error.as_deref()),
+        (Some(0.0005), Some("timeout"))
+    );
+    // The pool raises its minimum: further away.
+    let mut higher = reading(0.0005);
+    higher.threshold = Some(0.001);
+    e.set_payout(r, Ok(higher));
+    assert!((e.payouts()[0].progress.unwrap().percent - 50.0).abs() < 1e-9);
+}
+
+#[test]
+fn reaching_the_minimum_and_being_paid_are_two_things() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let mut c = e.config().clone();
+    c.wallet = PAID_BTC.into();
+    e.update_config(c).unwrap();
+    let r = e.payouts_due().remove(0);
+    let look = |e: &mut Engine, x: crate::payouts::Reading| {
+        e.set_payout(r.clone(), Ok(x));
+        e.check_payouts();
+    };
+    look(&mut e, reading(0.0001));
+    assert_eq!(said(&e, "payout_reached"), 0);
+    look(&mut e, reading(0.0008));
+    look(&mut e, reading(0.0009));
+    assert_eq!(
+        (said(&e, "payout_reached"), said(&e, "payout_sent")),
+        (1, 0)
+    );
+    let mut paid = reading(0.0);
+    paid.payments = vec![crate::payouts::Payment {
+        ts: now_unix() + 5,
+        amount: 0.0009,
+        tx: Some("ab".into()),
+    }];
+    look(&mut e, paid.clone());
+    look(&mut e, paid);
+    assert_eq!(
+        (said(&e, "payout_reached"), said(&e, "payout_sent")),
+        (1, 1)
+    );
+}
+
+#[test]
+fn a_coins_own_wallet_is_a_payout_of_its_own() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let mut c = e.config().clone();
+    let addr = format!("prl1p{}", "q".repeat(58));
+    c.coin_wallets.insert("PRL".into(), addr);
+    c.coin_pools.insert(
+        "PRL".into(),
+        crate::config::CoinPoolChoice {
+            pool: "herominers".into(),
+            ..Default::default()
+        },
+    );
+    e.update_config(c).unwrap();
+    e.market.coins = vec![market("PRL", 1e-19)];
+    mined(&e, "PRL", 60, 0.0001, 0.5);
+    let p = e.payouts();
+    let own = p.iter().find(|p| p.route.currency == "PRL").unwrap();
+    // Coins after the pool's 1% and the miner's 2%, against the pool's minimum of 1.
+    assert!((own.estimate.unwrap() - 0.5 * 0.99 * 0.98).abs() < 1e-9);
+    assert!(p.iter().any(|p| p.route.provider == "kryptex"));
+    assert!(own.progress.is_some());
+}
+
+#[test]
+fn demo_mode_asks_no_pool() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), true);
+    let mut c = e.config().clone();
+    c.wallet = String::new();
+    e.update_config(c).unwrap();
+    assert!(e.payouts_due().is_empty());
+    let p = e.payouts();
+    assert!(p[0].simulated && p[0].balance.is_none());
 }

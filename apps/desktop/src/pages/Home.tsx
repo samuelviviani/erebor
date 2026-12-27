@@ -1,13 +1,16 @@
-import { Plus, Search } from "lucide-react";
+import { ChevronDown, Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { AddDevice } from "../components/AddDevice";
 import { ResultsModal, useFleetPolling, useIssue, watts } from "../components/fleet";
 import { CoinIcon } from "../components/CoinIcon";
 import { HeroMoney } from "../components/Currency";
+import { firstStart } from "../components/FirstStart";
 import { Inspector } from "../components/Inspector";
+import { NoComputers } from "../components/NoComputers";
 import { Split } from "../components/Layout";
 import { RunIcon } from "../components/MiningControls";
-import { Snowfall } from "../components/Snow";
+import { Sensors } from "../components/Sensors";
+import { Collapsible, CollapsibleContent } from "../components/shadcn/collapsible";
 import { cx } from "../components/ui";
 import {
   fleet,
@@ -33,10 +36,10 @@ import {
   priceSteps,
   type Block,
 } from "../lib/day";
-import { SYMBOL, useMoney } from "../lib/currency";
+import { symbolOf, useMoney } from "../lib/currency";
 import { minutesToTime } from "../lib/format";
-import { toastError, translateError, useLang, useLocale, useT } from "../lib/i18n";
-import { useApp, useAppPick, useOwnMines } from "../lib/store";
+import { toastError, translateError, useLocale, useT } from "../lib/i18n";
+import { useApp, useAppPick, useNoComputers, useOwnMines } from "../lib/store";
 import { everyVisible } from "../lib/visible";
 
 const LICENCE_URL = "https://github.com/samuelviviani/erebor/blob/main/LICENSE.md";
@@ -161,13 +164,15 @@ function dayOf(row: DeviceRow, read: Read | undefined, now: Date): Day {
 
 /**
  * Home: today, on one line per computer. What each has mined, what it will by its own
- * rules, what the day leaves; the picked computer's controls on the right.
+ * rules, what the day leaves; the picked computer's controls on the right, its live charts
+ * under its line with one more click.
  */
 export default function Home() {
   const t = useT();
   const { to, signed } = useMoney();
   useFleetPolling();
   const ownMines = useOwnMines();
+  const none = useNoComputers();
   const {
     fleet: data,
     target,
@@ -190,6 +195,9 @@ export default function Home() {
     "setPage",
   );
   const now = useNow();
+  const sensors = useApp((s) => s.sensors);
+  // Its readings are the store's, once they are there.
+  const ready = !!shownStatus && !!shownConfig;
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string[]>([]);
@@ -233,6 +241,13 @@ export default function Home() {
   const anyOn = reachable.some((d) => d.on);
 
   const power = async (ids: string[], start: boolean) => {
+    // This computer's first Start, from its row too: explained in the panel, then it mines.
+    const own = useApp.getState().ownConfig;
+    if (start && ids.length === 1 && ids[0] === "local" && firstStart.pending() && !own?.demoMode) {
+      openDevice("local");
+      useApp.setState({ tourStep: 0 });
+      return;
+    }
     setBusy(ids);
     try {
       const r = await fleet.mining(ids, start ? "start" : "stop");
@@ -253,9 +268,9 @@ export default function Home() {
     : days;
   const nowMin = minuteOf(now);
 
+  if (none) return <NoComputers />;
   return (
     <Split asideLabel={t("day.picked")} aside={current ? <Inspector day={current} /> : null}>
-      <Snowfall className="inset-x-0 top-0 h-64" />
       <div className="relative flex flex-wrap items-end justify-between gap-4 px-3">
         <div>
           <h1 className="text-[15px] font-medium text-muted">
@@ -370,12 +385,18 @@ export default function Home() {
               net={d.total == null ? "—" : signed(d.total, currencyOf(d))}
               picked={d.row.id === current?.row.id}
               busy={busy.includes(d.row.id)}
-              // The first click shows it beside, one more opens it.
-              onPick={() =>
-                d.row.id === current?.row.id && (d.row.id === "local" || d.row.conn === "online")
-                  ? setPage("overview")
-                  : openDevice(d.row.id)
+              open={
+                d.row.id !== current?.row.id || (d.row.id !== "local" && d.row.conn !== "online")
+                  ? null
+                  : sensors === d.row.id && ready && d.row.id === (target ?? "local")
               }
+              // The first click shows it beside, one more unfolds its charts.
+              onPick={() => {
+                const again =
+                  d.row.id === current?.row.id && (d.row.id === "local" || d.row.conn === "online");
+                useApp.setState({ sensors: again && sensors !== d.row.id ? d.row.id : null });
+                if (!again) openDevice(d.row.id);
+              }}
               onPower={() => power([d.row.id], !d.on)}
             />
           ))}
@@ -384,7 +405,6 @@ export default function Home() {
       )}
 
       <div className={cx("px-1", rows.length > 0 && "-mt-3")}>
-        {data && !rows.length && <p className="mb-3 max-w-md px-2 text-muted">{t("day.empty")}</p>}
         <button
           type="button"
           onClick={() => setAdding(true)}
@@ -451,7 +471,7 @@ function PriceRow({
       <div className="grid min-w-0 flex-1 grid-cols-[var(--name)_minmax(0,1fr)_var(--net)] items-center gap-3.5 px-3">
         <div className="min-w-0">
           <p className="text-[15px] font-semibold">{t("day.power")}</p>
-          <p className="truncate text-sm text-muted">{t("day.perKwh", { c: SYMBOL[cur] })}</p>
+          <p className="truncate text-sm text-muted">{t("day.perKwh", { c: symbolOf(cur) })}</p>
         </div>
         {prices.length ? (
           <div
@@ -518,7 +538,6 @@ function PriceRow({
 /** What a computer is doing, in the few words under its name. */
 function useStateText() {
   const t = useT();
-  const lang = useLang();
   const issueOf = useIssue();
   return ({ row, status, plan }: Day, now: number): { text: string; bad?: boolean } => {
     if (row.id !== "local" && row.conn !== "online")
@@ -532,7 +551,7 @@ function useStateText() {
       return { text: t("day.mines", { c: COIN_NAME[row.coin ?? ""] ?? row.coin ?? "" }) };
     }
     if (row.mining !== "idle") return { text: t(`fleet.mining.${row.mining}`) };
-    if (status?.startBlocker) return { text: translateError(lang, status.startBlocker), bad: true };
+    if (status?.startBlocker) return { text: translateError(status.startBlocker), bad: true };
     const next = plan.find((b) => b.start > now);
     if (next) return { text: t("day.back", { t: minutesToTime(Math.round(next.start)) }) };
     return { text: t("day.off") };
@@ -544,6 +563,7 @@ function DayRow({
   now,
   net,
   picked,
+  open,
   busy,
   onPick,
   onPower,
@@ -552,6 +572,8 @@ function DayRow({
   now: number;
   net: string;
   picked: boolean;
+  /** Whether its charts are unfolded; null: a click only picks it, or it doesn't answer. */
+  open: boolean | null;
   busy: boolean;
   onPick: () => void;
   onPower: () => void;
@@ -565,82 +587,102 @@ function DayRow({
   const flows = plan[0] && plan[0].start <= now + 10;
   const waits = day.status?.held === "in_use" && now < 0.72 * DAY;
   return (
-    <div
-      className={cx(
-        "flex h-[68px] items-center gap-2 rounded-2xl transition-colors duration-200",
-        picked && "bg-fill",
-      )}
+    <Collapsible
+      open={!!open}
+      className={cx("rounded-2xl transition-colors duration-200", picked && "bg-fill")}
     >
-      <button
-        type="button"
-        onClick={onPick}
-        aria-pressed={picked}
-        className="grid h-full min-w-0 flex-1 grid-cols-[var(--name)_minmax(0,1fr)_var(--net)] items-center gap-3.5 rounded-2xl px-3 text-left"
-      >
-        <span className="min-w-0">
-          <span className="block truncate text-[15px] font-semibold">{row.name}</span>
-          <span
-            title={state.text}
-            className={cx("block truncate text-sm", state.bad ? "text-danger" : "text-muted")}
-          >
-            {state.text}
+      <div className="flex h-[68px] items-center gap-2">
+        <button
+          type="button"
+          onClick={onPick}
+          aria-pressed={picked}
+          aria-expanded={open ?? undefined}
+          className="grid h-full min-w-0 flex-1 grid-cols-[var(--name)_minmax(0,1fr)_var(--net)] items-center gap-3.5 rounded-2xl px-3 text-left"
+        >
+          <span className="min-w-0">
+            <span className="flex items-center gap-1 text-[15px] font-semibold">
+              <span className="truncate">{row.name}</span>
+              {open != null && (
+                <ChevronDown
+                  className={cx(
+                    "size-4 shrink-0 text-muted transition-transform duration-200",
+                    open && "rotate-180",
+                  )}
+                  aria-hidden
+                />
+              )}
+            </span>
+            <span
+              title={state.text}
+              className={cx("block truncate text-sm", state.bad ? "text-danger" : "text-muted")}
+            >
+              {state.text}
+            </span>
           </span>
-        </span>
-        <span className="relative block h-9 overflow-hidden rounded-[9px] bg-fill">
-          {past.map((b, i) => {
-            const joins = flows && i === past.length - 1 && now - b.end < 20;
-            const first = i === 0 || past[i - 1].coin !== b.coin;
-            return (
+          <span className="relative block h-9 overflow-hidden rounded-[9px] bg-fill">
+            {past.map((b, i) => {
+              const joins = flows && i === past.length - 1 && now - b.end < 20;
+              const first = i === 0 || past[i - 1].coin !== b.coin;
+              return (
+                <span
+                  key={b.start}
+                  className={cx(
+                    "absolute inset-y-0 flex items-center overflow-hidden text-sm font-semibold text-ink",
+                    joins ? "rounded-l-[9px]" : "rounded-[9px]",
+                  )}
+                  style={{ left: pct(b.start), width: pct(b.end - b.start), background: color(b) }}
+                >
+                  {first && b.coin && b.end - b.start > 70 && (
+                    <CoinIcon id={b.coin} size={20} className="ml-2" />
+                  )}
+                  {first && b.end - b.start > 200 && (
+                    <span className="truncate px-2">{COIN_NAME[b.coin ?? ""] ?? b.coin}</span>
+                  )}
+                </span>
+              );
+            })}
+            {plan.map((b, i) => (
               <span
                 key={b.start}
                 className={cx(
-                  "absolute inset-y-0 flex items-center overflow-hidden text-sm font-semibold text-ink",
-                  joins ? "rounded-l-[9px]" : "rounded-[9px]",
+                  "absolute inset-y-0 opacity-35",
+                  i === 0 && flows && past.length ? "rounded-r-[9px]" : "rounded-[9px]",
                 )}
                 style={{ left: pct(b.start), width: pct(b.end - b.start), background: color(b) }}
+              />
+            ))}
+            {waits && (
+              <span
+                className="absolute inset-y-0 flex items-center text-sm text-muted"
+                style={{ left: `calc(${pct(now)} + 12px)` }}
               >
-                {first && b.coin && b.end - b.start > 70 && (
-                  <CoinIcon id={b.coin} size={20} className="ml-2" />
-                )}
-                {first && b.end - b.start > 200 && (
-                  <span className="truncate px-2">{COIN_NAME[b.coin ?? ""] ?? b.coin}</span>
-                )}
+                {t("day.whenFree")}
               </span>
-            );
-          })}
-          {plan.map((b, i) => (
-            <span
-              key={b.start}
-              className={cx(
-                "absolute inset-y-0 opacity-35",
-                i === 0 && flows && past.length ? "rounded-r-[9px]" : "rounded-[9px]",
-              )}
-              style={{ left: pct(b.start), width: pct(b.end - b.start), background: color(b) }}
-            />
-          ))}
-          {waits && (
-            <span
-              className="absolute inset-y-0 flex items-center text-sm text-muted"
-              style={{ left: `calc(${pct(now)} + 12px)` }}
-            >
-              {t("day.whenFree")}
-            </span>
+            )}
+          </span>
+          <span className="num text-right text-lg font-semibold">{net}</span>
+        </button>
+        <button
+          type="button"
+          disabled={down || busy || !(active ? row.actions.stop : row.actions.start).supported}
+          onClick={onPower}
+          aria-label={t(active ? "day.stopOne" : "day.startOne", { d: row.name })}
+          className={cx(
+            "press grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-fill disabled:opacity-35",
+            active ? "hover:text-danger" : "text-muted hover:text-accent",
           )}
-        </span>
-        <span className="num text-right text-lg font-semibold">{net}</span>
-      </button>
-      <button
-        type="button"
-        disabled={down || busy || !(active ? row.actions.stop : row.actions.start).supported}
-        onClick={onPower}
-        aria-label={t(active ? "day.stopOne" : "day.startOne", { d: row.name })}
-        className={cx(
-          "press grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-fill disabled:opacity-35",
-          active ? "hover:text-danger" : "text-muted hover:text-accent",
-        )}
-      >
-        <RunIcon active={active} busy={busy} className="size-5" />
-      </button>
-    </div>
+        >
+          <RunIcon active={active} busy={busy} className="size-5" />
+        </button>
+      </div>
+      {/* Over the line of now, which belongs to the hours above and below. */}
+      <CollapsibleContent className="unfold relative z-20 overflow-hidden rounded-b-2xl bg-bg bg-[linear-gradient(var(--fill),var(--fill))]">
+        <div className="px-1.5 pb-1.5">
+          <div className="rounded-xl bg-bg px-4">
+            <Sensors />
+          </div>
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

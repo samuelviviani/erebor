@@ -5,8 +5,8 @@ import { Layout } from "./components/Layout";
 import { Logo } from "./components/Logo";
 import { Button } from "./components/ui";
 import { alertText } from "./lib/alerts";
-import { translateError, useLang, useT } from "./lib/i18n";
-import { fleet, inApp, launchReady } from "./lib/api";
+import { translateError, useT } from "./lib/i18n";
+import { fleet, inApp, launchReady, on } from "./lib/api";
 import {
   isComputerPage,
   minesHere,
@@ -53,8 +53,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.documentElement.lang = config?.language ?? "en";
-  }, [theme, config?.language]);
+  }, [theme]);
 
   const working = useApp(ownWorks);
   useEffect(() => {
@@ -71,14 +70,13 @@ export default function App() {
     if (!status || target != null) return;
     const maxId = Math.max(0, ...status.alerts.map((a) => a.id));
     if (lastAlert.current != null) {
-      const lang = config?.language ?? "en";
       for (const a of status.alerts.filter((a) => a.id > lastAlert.current!)) {
-        const text = alertText(lang, a);
+        const text = alertText(a);
         if (text) toast(a.level, text);
       }
     }
     lastAlert.current = maxId;
-  }, [status, config?.language, toast, target]);
+  }, [status, toast, target]);
 
   // The menu bar panel opens a page here (src-tauri/src/panel.rs, "open").
   useEffect(() => {
@@ -93,6 +91,7 @@ export default function App() {
 
   const fleetOn = useApp((s) => !minesHere(s.config) || (s.fleet?.devices.length ?? 0) > 1);
   useFleetAlerts(fleetOn);
+  useOtherEngines();
 
   if (loadError) return <Unreachable error={loadError} />;
   if (!config) {
@@ -168,7 +167,7 @@ function Unreachable({ error }: { error: string }) {
     <div className="flex h-full items-center justify-center p-8">
       <div className="w-full max-w-sm space-y-4 text-center" role="alert">
         <Logo className="mx-auto h-10 w-auto" />
-        <p className="text-sm text-danger">{translateError("en", error)}</p>
+        <p className="text-sm text-danger">{translateError(error)}</p>
         <div className="flex justify-center gap-2">
           <Button onClick={() => init()}>{t("computer.retry")}</Button>
         </div>
@@ -178,12 +177,43 @@ function Unreachable({ error }: { error: string }) {
 }
 
 /**
+ * The computers not shown, from their own engines: what they have to say is said wherever
+ * it happens. The shown one's come with its status.
+ */
+function useOtherEngines() {
+  const others = useApp((s) =>
+    (s.fleet?.devices ?? [])
+      .filter((d) => d.id !== (s.target ?? "local") && (d.id === "local" || d.conn === "online"))
+      .map((d) => d.id)
+      .join("|"),
+  );
+  useEffect(() => {
+    if (!others) return;
+    let alive = true;
+    const load = () => {
+      for (const id of others.split("|"))
+        Promise.all([on.status(id), on.config(id)])
+          .then(([status, config]) => {
+            if (alive)
+              useApp.setState((s) => ({ engines: { ...s.engines, [id]: { status, config } } }));
+          })
+          .catch(() => {});
+    };
+    load();
+    const stop = everyVisible(load, 20_000);
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [others]);
+}
+
+/**
  * Device events into the store (for the notifications page and badge), and new warnings
  * and errors as toasts (the first read sets the baseline).
  */
 function useFleetAlerts(on: boolean) {
   const t = useT();
-  const lang = useLang();
   const toast = useApp((s) => s.toast);
   const last = useRef<number | null>(null);
   useEffect(() => {
@@ -201,7 +231,7 @@ function useFleetAlerts(on: boolean) {
         }
         if (last.current != null) {
           for (const e of ev.filter((e) => e.level !== "info" && e.id > last.current!).reverse()) {
-            const text = eventText(t, lang, e);
+            const text = eventText(t, e);
             if (text) toast(e.level, `${e.deviceName ?? ""}: ${text}`);
           }
         }
@@ -212,5 +242,5 @@ function useFleetAlerts(on: boolean) {
     };
     poll();
     return everyVisible(poll, 5000);
-  }, [on, lang]);
+  }, [on]);
 }

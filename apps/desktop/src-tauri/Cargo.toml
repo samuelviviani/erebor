@@ -19,3 +19,10 @@ tauri-plugin-window-state = "2"
 tauri-plugin-notification = "2"
 serde_json = "1"
 erebor-core = { path = "../../../crates/erebor-core" }
+
+# The menu bar panel is placed in AppKit's own coordinates (`panel.rs`); all already in the
+# tree through tauri.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSButton", "NSControl", "NSEvent", "NSResponder", "NSScreen", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry"] }

@@ -1,126 +1,65 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  Coins,
-  Monitor,
-  TrendingUp,
-  Wallet,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CoinIcon } from "../components/CoinIcon";
+import { ChevronLeft, ChevronRight, Cpu, Gpu, Monitor, Zap, type LucideIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CurrencyPicker } from "../components/Currency";
+import { HoursSlider, useEstimate } from "../components/Estimate";
+import { firstStart } from "../components/FirstStart";
 import { moveWindow } from "../components/Layout";
 import { Logo } from "../components/Logo";
-import { LevelPicker, RunButton, type Level } from "../components/MiningControls";
-import { ComputerStage, DayStage, PayoutStage, PlanStage } from "../components/OnboardingStage";
-import { payoutCoin } from "../components/PayoutCard";
+import { EarnStage, PayoutStage } from "../components/OnboardingStage";
 import {
   applyDestination,
   destinationOf,
   PayoutChoice,
-  payoutMode,
   type Destination,
 } from "../components/PayoutChoice";
 import { NumberField } from "../components/rows";
-import { Rules } from "../components/RuleTiles";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "../components/shadcn/collapsible";
-import { AntivirusCard, JobProgress, MinerSetup } from "../components/shared";
 import { Snowfall } from "../components/Snow";
-import { Button, cx } from "../components/ui";
+import { cx } from "../components/ui";
 import { api, type AppConfig, type HardwareInfo } from "../lib/api";
-import { shortAddress } from "../lib/format";
+import { localCurrency } from "../lib/currency";
 import { toastError, useT } from "../lib/i18n";
 import { useAppPick } from "../lib/store";
 
-// One screen each: what Erebor does, where earnings go, this computer, start.
-const STEPS = ["welcome", "account", "pc", "ready"] as const;
+// One screen each: what this computer can earn (before anything is asked or installed),
+// then where earnings go. How it mines is explained on Home, by the first Start.
+const STEPS = ["earn", "account"] as const;
 type Step = (typeof STEPS)[number];
 
 export default function Onboarding() {
   const t = useT();
-  const { config, saveConfig, info, status, refreshStatus, setPage, setupLocal, setSetupLocal } =
-    useAppPick(
-      "config",
-      "saveConfig",
-      "info",
-      "status",
-      "refreshStatus",
-      "setPage",
-      "setupLocal",
-      "setSetupLocal",
-    );
-  const [draft, setDraft] = useState<AppConfig>(config!);
-  const [step, setStep] = useState<Step>("welcome");
+  const { config, saveConfig, setPage, setupLocal, setSetupLocal } = useAppPick(
+    "config",
+    "saveConfig",
+    "setPage",
+    "setupLocal",
+    "setSetupLocal",
+  );
+  const [draft, setDraft] = useState<AppConfig>(() =>
+    // Before a first price, the money used where this computer is.
+    config!.energy.pricePerKwh == null && !config!.onboardingCompleted
+      ? { ...config!, energy: { ...config!.energy, currency: localCurrency() } }
+      : config!,
+  );
+  const [hours, setHours] = useState(24);
+  const [step, setStep] = useState<Step>("earn");
   const [hw, setHw] = useState<HardwareInfo | null>(null);
   const [payoutText, setPayoutText] = useState(() => destinationOf(config!));
   const [dest, setDest] = useState<Destination | null>(null);
   const walletOk = !!dest;
   const [saving, setSaving] = useState(false);
-  const [skipDefender, setSkipDefender] = useState(false);
   const live = config!; // backend copy: the installed miner lands there directly
-  const job = status?.job;
-  const installing = job?.kind === "install" && !job.done;
-
-  // Preparing the PC: detect hardware and install the pinned miners without asking:
-  // XMRig for the CPU, plus SRBMiner when there is a usable GPU and a Kryptex ID.
-  const tried = useRef<Set<string>>(new Set());
-  const [attempt, setAttempt] = useState(0); // "Retry" after a failed install
-  const retry = () => {
-    tried.current.clear();
-    setAttempt((n) => n + 1);
-  };
-  // Windows: installing before the Defender choice would get the miner quarantined.
-  const waitDefender =
-    !!info?.platform.startsWith("windows") && !live.defenderAllowed && !skipDefender;
-  const gpu = hw?.gpus.find((g) =>
-    /nvidia|geforce|amd|radeon/i.test(`${g.vendor ?? ""} ${g.name}`),
-  );
-  // Monero is mined with the processor only; every other destination can use the GPU.
-  const wantsGpu = !!gpu && !!dest && dest.coin !== "XMR" && !!info?.srbminerPinnedAvailable;
+  // The processor's name, while the estimate is on its way.
   useEffect(() => {
-    if (step !== "pc") return;
-    if (!hw) {
-      api
-        .detectHardware()
-        .then(setHw)
-        .catch(() => {});
-      return;
-    }
-    if (installing || waitDefender) return;
-    const kind =
-      !live.miner.path && info?.xmrigPinnedAvailable
-        ? "xmrig"
-        : wantsGpu && !live.srbminer.path
-          ? "srbminer"
-          : wantsGpu && !live.lolminer.path && info?.lolminerPinnedAvailable
-            ? "lolminer"
-            : null;
-    if (!kind || tried.current.has(kind)) return;
-    tried.current.add(kind);
     api
-      .installMiner(kind)
-      .then(refreshStatus)
-      .catch((e) => toastError(e));
-  }, [
-    step,
-    hw,
-    installing,
-    waitDefender,
-    live.miner.path,
-    live.srbminer.path,
-    live.lolminer.path,
-    attempt,
-  ]);
-  // GPU miners are a bonus: a failed download does not block the setup.
-  const gpuDone = (k: "srbminer" | "lolminer") => !!live[k].path || tried.current.has(k);
-  const pcReady =
-    !!live.miner.path && !installing && (!wantsGpu || (gpuDone("srbminer") && gpuDone("lolminer")));
+      .detectHardware()
+      .then(setHw)
+      .catch(() => {});
+  }, []);
 
   const idx = STEPS.indexOf(step);
   const go = (d: 1 | -1) => setStep(STEPS[Math.max(0, Math.min(STEPS.length - 1, idx + d))]);
@@ -148,67 +87,58 @@ export default function Onboarding() {
       setSetupLocal(false);
       setPage("dashboard");
     });
-  const finish = (start: boolean, demoMode = false) =>
+  // Home does the rest: the miners install themselves, the first Start explains itself.
+  const finish = () =>
     busy(async () => {
+      firstStart.begin();
       await saveConfig({
         ...(dest ? applyDestination(draft, dest) : draft),
-        demoMode,
+        demoMode: false,
         onboardingCompleted: true,
         mineHere: true,
         defaultView: draft.defaultView || "mining",
       });
       setSetupLocal(false);
-      if (start) {
-        await api.startMining();
-        await refreshStatus();
-      }
     });
 
-  const { energy, performance: perf } = draft;
+  const { energy } = draft;
   const setEnergy = (p: Partial<typeof energy>) =>
     setDraft((d) => ({ ...d, energy: { ...d.energy, ...p } }));
-  const level: Level = perf.preset === "custom" ? "balanced" : perf.preset;
-  const describe = (l: Level) => t(`home.mode.${wantsGpu ? "gpu." : ""}${l}.desc`);
-  const advice = !gpu
-    ? "cpu"
-    : wantsGpu
-      ? "gpu"
-      : dest?.coin === "XMR"
-        ? "gpuMonero"
-        : dest
-          ? "gpuOff"
-          : "gpuLater";
-
+  const found = useEstimate({
+    pricePerKwh: energy.pricePerKwh,
+    noPrice: energy.pricePerKwh == null,
+    currency: energy.currency,
+    hoursPerDay: hours,
+    otherWatts: energy.otherWatts ?? 0,
+  });
+  const setWatts = (v: number | null) =>
+    setEnergy({ otherWatts: Math.min(2000, Math.max(0, v ?? 0)) });
+  // Nobody knows what it draws: without that a price changes nothing, so it is asked beside it.
+  const noDraw = !!found?.coins.length && found.coins[0].draw == null;
+  // Two of the same card are one line.
+  const names = found?.cards.length
+    ? found.cards
+    : [{ name: hw?.cpuBrand ?? t("onb.pc.detect"), counted: true }];
+  const parts = [...new Set(names.map((c) => c.name))].map((name) => ({
+    name,
+    n: names.filter((c) => c.name === name).length,
+    counted: names.find((c) => c.name === name)!.counted || !found?.coins.length,
+  }));
   return (
     <div className="flex h-full overflow-hidden">
       {/* What the step is about, drawn; it follows what is chosen beside. */}
       <div
         onMouseDown={moveWindow}
-        className="canvas relative flex min-w-0 flex-1 items-center justify-center px-12"
+        className={cx(
+          "canvas relative flex min-w-0 flex-1 justify-center px-12",
+          // The estimate opens downwards: from a fixed top, so nothing above it moves.
+          step === "earn" ? "items-start overflow-y-auto pt-[13vh] pb-10" : "items-center",
+        )}
       >
         <Snowfall className="inset-0" />
         <div key={step} className="page-in relative flex w-full justify-center">
-          {step === "welcome" && <DayStage />}
+          {step === "earn" && <EarnStage d={found} />}
           {step === "account" && <PayoutStage dest={dest} />}
-          {step === "pc" && (
-            <ComputerStage
-              hw={hw}
-              gpu={gpu?.name}
-              advice={hw ? t(`onb.pc.advice.${advice}`) : undefined}
-              miners={wantsGpu ? ["srbminer", "lolminer", "xmrig"] : ["xmrig"]}
-              installed={(k) => !!(k === "xmrig" ? live.miner : live[k]).path}
-              ready={pcReady}
-              job={installing ? job : null}
-            />
-          )}
-          {step === "ready" && (
-            <PlanStage
-              c={draft}
-              level={level}
-              coin={dest?.coin ?? (wantsGpu ? "PRL" : "XMR")}
-              text={describe(level)}
-            />
-          )}
         </div>
       </div>
 
@@ -260,34 +190,91 @@ export default function Onboarding() {
         </header>
 
         <div key={step} className="page-in flex min-h-0 flex-1 flex-col">
-          {step === "welcome" && (
+          {step === "earn" && (
             <>
               <Body>
-                <Logo className="mt-1 h-16 w-auto self-start" />
-                <h1 className="font-display text-[34px] leading-[1.12] font-bold tracking-tight">
-                  {t("onb.tagline")}
+                <Logo className="mt-1 h-14 w-auto self-start" />
+                <h1 className="font-display text-[30px] leading-[1.15] font-bold tracking-tight">
+                  {t("est.title")}
                 </h1>
-                <p className="text-sm leading-relaxed text-muted">{t("onb.tagline.note")}</p>
-                <ul className="space-y-5 pt-1">
-                  <Feature icon={Coins} name="coin" />
-                  <Feature icon={TrendingUp} name="pays" />
-                  <Feature icon={Monitor} name="fleet" />
-                </ul>
+                <p className="-mt-2 text-[15px] leading-relaxed text-muted">{t("est.sub")}</p>
+                <div className="divide-y divide-line rounded-2xl bg-fill">
+                  {parts.map(({ name, n, counted }) => (
+                    <Row
+                      key={name}
+                      icon={found?.cards.length ? Gpu : Cpu}
+                      label={n > 1 ? `${n} × ${name}` : name}
+                      hint={counted ? undefined : t("est.notCounted")}
+                    />
+                  ))}
+                  <Row icon={Zap} label={t("settings.price.short")} hint={t("est.price.hint")}>
+                    <NumberField
+                      live
+                      label={t("settings.price")}
+                      prefix={
+                        <CurrencyPicker
+                          value={energy.currency}
+                          onChange={(currency) => setEnergy({ currency })}
+                          className="-mx-1.5 rounded-lg px-1.5 py-1 text-sm font-normal text-muted [&_svg]:size-3!"
+                        />
+                      }
+                      suffix="/kWh"
+                      placeholder="0.25"
+                      value={energy.pricePerKwh}
+                      onCommit={(v) => setEnergy({ pricePerKwh: v != null && v >= 0 ? v : null })}
+                    />
+                  </Row>
+                  {noDraw && (
+                    <Row icon={Monitor} label={t("est.watts")} hint={t("est.watts.hint")}>
+                      <NumberField
+                        live
+                        label={t("est.watts")}
+                        suffix="W"
+                        placeholder="—"
+                        value={energy.otherWatts || null}
+                        onCommit={setWatts}
+                      />
+                    </Row>
+                  )}
+                  <div className="px-3.5 py-3">
+                    <HoursSlider value={hours} onChange={setHours} />
+                  </div>
+                </div>
+                {!noDraw && !found?.wholeComputer && (
+                  <Collapsible className="text-sm">
+                    <CollapsibleTrigger className="group flex min-h-9 cursor-pointer items-center gap-1 text-muted hover:text-fg">
+                      {t("est.precise")}
+                      <ChevronRight
+                        className="size-4 transition-transform group-data-[state=open]:rotate-90"
+                        aria-hidden
+                      />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="page-in">
+                      <div className="mt-2 rounded-2xl bg-fill">
+                        <Row icon={Monitor} label={t("est.other")} hint={t("est.other.hint")}>
+                          <NumberField
+                            live
+                            label={t("est.other")}
+                            suffix="W"
+                            placeholder="0"
+                            value={energy.otherWatts || null}
+                            onCommit={setWatts}
+                          />
+                        </Row>
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                )}
               </Body>
               <Actions>
+                {!setupLocal && (
+                  <Other onClick={openDevices} disabled={saving}>
+                    {t("onb.welcome.devices")}
+                  </Other>
+                )}
                 <Main onClick={begin} disabled={saving}>
                   {t("onb.welcome.start")}
                 </Main>
-                <div className="flex gap-2">
-                  {!setupLocal && (
-                    <Other onClick={openDevices} disabled={saving}>
-                      {t("onb.welcome.devices")}
-                    </Other>
-                  )}
-                  <Other onClick={() => finish(true, true)} disabled={saving}>
-                    {t("onb.welcome.demo")}
-                  </Other>
-                </div>
               </Actions>
             </>
           )}
@@ -298,160 +285,14 @@ export default function Onboarding() {
                 <PayoutChoice value={payoutText} onChange={setPayoutText} onDestination={setDest} />
               </Body>
               <Actions>
-                <Main onClick={() => go(1)} disabled={!walletOk}>
-                  {t("onb.next")}
-                </Main>
-                <Other onClick={() => (setPayoutText(""), go(1))} hidden={walletOk}>
-                  {t("onb.ownLater")}
-                </Other>
-              </Actions>
-            </>
-          )}
-
-          {step === "pc" && (
-            <>
-              <Body title={t("onb.pc.title")} sub={pcReady ? t("onb.pc.ready") : t("onb.pc.desc")}>
-                <AntivirusCard before onSkip={() => setSkipDefender(true)} onRetry={retry} />
-                <div className="divide-y divide-line rounded-2xl bg-fill">
-                  <Row icon={Monitor} label={t("day.name")}>
-                    <input
-                      aria-label={t("day.name")}
-                      className="w-40 bg-transparent text-right text-[15px] outline-none placeholder:text-muted"
-                      value={draft.pool.worker}
-                      maxLength={32}
-                      spellCheck={false}
-                      placeholder={
-                        (info?.hostname ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 32) || "PC"
-                      }
-                      onChange={(e) => {
-                        const worker = e.target.value.replace(/[^A-Za-z0-9]/g, "");
-                        setDraft((d) => ({ ...d, pool: { ...d.pool, worker } }));
-                      }}
-                    />
-                  </Row>
-                  <Row icon={Zap} label={t("settings.price.short")} hint={t("onb.price.hint")}>
-                    <NumberField
-                      label={t("settings.price")}
-                      prefix={
-                        <CurrencyPicker
-                          value={energy.currency}
-                          onChange={(currency) => setEnergy({ currency })}
-                          className="-mx-1.5 rounded-lg px-1.5 py-1 text-sm font-normal text-muted [&_svg]:size-3!"
-                        />
-                      }
-                      suffix="/kWh"
-                      placeholder="0,25"
-                      value={energy.pricePerKwh}
-                      onCommit={(pricePerKwh) => setEnergy({ pricePerKwh })}
-                    />
-                  </Row>
-                </div>
-                <p className="text-sm leading-relaxed text-muted">{t("onb.welcome.energy")}</p>
-                {!pcReady && job?.error && job.error !== "blocked_by_antivirus" && (
-                  <>
-                    <JobProgress />
-                    <Button variant="ghost" onClick={retry}>
-                      {t("computer.retry")}
-                    </Button>
-                  </>
+                {!walletOk && (
+                  <Other onClick={finish} disabled={saving}>
+                    {t("onb.ownLater")}
+                  </Other>
                 )}
-                <Collapsible className="text-sm">
-                  <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1 text-muted hover:text-fg">
-                    {t("onb.pc.manual")}
-                    <ChevronRight
-                      className="size-4 transition-transform group-data-[state=open]:rotate-90"
-                      aria-hidden
-                    />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <div className="space-y-4 pt-3">
-                      <MinerSetup kind="xmrig" />
-                      {gpu && <MinerSetup kind="srbminer" />}
-                      {gpu && <MinerSetup kind="lolminer" />}
-                    </div>
-                  </CollapsibleContent>
-                </Collapsible>
-              </Body>
-              <Actions>
-                <Main onClick={() => go(1)} disabled={!pcReady}>
-                  {t("onb.next")}
+                <Main onClick={finish} disabled={!walletOk || saving}>
+                  {t("onb.finish")}
                 </Main>
-              </Actions>
-            </>
-          )}
-
-          {step === "ready" && (
-            <>
-              <Body title={t("onb.ready.title")}>
-                <button
-                  type="button"
-                  aria-label={`${t("onb.ready.payout")}, ${t("onb.ready.change")}`}
-                  onClick={() => setStep("account")}
-                  className="press group flex h-[62px] w-full items-center gap-3 rounded-2xl bg-fill pr-3 pl-3.5 text-left hover:bg-surface-3"
-                >
-                  {dest ? (
-                    <CoinIcon
-                      id={payoutCoin(payoutMode(dest.wallet), dest.wallet, dest.coin) ?? "BTC"}
-                      size={32}
-                    />
-                  ) : (
-                    <Wallet className="size-5 text-muted" strokeWidth={1.8} aria-hidden />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] leading-5 font-semibold">
-                      {t("onb.ready.payout")}
-                    </span>
-                    <span className="block truncate text-sm text-muted">
-                      {dest ? shortAddress(dest.wallet) : t("wallet.none")}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    className="size-5 text-muted transition-transform group-hover:translate-x-0.5"
-                    aria-hidden
-                  />
-                </button>
-                <section>
-                  <h2 id="power" className="mb-2 text-sm text-muted">
-                    {t("day.mode")}
-                  </h2>
-                  <LevelPicker
-                    value={level}
-                    labelledBy="power"
-                    describe={describe}
-                    onPick={(preset) =>
-                      setDraft((d) => ({
-                        ...d,
-                        performance: { ...d.performance, preset, gpuPreset: preset },
-                      }))
-                    }
-                  />
-                </section>
-                <section>
-                  <h2 className="mb-2 text-sm text-muted">{t("day.when")}</h2>
-                  <Rules c={draft} save={setDraft} />
-                </section>
-              </Body>
-              <Actions>
-                {walletOk ? (
-                  <>
-                    <div className="flex">
-                      <RunButton
-                        active={false}
-                        busy={saving}
-                        disabled={saving || !live.miner.path}
-                        label={t("onb.ready.start")}
-                        onClick={() => finish(true)}
-                      />
-                    </div>
-                    <Other onClick={() => finish(false)} disabled={saving}>
-                      {t("onb.ready.later")}
-                    </Other>
-                  </>
-                ) : (
-                  <Main onClick={() => finish(false)} disabled={saving}>
-                    {t("onb.ready.open")}
-                  </Main>
-                )}
               </Actions>
             </>
           )}
@@ -485,7 +326,6 @@ const Actions = ({ children }: { children: ReactNode }) => (
 type Press = {
   onClick: () => void;
   disabled?: boolean;
-  hidden?: boolean;
   children: string;
 };
 /** The step's main action, as tall and round as Home's Start. */
@@ -498,15 +338,12 @@ const Main = ({ children, ...props }: Press) => (
     {children}
   </button>
 );
-/** Its place is kept when `hidden`: nothing above it moves. */
-const Other = ({ children, hidden, ...props }: Press) => (
+/** Always above the main one, which stays at the bottom with or without it. */
+const Other = ({ children, ...props }: Press) => (
   <button
     type="button"
     {...props}
-    className={cx(
-      "press h-11 min-w-0 flex-1 basis-11 truncate rounded-2xl bg-fill px-3 text-sm font-semibold hover:bg-surface-3 disabled:opacity-40",
-      hidden && "invisible",
-    )}
+    className="press h-11 min-w-0 flex-1 basis-11 truncate rounded-2xl bg-fill px-3 text-sm font-semibold hover:bg-surface-3 disabled:opacity-40"
   >
     {children}
   </button>
@@ -522,7 +359,7 @@ function Row({
   icon: LucideIcon;
   label: string;
   hint?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className="flex min-h-[62px] items-center gap-3 pr-3 pl-3.5">
@@ -533,18 +370,5 @@ function Row({
       </div>
       {children}
     </div>
-  );
-}
-
-function Feature({ icon: Icon, name }: { icon: LucideIcon; name: "coin" | "pays" | "fleet" }) {
-  const t = useT();
-  return (
-    <li className="flex items-start gap-4">
-      <Icon className="mt-0.5 size-6 shrink-0 text-accent" strokeWidth={1.7} aria-hidden />
-      <div>
-        <p className="text-[15px] font-semibold">{t(`onb.feature.${name}`)}</p>
-        <p className="mt-0.5 text-sm leading-snug text-muted">{t(`onb.feature.${name}.body`)}</p>
-      </div>
-    </li>
   );
 }

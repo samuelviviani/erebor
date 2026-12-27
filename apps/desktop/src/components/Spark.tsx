@@ -6,16 +6,19 @@ import { cx } from "./ui";
 
 /**
  * Live chart of the last few minutes (shadcn Chart, no axes). `max` fixes the scale (100 for
- * percentages); otherwise it follows the data. A missing reading breaks the line.
+ * percentages); otherwise it follows the data. `close`: from just under the lowest reading
+ * instead of zero, so small changes show. A missing reading breaks the line.
  */
 export function Spark({
   values,
   max,
+  close,
   tone = "text-accent",
   label,
 }: {
   values: (number | null)[];
   max?: number;
+  close?: boolean;
   tone?: string;
   label: string;
 }) {
@@ -34,7 +37,11 @@ export function Spark({
         margin={{ top: 2, right: 0, bottom: 0, left: 0 }}
         accessibilityLayer={false}
       >
-        <YAxis hide domain={[0, max ?? "auto"]} allowDataOverflow />
+        <YAxis
+          hide
+          domain={[close ? (low: number) => low * 0.9 : 0, max ?? (close ? "dataMax" : "auto")]}
+          allowDataOverflow
+        />
         <Area
           dataKey="v"
           type="monotone"

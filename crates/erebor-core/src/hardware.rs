@@ -46,6 +46,8 @@ pub struct LiveHardware {
     pub cpu_temp_c: Option<f32>,
     /// Measured package power (W), when the platform exposes it.
     pub power_w: Option<f64>,
+    /// `power_w` is the whole computer's, not the package's (MacBooks).
+    pub power_whole: bool,
     /// Live readings for each graphics card (NVIDIA via nvidia-smi, AMD via sysfs).
     pub gpus: Vec<GpuLive>,
 }
@@ -90,6 +92,7 @@ pub struct Monitor {
     sys: System,
     components: Components,
     rapl: Rapl,
+    laptop: Laptop,
     gpus: Vec<GpuLive>,
     gpus_at: Option<std::time::Instant>,
     nvidia: Option<NvidiaStream>,
@@ -201,6 +204,7 @@ impl Monitor {
             sys,
             components: Components::new_with_refreshed_list(),
             rapl: Rapl::default(),
+            laptop: Laptop::default(),
             gpus: Vec::new(),
             gpus_at: None,
             nvidia: None,
@@ -262,7 +266,7 @@ impl Monitor {
                     .is_ok(),
             gpus,
             temperature_supported: live.cpu_temp_c.is_some(),
-            power_supported: self.rapl.supported(),
+            power_supported: self.rapl.supported() || live.power_whole,
         }
     }
 
@@ -270,12 +274,14 @@ impl Monitor {
         self.sys.refresh_cpu_usage();
         self.sys.refresh_memory();
         self.components.refresh();
+        let whole = self.laptop.read();
         LiveHardware {
             cpu_usage: self.sys.global_cpu_info().cpu_usage(),
             mem_used_bytes: self.sys.used_memory(),
             mem_total_bytes: self.sys.total_memory(),
             cpu_temp_c: cpu_temperature(&self.components),
-            power_w: self.rapl.read(),
+            power_w: whole.or_else(|| self.rapl.read()),
+            power_whole: whole.is_some(),
             gpus: self.live_gpus(),
         }
     }
@@ -283,12 +289,16 @@ impl Monitor {
 
 /// An NVIDIA or AMD GPU: the vendors SRBMiner supports for every catalog coin.
 pub fn mining_gpu(gpus: &[GpuInfo]) -> bool {
-    gpus.iter().any(|g| {
-        let s = format!("{} {}", g.vendor.as_deref().unwrap_or(""), g.name).to_ascii_lowercase();
-        ["nvidia", "geforce", "amd", "radeon"]
-            .iter()
-            .any(|k| s.contains(k))
-    })
+    gpus.iter()
+        .any(|g| is_mining_gpu(&format!("{} {}", g.vendor.as_deref().unwrap_or(""), g.name)))
+}
+
+/// Same, from the vendor and name in one string.
+pub fn is_mining_gpu(name: &str) -> bool {
+    let s = name.to_ascii_lowercase();
+    ["nvidia", "geforce", "amd", "radeon"]
+        .iter()
+        .any(|k| s.contains(k))
 }
 
 fn cpu_temperature(components: &Components) -> Option<f32> {
@@ -334,6 +344,40 @@ impl Rapl {
         let dt = now.duration_since(pt).as_secs_f64();
         (uj >= puj && dt > 0.5).then(|| (uj - puj) as f64 / 1e6 / dt)
     }
+}
+
+/// What a MacBook's battery controller says the whole computer draws: no permission needed,
+/// refreshed by the system about once a minute. Desktop Macs have none.
+#[derive(Default)]
+struct Laptop {
+    last: Option<(std::time::Instant, Option<f64>)>,
+}
+
+impl Laptop {
+    fn read(&mut self) -> Option<f64> {
+        // Tests must not depend on the computer they run on.
+        if !cfg!(target_os = "macos") || cfg!(test) {
+            return None;
+        }
+        if let Some((at, w)) = self.last {
+            if at.elapsed() < std::time::Duration::from_secs(10) {
+                return w;
+            }
+        }
+        let w = run("ioreg", &["-rn", "AppleSmartBattery", "-w0"])
+            .as_deref()
+            .and_then(system_load);
+        self.last = Some((std::time::Instant::now(), w));
+        w
+    }
+}
+
+/// `"SystemLoad"=17101` (mW): what the computer uses, without what charges the battery.
+fn system_load(ioreg: &str) -> Option<f64> {
+    let (_, rest) = ioreg.split_once("\"SystemLoad\"=")?;
+    let digits = rest.split(|c: char| !c.is_ascii_digit()).next()?;
+    let w = digits.parse::<f64>().ok()? / 1000.0;
+    (w > 0.0 && w < 500.0).then_some(w)
 }
 
 fn run(cmd: &str, args: &[&str]) -> Option<String> {
@@ -898,5 +942,14 @@ mod tests {
                 "xmrig.exe (30)".to_string()
             ]
         );
+    }
+
+    #[test]
+    fn a_macbook_says_what_the_whole_computer_draws() {
+        let line = r#""PowerTelemetryData" = {"AccumulatedSystemLoad"=71390860,"SystemLoad"=17101,"BatteryPower"=0}"#;
+        assert_eq!(system_load(line), Some(17.101));
+        // Unknown is not zero.
+        assert_eq!(system_load(r#"{"SystemLoad"=0}"#), None);
+        assert_eq!(system_load(""), None);
     }
 }

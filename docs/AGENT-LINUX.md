@@ -51,7 +51,7 @@ refuse, because files written by root would be unreadable by the service.
 Firewall (if enabled): allow TCP and UDP 7420 from your LAN/VPN only, e.g.
 `sudo ufw allow from 192.168.1.0/24 to any port 7420`.
 
-Start mining with the computer: set `startOnLaunch` from a controller (pick the computer → Alerts, name, removal) or `sudo -u erebor-agent erebor --data-dir /var/lib/erebor-agent config set startOnLaunch true`.
+Start mining with the computer: set `startOnLaunch` from a controller (open the computer → Name and startup) or `sudo -u erebor-agent erebor --data-dir /var/lib/erebor-agent config set startOnLaunch true`.
 
 ## Without systemd
 

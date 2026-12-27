@@ -47,7 +47,7 @@ pub fn power(w: Option<f64>, source: &str) -> String {
 pub fn earnings_over(s: &erebor_core::fleet::Snapshot, days: f64) -> Option<String> {
     let e = s.earnings.as_ref()?;
     Some(match e.value_per_day {
-        Some(v) => format!("{:.2} {}", v * days, e.currency),
+        Some(v) => erebor_core::coins::money(v * days, &e.currency),
         None => format!("{:.8} BTC", e.btc_per_day * days),
     })
 }
@@ -272,14 +272,20 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
             "this pool has no public API: see balance and payouts on its website",
             None,
         ),
+        "rates_unavailable" => (
+            "no exchange rates right now: past costs couldn't follow the new currency",
+            Some("check the connection and try again in a minute"),
+        ),
+        "invalid_amount" => ("not a valid amount", None),
+        "unknown_payout" => ("that payout is no longer in the settings", None),
+        "payout_known" => (
+            "the pool gives this balance itself: there is nothing to type",
+            None,
+        ),
         "invalid_host" => ("not a valid host name or port", None),
         "worker_reserved" => (
             "EREBOR is a reserved worker name",
             Some("erebor config set pool.worker <NAME>"),
-        ),
-        "kryptex_required" => (
-            "needs a Kryptex ID (krx…)",
-            Some("erebor wallet set <KRYPTEX_ID>"),
         ),
         "hot_switch_unsupported" => ("this miner restarts to change pool", None),
         "miner_unavailable_for_platform" => ("no miner for that coin on that system", None),

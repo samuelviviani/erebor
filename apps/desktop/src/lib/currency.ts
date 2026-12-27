@@ -1,16 +1,15 @@
+import { type Currency } from "./currency-list";
 import { money, signed } from "./format";
 import { useLocale } from "./i18n";
 import { useApp } from "./store";
 
-export type Currency = "EUR" | "USD";
-export const SYMBOL: Record<Currency, string> = { EUR: "€", USD: "$" };
-export const symbolOf = (currency?: string) => SYMBOL[currency === "USD" ? "USD" : "EUR"];
+export { CURRENCIES, currencyName, localCurrency, symbolOf, type Currency } from "./currency-list";
 
-/** An amount in the other currency; null without an exchange rate, never a wrong figure. */
-export function convert(v: number, from: string, to: string, usdPerEur: number | null) {
+/** An amount in another currency; null without an exchange rate, never a wrong figure. */
+export function convert(v: number, from: string, to: string, rates: Record<string, number> | null) {
   if (from === to) return v;
-  if (!usdPerEur) return null;
-  return to === "USD" ? v * usdPerEur : v / usdPerEur;
+  const [a, b] = [rates?.[from], rates?.[to]];
+  return a && b ? (v / a) * b : null;
 }
 
 /**
@@ -23,14 +22,14 @@ export function useMoney() {
   const own = useApp(
     (s) => ((s.target != null && s.ownConfig) || s.config)?.energy.currency ?? "EUR",
   );
-  const rate = useApp((s) => s.usdPerEur);
-  const cur: Currency = rate ? (picked ?? own) : own;
-  const to = (v: number, from: string) => convert(v, from, cur, rate);
+  const rates = useApp((s) => s.rates);
+  const cur: Currency = picked && convert(1, own, picked, rates) != null ? picked : own;
+  const to = (v: number, from: string) => convert(v, from, cur, rates);
   const show =
     (format: typeof money) =>
     (v: number | null | undefined, from: string = cur) => {
       const n = v == null ? null : to(v, from);
       return n == null ? format(v, from, locale) : format(n, cur, locale);
     };
-  return { cur, to, money: show(money), signed: show(signed), canPick: !!rate };
+  return { cur, to, money: show(money), signed: show(signed), canPick: !!rates };
 }

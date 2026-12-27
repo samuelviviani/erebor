@@ -5,6 +5,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import pkg from "../../package.json";
 import { MockEngine } from "./mockEngines";
 import { mockFleet } from "./mockFleet";
+import { mockDiscover, mockPayouts, mockRates } from "./mockMoney";
 import type {
   AppConfig,
   AppInfo,
@@ -86,6 +87,7 @@ export function defaultConfig(): AppConfig {
     donationPercent: 0,
     defaultView: "",
     mineHere: null,
+    hideFromDock: false,
   };
 }
 
@@ -305,7 +307,7 @@ export function installMockBackend(
       market: {
         network: { difficulty: 300e9, blockReward: 0.6, height: null },
         price: { eur: 150, usd: 160, source: "demo" },
-        btc: { eur: 49957, usd: 54029 },
+        btc: { eur: mockRates.EUR, usd: mockRates.USD, rates: mockRates },
         updated: now(),
         error: null,
       },
@@ -618,8 +620,19 @@ export function installMockBackend(
         }
         return s;
       }
-      case "get_logs":
-        return st.running ? ["[DEMO] simulated miner started"] : [];
+      case "session_log":
+        return [
+          "[2026-12-26 21:58:02.104]  net      use pool xmr.kryptex.network:7029 TLSv1.3",
+          "[2026-12-26 21:58:02.311]  net      new job from xmr.kryptex.network:7029 diff 240009 algo rx/0 height 3581204",
+          "[2026-12-26 21:58:09.870]  randomx  dataset ready (6240 ms)",
+          "[2026-12-26 21:58:09.902]  cpu      READY threads 8/8 (8) huge pages 100% 8/8 memory 16384 KB (7 ms)",
+          "[2026-12-26 21:59:09.918]  miner    speed 10s/60s/15m 6512.4 6498.1 n/a H/s max 6540.7 H/s",
+          "[2026-12-26 21:59:31.440]  cpu      accepted (1/0) diff 240009 (41 ms)",
+          '[2026-12-26 22:01:12.027]  net      xmr.kryptex.network:7029 read error: "connection reset by peer"',
+          "[2026-12-26 22:01:17.388]  net      use pool xmr.kryptex.network:7029 TLSv1.3",
+          "[2026-12-26 22:02:44.206]  cpu      accepted (2/0) diff 240009 (39 ms)",
+          "[2026-12-26 22:03:10.551]  miner    speed 10s/60s/15m 6520.0 6507.3 n/a H/s max 6540.7 H/s",
+        ];
       case "readings": {
         // Like the engine: the last 5 minutes, every 2 s (here the current readings).
         const s = status();
@@ -645,6 +658,11 @@ export function installMockBackend(
       }
       case "get_stats":
         return stats(Number(a.rangeSecs), a.to == null ? undefined : Number(a.to));
+      case "discover":
+        return mockDiscover(a, st.config, COINS);
+      case "payouts":
+      case "sync_payout":
+        return mockPayouts("local", st.config, cmd, a);
       case "coin_pools":
         return Object.fromEntries(
           COINS.map((c) => [
@@ -700,14 +718,10 @@ export function installMockBackend(
         return null;
       case "save_csv":
         return "/demo/Downloads/erebor.csv";
-      case "export_config":
-        return JSON.stringify(st.config, null, 2);
       case "delete_all_data":
         st.running = false;
         st.config = defaultConfig();
         return st.config;
-      case "data_dir":
-        return "/demo/erebor";
       case "cancel_job":
       case "run_benchmark":
         return null;
@@ -731,6 +745,15 @@ export function installMockBackend(
           value: null,
         };
         st.installing = (a.kind as "xmrig" | "srbminer") ?? "xmrig";
+        return null;
+      case "update_miners":
+        for (const k of ["miner", "srbminer", "lolminer"] as const)
+          if (st.config[k].path)
+            st.config[k].version = {
+              miner: info.xmrigPinnedVersion,
+              srbminer: info.srbminerPinnedVersion,
+              lolminer: info.lolminerPinnedVersion,
+            }[k];
         return null;
       case "coin_options":
         return COINS.map((coin): CoinOption => {

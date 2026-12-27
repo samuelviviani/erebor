@@ -68,7 +68,8 @@ export interface AppConfig {
   version: number;
   onboardingCompleted: boolean;
   demoMode: boolean;
-  language: "it" | "en";
+  /** "en": the only one. An agent from before may still say another. */
+  language: string;
   theme: "dark" | "light" | "system";
   coin: string;
   wallet: string;
@@ -102,11 +103,13 @@ export interface AppConfig {
   safety: { maxTempC: number; stopOnOverheat: boolean; autoRestart: boolean };
   energy: {
     pricePerKwh: number | null;
-    currency: "EUR" | "USD";
+    currency: string;
     /** Prices from the user's bill by time of day; the first match wins. */
     bands: PriceBand[];
     /** Day-ahead market price for a zone plus a surcharge (set from the CLI). */
     dynamic: { enabled: boolean; zone: string; surcharge: number };
+    /** Watts of the rest of a computer that stays on only to mine. Older agents: missing. */
+    otherWatts?: number;
     stopIfUnprofitable: boolean;
     minProfitPerDay: number;
   };
@@ -136,6 +139,8 @@ export interface AppConfig {
   defaultView: "" | "mining" | "devices";
   /** This computer mines (null: older config, see `minesHere`). */
   mineHere: boolean | null;
+  /** macOS: only in the menu bar, also with the window open. Older agents: missing. */
+  hideFromDock?: boolean;
 }
 
 export interface CoinPoolChoice {
@@ -280,7 +285,14 @@ export interface Market {
     height: number | null;
   } | null;
   price: { eur: number; usd: number; source: string } | null;
-  btc: { eur: number; usd: number } | null;
+  /** One BTC in each currency; `payouts`: BTC a coin unMineable pays in is worth. Older
+   *  agents only know the first two. */
+  btc: {
+    eur: number;
+    usd: number;
+    rates?: Record<string, number>;
+    payouts?: Record<string, number>;
+  } | null;
   updated: number | null;
   error: string | null;
 }
@@ -291,6 +303,8 @@ export interface LiveHardware {
   memTotalBytes: number;
   cpuTempC: number | null;
   powerW: number | null;
+  /** `powerW` is the whole computer's (MacBooks). */
+  powerWhole?: boolean;
   gpus: GpuLive[];
 }
 
@@ -490,6 +504,94 @@ export interface Recognised {
   coins: string[];
 }
 
+/** `engine/discover.rs`: the person's own figures. */
+export interface Assumptions {
+  pricePerKwh?: number | null;
+  /** The price field is empty: don't fall back on the settings'. */
+  noPrice?: boolean;
+  currency?: string;
+  hoursPerDay?: number;
+  otherWatts?: number;
+}
+export type Known = "measured" | "estimated" | "simulated";
+/** 30 days of one coin, in the currency asked for. `null`: nobody knows it. */
+export interface CoinMonth {
+  coin: Coin;
+  hashrate: number;
+  speed: Known;
+  watts: number | null;
+  draw: Known | null;
+  btc: number;
+  grossBtc: number;
+  value: number | null;
+  energyCost: number | null;
+  net: number | null;
+  breakEven: number | null;
+  poolFeePercent: number;
+  minerFeePercent: number;
+  ereborFeePercent: number;
+}
+export interface Discovery {
+  demo: boolean;
+  device: "cpu" | "gpu";
+  cards: { name: string; counted: boolean }[];
+  currency: string;
+  pricePerKwh: number | null;
+  hoursPerDay: number;
+  otherWatts: number;
+  /** The measured draw is the whole computer's. */
+  wholeComputer?: boolean;
+  monthDays: number;
+  /** Best first. */
+  coins: CoinMonth[];
+  missing:
+    | "loading"
+    | "offline"
+    | "unknown_gpu"
+    | "unsupported_gpu"
+    | "not_measured"
+    | "unsupported"
+    | null;
+  marketUpdated: number | null;
+  marketStale: boolean;
+}
+
+/** `engine/payouts.rs`: one place earnings pile up before they are paid. */
+export interface Payout {
+  /** The same from every computer paid there. */
+  key: string;
+  provider: string;
+  name: string;
+  currency: string;
+  address: string;
+  coin: string | null;
+  threshold: number | null;
+  /** Paid when asked for, not by itself. */
+  manual: boolean;
+  url: string | null;
+  /** "none": the pool publishes no balance. */
+  api: unknown;
+  current: boolean;
+  simulated: boolean;
+  /** The pool's own figure. */
+  balance: number | null;
+  unconfirmed: number | null;
+  asOf: number | null;
+  error: string | null;
+  /** Erebor's own count, never the pool's. */
+  estimate: number | null;
+  mined: number | null;
+  minedSince: number | null;
+  synced: { amount: number; at: number } | null;
+  perDay: number | null;
+  perDayFromPool: boolean;
+  progress: { percent: number; remaining: number; etaDays: number | null } | null;
+  /** One unit in `priceCurrency`. */
+  price: number | null;
+  priceCurrency: string;
+  payments: { ts: number; amount: number; tx: string | null }[];
+}
+
 /** Inside the Erebor app (Tauri) rather than a plain browser (tests, dev preview). */
 export const inApp = () => "__TAURI_INTERNALS__" in window;
 
@@ -521,9 +623,20 @@ export const on = {
   updateConfig: (id: string, config: AppConfig) =>
     engineOf<AppConfig>(id, "update_config", { config }),
   coinOptions: (id: string) => engineOf<CoinOption[]>(id, "coin_options"),
+  /** What the miner printed in one of its sessions; empty when it was not kept. */
+  sessionLog: (id: string, session: number) =>
+    engineOf<string[]>(id, "session_log", { id: session }),
   /** Statistics for the `rangeSecs` before `to`; its series has 60 buckets from the start. */
   stats: (id: string, rangeSecs: number, to?: number) =>
     engineOf<StatsReport>(id, "get_stats", { rangeSecs, to: to ?? null }),
+  payouts: (id: string) => engineOf<Payout[]>(id, "payouts"),
+  tunePower: async (id: string) => {
+    if (id === "local") await own.ensureGpuPower();
+    await engineOf<void>(id, "tune_power");
+  },
+  /** The balance read on the pool's site, at a time (unix s; default now). */
+  syncPayout: (id: string, key: string, amount: number, at?: number) =>
+    engineOf<Payout[]>(id, "sync_payout", { key, amount, at: at ?? null }),
 };
 export const setTarget = (id: string | null) => {
   target = id;
@@ -539,6 +652,8 @@ export const own = {
   getConfig: () => call<AppConfig>("get_config"),
   updateConfig: (config: AppConfig) => call<AppConfig>("update_config", { config }),
   testNotify: () => call<void>("test_notify"),
+  /** Settings, history and miners of this computer; the paired ones stay. */
+  deleteAllData: () => call<AppConfig>("delete_all_data"),
   /** Before this app updates itself: its mining resumes in the new version. */
   prepareUpdate: () => call<void>("prepare_update"),
   /** Let Erebor set the GPU power limit (Linux: password window once; Windows: UAC now). */
@@ -580,6 +695,8 @@ export const api = {
   poolAccount: () => engine<PoolAccount>("pool_account"),
   detectHardware: () => engine<HardwareInfo>("detect_hardware"),
   installMiner: (kind: MinerKind = "xmrig") => engine<void>("install_miner", { kind }),
+  /** Every miner that is behind, now: also while mining (it restarts on the new build). */
+  updateMiners: () => engine<void>("update_miners"),
   allowInDefender: () => engine<AppConfig>("allow_in_defender"),
   antivirusInfo: () => engine<AntivirusInfo>("antivirus_info"),
   /** Exclude the miners folder from Defender (optional, UAC), download the blocked
@@ -587,19 +704,19 @@ export const api = {
   repairMiners: (allowDefender: boolean) => engine<void>("repair_miners", { allowDefender }),
   selectMiner: (path: string, kind: MinerKind = "xmrig") =>
     engine<AppConfig>("select_miner", { path, kind }),
+  /** What this computer can earn a month; what is left out comes from its settings. */
+  discover: (a: Assumptions = {}) => engine<Discovery>("discover", { ...a }),
   runBenchmark: () => engine<void>("run_benchmark"),
   cancelJob: () => engine<void>("cancel_job"),
   startMining: () => engine<void>("start_mining"),
   stopMining: () => engine<void>("stop_mining"),
   resumeMining: () => engine<void>("resume_mining"),
   getStatus: () => engine<Status>("get_status"),
-  getLogs: () => engine<string[]>("get_logs"),
   /** The engine's last 5 minutes of live readings (oldest first) and its clock (ms). */
   readings: () => engine<{ now: number; readings: Omit<Sample, "gap">[] }>("readings"),
   /** Statistics for the `rangeSecs` before `to` (unix seconds; default now). */
   getStats: (rangeSecs: number, to?: number) =>
     engine<StatsReport>("get_stats", { rangeSecs, to: to ?? null }),
-  exportConfig: () => engine<string>("export_config"),
   /** Before an app update restarts Erebor: mining resumes in the new version. */
   prepareUpdate: () => engine<void>("prepare_update"),
   mineNow: (minutes: number) => engine<void>("mine_now", { minutes }),
@@ -612,8 +729,6 @@ export const api = {
   coinPools: () => engine<Record<string, CoinPool[]>>("coin_pools"),
   /** Writes the CSV to Downloads and returns its path. */
   saveCsv: (rangeSecs: number) => engine<string>("save_csv", { rangeSecs }),
-  deleteAllData: () => engine<AppConfig>("delete_all_data"),
-  dataDir: () => engine<string>("data_dir"),
 };
 
 // ---------- devices managed from here (crates/erebor-core/src/controller.rs) ----------

@@ -4,9 +4,9 @@ import { useShown } from "../components/Layout";
 import { MinerTools } from "../components/MinerTools";
 import { Group, Item, type Props } from "../components/rows";
 import { Button, ConfirmDialog, Input, Segmented, Switch as Sw } from "../components/ui";
-import { api, fleet } from "../lib/api";
+import { fleet } from "../lib/api";
 import { toastError, useT } from "../lib/i18n";
-import { useApp, useRemote, useAppPick } from "../lib/store";
+import { useApp, useAppPick } from "../lib/store";
 
 /** The picked computer: its name, start, support, removal. */
 export default function ComputerSettings() {
@@ -40,28 +40,17 @@ export default function ComputerSettings() {
         </Group>
       )}
 
+      {shown?.id === "local" && <ManageOnlyRow />}
       {shown && many && shown.actions.remove.supported && <RemoveRow />}
     </div>
   );
 }
 
-/** For people who already mine: miners, pool, benchmark, log; its data too. */
+/** For people who already mine: miners and pool. */
 export function Advanced() {
-  const t = useT();
-  const { c, save } = useLiveConfig();
   return (
     <div className="space-y-7">
-      <Group>
-        <Item label={t("settings.autoUpdateMiners")} hint={t("settings.autoUpdateMiners.desc")}>
-          <Sw
-            aria-label={t("settings.autoUpdateMiners")}
-            checked={c.autoUpdateMiners}
-            onCheckedChange={(autoUpdateMiners) => save({ ...c, autoUpdateMiners })}
-          />
-        </Item>
-      </Group>
       <MinerTools />
-      <DataGroup />
     </div>
   );
 }
@@ -77,77 +66,6 @@ function StartupRows({ c, save }: Props) {
           onCheckedChange={(startOnLaunch) => save({ ...c, startOnLaunch })}
         />
       </Item>
-    </>
-  );
-}
-
-function DataGroup() {
-  const t = useT();
-  const { setConfig, toast } = useAppPick("setConfig", "toast");
-  // Files and deletion act on that computer's disk: only there.
-  const remote = useRemote();
-  const [confirm, setConfirm] = useState(false);
-  const [dataDir, setDataDir] = useState("");
-  useEffect(() => {
-    if (remote) return;
-    api
-      .dataDir()
-      .then(setDataDir)
-      .catch(() => {});
-  }, [remote]);
-  const exportConfig = async () => {
-    const json = await api.exportConfig();
-    try {
-      await navigator.clipboard.writeText(json);
-      toast("info", t("settings.exported"));
-    } catch {
-      toast("error", json);
-    }
-  };
-  const saveCsv = async () => {
-    try {
-      const path = await api.saveCsv(366 * 86_400);
-      toast("info", t("settings.csv.saved", { path }));
-    } catch (e) {
-      toastError(e);
-    }
-  };
-  const doDelete = async () => {
-    setConfirm(false);
-    try {
-      setConfig(await api.deleteAllData());
-    } catch (e) {
-      toastError(e);
-    }
-  };
-  return (
-    <>
-      <Group title={t("settings.group.data")}>
-        <Item label={t("settings.export")} hint={t("settings.export.hint")}>
-          <Button onClick={exportConfig}>{t("settings.export.short")}</Button>
-        </Item>
-        {!remote && (
-          <>
-            <Item label={t("settings.csv")} hint={t("settings.csv.hint")}>
-              <Button onClick={saveCsv}>{t("settings.csv.short")}</Button>
-            </Item>
-            <Item label={t("settings.delete")} hint={dataDir || undefined}>
-              <Button variant="destructive" onClick={() => setConfirm(true)}>
-                {t("settings.delete.short")}
-              </Button>
-            </Item>
-          </>
-        )}
-      </Group>
-      <ConfirmDialog
-        open={confirm}
-        danger
-        text={t("settings.delete.confirm")}
-        confirmLabel={t("confirm.ok")}
-        cancelLabel={t("confirm.cancel")}
-        onConfirm={doDelete}
-        onCancel={() => setConfirm(false)}
-      />
     </>
   );
 }
@@ -187,6 +105,48 @@ function NameRow() {
         </Button>
       </form>
     </Item>
+  );
+}
+
+/** This computer stops mining and leaves Home: from here on it only manages the others. */
+function ManageOnlyRow() {
+  const t = useT();
+  const { config, fleet, saveOwnConfig, selectDevice, setPage } = useAppPick(
+    "config",
+    "fleet",
+    "saveOwnConfig",
+    "selectDevice",
+    "setPage",
+  );
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <Group>
+      <Item label={t("fleet.local.title")} hint={t("fleet.local.on")}>
+        <Button size="sm" onClick={() => setConfirm(true)}>
+          {t("fleet.local.stop")}
+        </Button>
+      </Item>
+      <ConfirmDialog
+        open={confirm}
+        title={t("fleet.local.stop.title")}
+        text={t("fleet.local.stop.text")}
+        confirmLabel={t("fleet.local.stop.ok")}
+        cancelLabel={t("cancel")}
+        onCancel={() => setConfirm(false)}
+        onConfirm={async () => {
+          setConfirm(false);
+          try {
+            await saveOwnConfig({ ...config!, mineHere: false });
+            setPage("dashboard");
+            // It has no line on Home any more: another one is shown.
+            const next = fleet?.devices.find((d) => d.id !== "local" && d.conn === "online");
+            if (next) await selectDevice(next.id);
+          } catch (e) {
+            toastError(e);
+          }
+        }}
+      />
+    </Group>
   );
 }
 

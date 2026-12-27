@@ -23,9 +23,19 @@ impl Engine {
         coin_markets: Result<(Vec<CoinMarket>, Option<BtcPrice>), String>,
     ) {
         let mut errors = vec![];
+        self.market_at = Some(Instant::now());
         match coin_markets {
             Ok((c, b)) => {
-                self.market.coins = c;
+                if c.is_empty() {
+                    errors.push("coins: no data".into());
+                } else {
+                    // The age of what is shown, not of the last attempt.
+                    self.market.updated = Some(now_unix());
+                    self.market.coins = c;
+                }
+                if b.is_none() {
+                    errors.push("btc: no price".into());
+                }
                 self.market.btc = b.or(self.market.btc.take());
             }
             Err(e) => errors.push(format!("coins: {e}")),
@@ -38,8 +48,16 @@ impl Engine {
             Ok(p) => self.market.price = Some(p),
             Err(e) => errors.push(format!("price: {e}")),
         }
-        self.market.updated = Some(now_unix());
         self.market.error = (!errors.is_empty()).then(|| errors.join("; "));
+        self.settle_currency();
+    }
+
+    /// Time to fetch market data: every 10 minutes, or a minute after an attempt that
+    /// failed (the computer was offline).
+    pub(super) fn market_due(&self) -> bool {
+        let every = if self.market.error.is_some() { 60 } else { 600 };
+        self.market_at
+            .is_none_or(|t| t.elapsed() >= Duration::from_secs(every))
     }
 
     // ---------- views ----------
@@ -107,15 +125,7 @@ impl Engine {
             energy_price: self.energy_price(),
             gpus: self.gpu_rows(),
             blocked: self.blocked_miners(),
-            spot_prices: if self.config.energy.dynamic.enabled {
-                let s = self.config.energy.dynamic.surcharge;
-                self.spot
-                    .iter()
-                    .map(|(t, p)| (*t, (p + s).max(0.0)))
-                    .collect()
-            } else {
-                Vec::new()
-            },
+            spot_prices: self.spot_prices(),
             spot_error: self
                 .config
                 .energy
@@ -156,6 +166,14 @@ impl Engine {
 
     pub fn logs(&self) -> Vec<String> {
         self.miner.as_ref().map(|m| m.logs()).unwrap_or_default()
+    }
+
+    /// What the miner printed in a session: live for the one under way, else as kept.
+    pub fn session_log(&self, id: i64) -> Result<Vec<String>, String> {
+        if self.session.as_ref().is_some_and(|s| s.0 == id) {
+            return Ok(self.logs());
+        }
+        self.store.session_log(id).map_err(|e| e.to_string())
     }
 
     /// Let Erebor set the graphics cards' power limit (`gpu_power`), after the user's

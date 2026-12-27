@@ -109,9 +109,7 @@ export function PayoutChoice({
               <CheckCircle2 className="mr-1 inline size-3.5" />
               {ok}
             </span>
-          ) : (
-            t("payout.field.hint")
-          )
+          ) : undefined
         }
       >
         <Input
@@ -123,6 +121,30 @@ export function PayoutChoice({
           className="font-mono"
         />
       </Field>
+      {!value.trim() && (
+        <ul className="divide-y divide-line rounded-2xl bg-fill">
+          <Kind
+            icons={["BTC"]}
+            name={t("payout.kind.kryptex")}
+            what={t("payout.kind.kryptex.what")}
+          />
+          <Kind
+            icons={["BTC", "LTC", "DOGE", "USDT"]}
+            name={t("payout.kind.address", {
+              c: either(["Bitcoin", "Litecoin", "Dogecoin", "USDT (TRON)"]),
+            })}
+            what={t("payout.kind.address.what")}
+          />
+          {/* The coins Erebor mines, from its own list: never one it no longer has. */}
+          {options.length > 0 && (
+            <Kind
+              icons={options.map((o) => o.coin.id)}
+              name={t("payout.kind.address", { c: either(options.map((o) => o.coin.name)) })}
+              what={t("payout.kind.coin.what")}
+            />
+          )}
+        </ul>
+      )}
       {r && !r.payout && r.coins.length > 1 && (
         <Field label={t("payout.whichCoin")}>
           <Select
@@ -158,5 +180,30 @@ export function PayoutChoice({
         </button>
       )}
     </div>
+  );
+}
+
+const either = (names: string[]) =>
+  new Intl.ListFormat("en", { type: "disjunction" }).format(names);
+
+/** A kind of address that can be pasted, and what happens with it. */
+function Kind({ icons, name, what }: { icons: string[]; name: string; what: string }) {
+  return (
+    <li className="flex items-center gap-3.5 px-3.5 py-3">
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm leading-snug font-semibold">{name}</span>
+        <span className="mt-0.5 block text-sm leading-snug text-muted">{what}</span>
+      </span>
+      <span className="flex shrink-0 -space-x-1" aria-hidden>
+        {icons.map((id) => (
+          <CoinIcon
+            key={id}
+            id={id}
+            size={24}
+            className="rounded-full bg-surface ring-2 ring-surface"
+          />
+        ))}
+      </span>
+    </li>
   );
 }

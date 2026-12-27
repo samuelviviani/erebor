@@ -34,11 +34,7 @@ export default function Schedule() {
               {t("energy.overnight", { t: minutesToTime(s.endMinute) })}
             </p>
           )}
-          <Toggles
-            labels={DAYS[c.language]}
-            value={s.days}
-            onChange={(days) => setHours({ days })}
-          />
+          <Toggles labels={DAYS} value={s.days} onChange={(days) => setHours({ days })} />
           <WeekHours c={c} className="h-32 w-full pt-2" />
         </div>
       )}

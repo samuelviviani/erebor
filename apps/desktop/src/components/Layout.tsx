@@ -3,12 +3,13 @@ import { FlaskConical, Settings2 } from "lucide-react";
 import { useEffect, type MouseEvent, type ReactNode } from "react";
 import { inApp } from "../lib/api";
 import { useT } from "../lib/i18n";
-import { useApp, type Place } from "../lib/store";
+import { useApp, useNoComputers, type Place } from "../lib/store";
 import { IS_MAC } from "../lib/utils";
 import { Attention } from "./Attention";
 import { NotificationsMenu } from "./Notifications";
 import { Kbd } from "./shadcn/kbd";
 import { Toaster } from "./shadcn/sonner";
+import { Snowfall } from "./Snow";
 import { Segmented, Tip } from "./ui";
 import { Updater } from "./Updater";
 
@@ -82,21 +83,27 @@ function DemoBadge() {
 function Toolbar({ page }: { page: Place }) {
   const t = useT();
   const setPage = useApp((s) => s.setPage);
+  const none = useNoComputers();
   return (
     <header
       onMouseDown={moveWindow}
       className="relative z-20 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-line px-4"
     >
       <span />
-      <nav aria-label="Erebor">
-        <Segmented
-          size="lg"
-          label={t("nav.places")}
-          value={page}
-          onChange={(p) => setPage(p)}
-          options={NAV.map((p) => ({ value: p, label: t(`nav.${p}`) }))}
-        />
-      </nav>
+      {/* With no computer yet both places say the same: nothing to choose between. */}
+      {none ? (
+        <span />
+      ) : (
+        <nav aria-label="Erebor">
+          <Segmented
+            size="lg"
+            label={t("nav.places")}
+            value={page}
+            onChange={(p) => setPage(p)}
+            options={NAV.map((p) => ({ value: p, label: t(`nav.${p}`) }))}
+          />
+        </nav>
+      )}
       <div className="flex items-center justify-end gap-3">
         <DemoBadge />
         <Updater />
@@ -147,9 +154,10 @@ export function Split({
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className="canvas relative min-h-0 flex-1 overflow-y-auto">
+        <main className="canvas relative isolate min-h-0 flex-1 overflow-y-auto">
           {/* On a wide screen the day stays readable at a glance instead of stretching. */}
           <div className="mx-auto flex min-h-full max-w-[1240px] flex-col gap-6 px-5 pt-7 pb-5 pl-7">
+            <Snowfall className="behind inset-x-0 top-0 h-64" />
             {children}
           </div>
         </main>
@@ -157,7 +165,7 @@ export function Split({
       </div>
       <aside
         aria-label={asideLabel}
-        className="flex w-[300px] shrink-0 flex-col gap-6 overflow-y-auto overscroll-contain border-l border-line bg-surface px-6 pt-7 pb-5 lg:w-80"
+        className="flex w-[300px] shrink-0 flex-col gap-6 overflow-y-auto overscroll-contain border-l border-line px-6 pt-7 pb-5 lg:w-80"
       >
         {aside}
       </aside>

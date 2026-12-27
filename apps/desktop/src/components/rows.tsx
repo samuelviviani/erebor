@@ -3,8 +3,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "./shadcn/input-gro
 import { ToggleGroup, ToggleGroupItem } from "./shadcn/toggle-group";
 import type { AppConfig } from "../lib/api";
 import { minutesToTime, timeToMinutes } from "../lib/format";
-import { useT } from "../lib/i18n";
-import { useApp } from "../lib/store";
+import { LOCALE, useT } from "../lib/i18n";
 import {
   Item as ShItem,
   ItemActions,
@@ -19,10 +18,7 @@ import { Explain, type HelpTerm, Input } from "./ui";
  * Settings-style rows shared by Settings, Energy and Computer: a titled group, one row per
  * option (label, one short line of help, the control on the right) and small inputs.
  */
-export const DAYS = {
-  it: ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"],
-  en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-};
+export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export type Props = { c: AppConfig; save: (next: AppConfig) => Promise<void> };
 
@@ -89,7 +85,7 @@ export function Sub({ children }: { children: ReactNode }) {
   return <div className="space-y-3 py-3 pl-5 text-base">{children}</div>;
 }
 
-/** A short number with its unit around it, e.g. "€ [0,25] /kWh". Saved when leaving the field. */
+/** A short number with its unit around it, e.g. "€ [0.25] /kWh". Saved when leaving the field. */
 export function NumberField({
   label,
   value,
@@ -97,6 +93,7 @@ export function NumberField({
   prefix,
   suffix,
   placeholder,
+  live,
 }: {
   label: string;
   value: number | null;
@@ -104,8 +101,9 @@ export function NumberField({
   prefix?: ReactNode;
   suffix?: string;
   placeholder?: string;
+  /** Told at every key too, where something follows the figure as it is typed. */
+  live?: boolean;
 }) {
-  const locale = useApp((s) => (s.config?.language === "en" ? "en-US" : "it-IT"));
   const parse = (v: string) => {
     const n = Number(v.trim().replace(",", "."));
     return v.trim() === "" || !Number.isFinite(n) ? null : n;
@@ -121,11 +119,12 @@ export function NumberField({
         defaultValue={
           value == null
             ? ""
-            : value.toLocaleString(locale, {
+            : value.toLocaleString(LOCALE, {
                 useGrouping: false,
                 maximumFractionDigits: 4,
               })
         }
+        onChange={(e) => live && onCommit(parse(e.target.value))}
         onBlur={(e) => {
           const v = parse(e.target.value);
           if (v !== value) onCommit(v);

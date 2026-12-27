@@ -12,6 +12,7 @@ impl Engine {
         new.defender_allowed = self.config.defender_allowed;
         new.benchmark = self.config.benchmark.clone();
         new.version = crate::config::CONFIG_VERSION;
+        new.language = crate::config::LANGUAGE.into();
         new.wallet = new.wallet.trim().to_string();
         new.performance.settle(&self.config.performance);
         // A new payout identifier brings its pool along: Kryptex IDs only work on
@@ -31,6 +32,18 @@ impl Engine {
             new.coin = AUTO_COIN.into();
         }
         new.validate()?;
+        // Past costs follow the bill's currency: without a rate they would be wrong for good.
+        let (old, cur) = (&self.config.energy.currency, &new.energy.currency);
+        if old != cur
+            && self.store.has_prices().unwrap_or(false)
+            && !self
+                .market
+                .btc
+                .as_ref()
+                .is_some_and(|b| b.exchange(old, cur).is_some())
+        {
+            return Err("rates_unavailable".into());
+        }
         let renamed = !new.pool.worker.is_empty();
         if renamed {
             crate::fleet::set_name(&self.data_dir, &new.pool.worker)?;
@@ -51,12 +64,16 @@ impl Engine {
             self.persist_ledger();
             self.store = open_store(&self.data_dir, new.demo_mode)?;
             self.mined_loaded = false;
+            // Simulated prices never value real mining, nor the reverse.
+            self.market = Market::default();
+            self.market_at = None;
             self.devfee = DevFeeManager::new(fee_percent(&new), false, load_ledger(&self.store));
         }
         self.config = new;
         self.devfee.set_enabled(fee_enabled(&self.config));
         self.devfee.set_percent(fee_percent(&self.config));
         self.save_config()?;
+        self.settle_currency();
         if relaunch {
             self.stop("config_changed");
             // The new coin's miner isn't installed yet: not an error. The caller installs
@@ -71,6 +88,28 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// Bring the prices stored with past samples to the bill's currency. Also after a mode
+    /// change: demo and real data are separate, the settings are one.
+    pub(super) fn settle_currency(&mut self) {
+        let now = &self.config.energy.currency;
+        let was = match self.store.kv_get("price_currency") {
+            Ok(Some(c)) if c != *now => c,
+            Ok(None) => {
+                let _ = self.store.kv_set("price_currency", now);
+                return;
+            }
+            _ => return,
+        };
+        let rate = match self.store.has_prices() {
+            Ok(false) => Some(1.0),
+            Ok(true) => self.market.btc.as_ref().and_then(|b| b.exchange(&was, now)),
+            Err(_) => None,
+        };
+        if let Some(r) = rate {
+            let _ = self.store.exchange_prices(r, now);
+        }
     }
 
     pub fn select_miner(&mut self, path: &str) -> Result<(), String> {
@@ -122,10 +161,6 @@ impl Engine {
         let path = dir.join(name);
         std::fs::write(&path, csv).map_err(|e| e.to_string())?;
         Ok(path.to_string_lossy().into_owned())
-    }
-
-    pub fn export_config(&self) -> String {
-        serde_json::to_string_pretty(&self.config).unwrap_or_default()
     }
 
     /// Stops mining and removes statistics, configuration and installed miners.

@@ -18,12 +18,7 @@ export function feeLeft(s: Status | null | undefined): string | null {
  */
 export function useMinerPhase(): { state: Phase; text: string; busy: boolean } {
   const t = useT();
-  const { status, coinBusy, config, restartUntil } = useAppPick(
-    "status",
-    "coinBusy",
-    "config",
-    "restartUntil",
-  );
+  const { status, coinBusy, restartUntil } = useAppPick("status", "coinBusy", "restartUntil");
   const state = status?.state ?? "stopped";
   const s = status?.stats;
   const h = s?.hashrate10s ?? s?.hashrate60s ?? null;
@@ -48,7 +43,7 @@ export function useMinerPhase(): { state: Phase; text: string; busy: boolean } {
     return {
       state,
       busy: false,
-      text: translateError(config?.language ?? "en", status.startBlocker),
+      text: translateError(status.startBlocker),
     };
   return { state, busy: false, text: t("phase.ready") };
 }

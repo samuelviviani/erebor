@@ -129,6 +129,24 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
                 .map(|v| json!(v))
                 .map_err(err)
         }
+        // What this computer can earn a month, with the person's own price and hours. Reads
+        // only: no wallet needed, nothing is started.
+        "discover" => {
+            let a: engine::Assumptions = if args.is_null() {
+                Default::default()
+            } else {
+                serde_json::from_value(args.clone()).map_err(|_| err("bad_argument:assumptions"))?
+            };
+            lock(e).discover(&a).map(|v| json!(v)).map_err(err)
+        }
+        // How far each payout is from its minimum.
+        "payouts" => ok(lock(e).payouts()),
+        "sync_payout" => {
+            let (key, amount): (String, f64) = (arg(args, "key")?, arg(args, "amount")?);
+            let mut g = lock(e);
+            g.sync_payout(&key, amount, arg(args, "at")?).map_err(err)?;
+            ok(g.payouts())
+        }
         "pool_account" => {
             let (id, w, demo) = {
                 let g = lock(e);
@@ -150,6 +168,9 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
                 .map(|_| Value::Null)
                 .map_err(err)
         }
+        "update_miners" => engine::spawn_updates(e.clone())
+            .map(|_| Value::Null)
+            .map_err(err),
         "select_miner" => {
             let path: String = arg(args, "path")?;
             let kind: Option<MinerKind> = arg(args, "kind")?;
@@ -242,6 +263,10 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
             fleet::set_name(&dir, &name).map(|d| json!(d)).map_err(err)
         }
         "get_logs" => ok(lock(e).logs()),
+        "session_log" => {
+            let id: i64 = arg(args, "id")?;
+            lock(e).session_log(id).map(|v| json!(v)).map_err(err)
+        }
         "get_stats" => {
             let range: i64 = arg(args, "rangeSecs")?;
             let to: Option<i64> = arg(args, "to")?;
@@ -250,7 +275,6 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
                 .map(|v| json!(v))
                 .map_err(err)
         }
-        "export_config" => ok(lock(e).export_config()),
         "export_csv" => {
             let range: i64 = arg(args, "rangeSecs")?;
             lock(e).export_csv(range).map(|v| json!(v)).map_err(err)

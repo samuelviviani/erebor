@@ -5,18 +5,15 @@ use super::*;
 
 /// Miners Erebor installed that are older than the build pinned in this app version:
 /// update them in the background (or only announce it, when automatic updates are off).
-/// The new build goes to its own folder, so a running miner is untouched; it is used from
-/// the next start. Binaries the user picked by hand are never replaced.
+/// The new build goes to its own folder; a miner at work restarts on it (`use_installed`).
+/// Binaries the user picked by hand are never replaced.
 pub(super) fn update_miners(engine: &Arc<Mutex<Engine>>) {
     for kind in MinerKind::ALL {
         let pinned = install::manifest_for(kind);
         let dir = {
             let mut e = lock(engine);
-            let m = e.config.miner_for(kind);
-            let outdated = m.verified
-                && m.path.is_some()
-                && m.version.as_deref() != Some(pinned.version.as_str());
-            if !outdated || e.config.demo_mode || pinned.asset_for_platform().is_err() {
+            // A job under way may be installing this very build.
+            if !outdated(&e, kind) || e.job_running() {
                 continue;
             }
             let key = format!("{}-{}", kind.dir_prefix(), pinned.version);
@@ -33,15 +30,8 @@ pub(super) fn update_miners(engine: &Arc<Mutex<Engine>>) {
         let mut e = lock(engine);
         match res {
             Ok(inst) => {
-                *e.config.miner_for_mut(kind) = crate::config::MinerConfig {
-                    path: Some(inst.path.to_string_lossy().into_owned()),
-                    version: Some(inst.version.clone()),
-                    sha256: Some(inst.sha256),
-                    verified: true,
-                };
-                let saved = e.save_config();
                 let what = format!("{} {}", kind.label(), inst.version);
-                match saved {
+                match e.use_installed(kind, inst) {
                     Ok(()) => e.alert(Level::Info, "miner_updated", Some(what)),
                     Err(err) => e.alert(Level::Warning, "miner_update_failed", Some(err)),
                 }
@@ -55,6 +45,54 @@ pub(super) fn update_miners(engine: &Arc<Mutex<Engine>>) {
             }
         }
     }
+}
+
+/// Installed by Erebor, but not the build pinned in this app version.
+fn outdated(e: &Engine, kind: MinerKind) -> bool {
+    let pinned = install::manifest_for(kind);
+    let m = e.config.miner_for(kind);
+    m.verified
+        && m.path.is_some()
+        && m.version.as_deref() != Some(pinned.version.as_str())
+        && !e.config.demo_mode
+        && pinned.asset_for_platform().is_ok()
+}
+
+impl Engine {
+    /// Mine with a build just installed: from now on, restarting a miner of that kind that
+    /// is at work (one that never stops would otherwise never be updated).
+    pub(super) fn use_installed(
+        &mut self,
+        kind: MinerKind,
+        inst: install::Installed,
+    ) -> Result<(), String> {
+        *self.config.miner_for_mut(kind) = crate::config::MinerConfig {
+            path: Some(inst.path.to_string_lossy().into_owned()),
+            version: Some(inst.version),
+            sha256: Some(inst.sha256),
+            verified: true,
+        };
+        let saved = self.save_config();
+        if self.state == RunState::Running && self.coin.miner == kind {
+            self.restart_miner("miner_updated");
+        }
+        saved
+    }
+}
+
+/// Update now every miner that is behind, whatever the automatic setting; also while mining.
+pub fn spawn_updates(engine: Arc<Mutex<Engine>>) -> Result<(), String> {
+    let kinds: Vec<MinerKind> = {
+        let e = lock(&engine);
+        MinerKind::ALL
+            .into_iter()
+            .filter(|&k| outdated(&e, k))
+            .collect()
+    };
+    if kinds.is_empty() {
+        return Ok(());
+    }
+    install_many(engine, kinds)
 }
 
 /// Download, verify and install the pinned release of `kind`.
@@ -95,11 +133,12 @@ fn install_many(engine: Arc<Mutex<Engine>>, kinds: Vec<MinerKind>) -> Result<(),
         if e.job_running() {
             return Err("job_running".into());
         }
-        if e.is_active() {
-            return Err("stop_mining_first".into());
-        }
         for &kind in &kinds {
             install::manifest_for(kind).asset_for_platform()?;
+            // Only the file being run can't be written over: a newer build has its own folder.
+            if e.is_active() && e.coin.miner == kind && !outdated(&e, kind) {
+                return Err("stop_mining_first".into());
+            }
         }
         e.cancel_job.store(false, Ordering::Relaxed);
         (e.job.clone(), e.data_dir.join("miners"))
@@ -124,13 +163,7 @@ fn install_many(engine: Arc<Mutex<Engine>>, kinds: Vec<MinerKind>) -> Result<(),
             let mut e = lock(&engine);
             match res {
                 Ok(inst) => {
-                    *e.config.miner_for_mut(kind) = crate::config::MinerConfig {
-                        path: Some(inst.path.to_string_lossy().into_owned()),
-                        version: Some(inst.version),
-                        sha256: Some(inst.sha256),
-                        verified: true,
-                    };
-                    if let Err(err) = e.save_config() {
+                    if let Err(err) = e.use_installed(kind, inst) {
                         status.error = Some(err);
                     }
                     e.alert(Level::Info, "miner_installed", None);
@@ -204,6 +237,20 @@ pub fn spawn_benchmark(engine: Arc<Mutex<Engine>>) -> Result<(), String> {
             Ok(h) => {
                 status.value = Some(h);
                 let mut e = lock(&engine);
+                // What the processor drew over the test's last minute, where it says so.
+                let drawn: Vec<f64> = e
+                    .readings
+                    .iter()
+                    .rev()
+                    // A whole computer's figure comes once a minute: only the last is the test's.
+                    .take(if e.live.power_whole { 1 } else { 30 })
+                    .filter_map(|r| r.cpu_power)
+                    .collect();
+                if !drawn.is_empty() {
+                    let w = drawn.iter().sum::<f64>() / drawn.len() as f64;
+                    e.watts.entry(xmr().id.into()).or_insert(w);
+                    e.save_hashrates();
+                }
                 e.config.benchmark = Some(crate::config::BenchmarkResult {
                     hashrate: h,
                     threads_percent: threads,
@@ -220,7 +267,7 @@ pub fn spawn_benchmark(engine: Arc<Mutex<Engine>>) -> Result<(), String> {
     Ok(())
 }
 
-/// Background loops: engine tick every TICK, market data every 10 minutes.
+/// Background loops: engine tick every TICK, market data when due, balances, tariffs.
 pub fn spawn_loops(engine: Arc<Mutex<Engine>>) {
     let e2 = engine.clone();
     every(TICK, "tick", move || lock(&e2).tick());
@@ -233,9 +280,21 @@ pub fn spawn_loops(engine: Arc<Mutex<Engine>>) {
             lock(&e3).set_spot(r);
         }
     });
-    every(Duration::from_secs(600), "market", move || {
+    let e4 = engine.clone();
+    every(Duration::from_secs(10), "payouts", move || {
+        let due = lock(&e4).payouts_due();
+        for r in due {
+            let res = crate::payouts::fetch(&r);
+            lock(&e4).set_payout(r, res);
+        }
+        lock(&e4).check_payouts();
+    });
+    every(Duration::from_secs(5), "market", move || {
         let (base, demo) = {
             let e = lock(&engine);
+            if !e.market_due() {
+                return;
+            }
             (e.market_api_base(), e.config.demo_mode)
         };
         if demo {
@@ -258,10 +317,7 @@ pub fn spawn_loops(engine: Arc<Mutex<Engine>>) {
                         price_btc: 0.0026,
                         pool_fee_percent: 1.0,
                     }],
-                    Some(BtcPrice {
-                        eur: 58_000.0,
-                        usd: 62_000.0,
-                    }),
+                    BtcPrice::demo(),
                 )),
             );
         } else {
@@ -271,6 +327,9 @@ pub fn spawn_loops(engine: Arc<Mutex<Engine>>) {
             let t = coins::fetch_gpu_table();
             {
                 let mut e = lock(&engine);
+                if e.config.demo_mode {
+                    return; // turned on meanwhile: real prices stay out of it
+                }
                 e.set_market(n, p, c);
                 if let Some(t) = t {
                     e.set_gpu_table(&t);

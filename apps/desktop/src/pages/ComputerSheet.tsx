@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -11,11 +11,7 @@ import { KIND_ICON, watts } from "../components/fleet";
 import { useShown } from "../components/Layout";
 import { LiveConfig, useLiveConfig } from "../components/LiveConfig";
 import { blurField, CloseButton, OverlayWindow, ROUND } from "../components/OverlayWindow";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "../components/shadcn/collapsible";
+import { Collapsible, CollapsibleContent } from "../components/shadcn/collapsible";
 import { DialogTitle } from "../components/shadcn/dialog";
 import { cx } from "../components/ui";
 import { hashrate, mainChip } from "../lib/format";
@@ -25,14 +21,14 @@ import { useApp, useAppPick, useOwnMines, type ComputerPage } from "../lib/store
 import Computer from "./Computer";
 import ComputerSettings, { Advanced } from "./ComputerSettings";
 import Energy from "./Energy";
-import Notifications from "./Notifications";
 import Payouts from "./Payouts";
 import Schedule from "./Schedule";
 
 /**
  * A computer, opened over the place it was opened from: everything about it in one window,
  * like the app's settings. `page`: the part to show first. What Home's panel sets (coin,
- * power, rules) is not repeated here.
+ * power, rules) is not repeated here. What is rarely touched is behind "Advanced", which
+ * slides over the rest.
  */
 export function ComputerSheet({ page }: { page: ComputerPage }) {
   const t = useT();
@@ -43,6 +39,8 @@ export function ComputerSheet({ page }: { page: ComputerPage }) {
   const asking = useRef(() => false);
   // Which way the arrows went: the next computer comes in from that side.
   const [way, setWay] = useState<"next" | "prev" | null>(null);
+  const [advanced, setAdvanced] = useState(page === "advanced");
+  useEffect(() => setAdvanced(page === "advanced"), [page]);
   const settled = () => {
     // A field being typed in is saved first; if that asks something, stay for the answer.
     blurField();
@@ -51,16 +49,21 @@ export function ComputerSheet({ page }: { page: ComputerPage }) {
   const close = () => settled() && setPage(place);
   const slide = way ? `sheet-${way}` : undefined;
   return (
-    <OverlayWindow onLeave={close}>
+    // Escape goes back one step; a click outside closes it all.
+    <OverlayWindow
+      onLeave={(all) => (advanced && !all ? settled() && setAdvanced(false) : close())}
+    >
       <Header
         name={name}
         slide={slide}
+        advanced={advanced}
+        onAdvanced={() => settled() && setAdvanced(!advanced)}
         onStep={(by) => settled() && (setWay(by > 0 ? "next" : "prev"), true)}
         onClose={close}
       />
       {ready && (
         <LiveConfig key={target ?? "local"}>
-          <Body page={page} slide={slide} asking={asking} />
+          <Body page={page} advanced={advanced} slide={slide} asking={asking} />
         </LiveConfig>
       )}
     </OverlayWindow>
@@ -69,10 +72,12 @@ export function ComputerSheet({ page }: { page: ComputerPage }) {
 
 function Body({
   page,
+  advanced,
   slide,
   asking,
 }: {
   page: ComputerPage;
+  advanced: boolean;
   slide?: string;
   asking: RefObject<() => boolean>;
 }) {
@@ -85,7 +90,7 @@ function Body({
   // On the element itself: the window's content is mounted after this component's effects.
   const show = useCallback(
     (el: HTMLElement | null) => {
-      if (page !== "overview")
+      if (page !== "overview" && page !== "advanced")
         el?.querySelector(`[data-part="${page}"]`)?.scrollIntoView?.({ block: "start" });
     },
     [page],
@@ -96,39 +101,34 @@ function Body({
     </div>
   );
   return (
-    <div
-      ref={show}
-      className={cx("min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-7", slide)}
-    >
-      <div key={live.round} className="grid items-start gap-x-6 gap-y-7 md:grid-cols-2">
-        <div className="min-w-0 space-y-7">
-          {part("energy", Energy)}
-          {part("payouts", Payouts)}
-          {part("notifications", Notifications)}
-        </div>
-        <div className="min-w-0 space-y-7">
-          {part("schedule", Schedule)}
-          {part("computer", Computer)}
-          {part("computerSettings", ComputerSettings)}
+    <div className={cx("relative min-h-0 flex-1 overflow-hidden", slide)}>
+      {/* Stays where it was scrolled while the advanced part covers it. */}
+      <div
+        ref={show}
+        inert={advanced}
+        className={cx(
+          "h-full overflow-y-auto overscroll-contain px-6 pb-7 transition-[translate,opacity] duration-300 ease-[var(--ease)]",
+          advanced && "-translate-x-10 opacity-0",
+        )}
+      >
+        <div key={live.round} className="grid items-start gap-x-6 gap-y-7 md:grid-cols-2">
+          <div className="min-w-0 space-y-7">
+            {part("energy", Energy)}
+            {part("payouts", Payouts)}
+          </div>
+          <div className="min-w-0 space-y-7">
+            {part("schedule", Schedule)}
+            {part("computer", Computer)}
+            {part("computerSettings", ComputerSettings)}
+          </div>
         </div>
       </div>
-      <Collapsible
-        data-part="advanced"
-        defaultOpen={page === "advanced"}
-        className="group/more mt-7 rounded-2xl border border-line bg-bg"
-      >
-        <CollapsibleTrigger className="flex min-h-16 w-full items-center justify-between gap-4 rounded-2xl px-4 text-left transition-colors hover:bg-fill">
-          <span>
-            <span className="block text-[15px] font-semibold">{t("section.advanced")}</span>
-            <span className="block text-sm text-muted">{t("section.advanced.hint")}</span>
-          </span>
-          <ChevronDown
-            className="size-4 shrink-0 text-muted transition-transform duration-200 group-data-[state=open]/more:rotate-180"
-            aria-hidden
-          />
-        </CollapsibleTrigger>
-        {/* Inside the same box, so it reads as part of it. */}
-        <CollapsibleContent className="page-in border-t border-line p-4">
+      <Collapsible open={advanced}>
+        <CollapsibleContent
+          data-part="advanced"
+          className="push absolute inset-0 overflow-y-auto overscroll-contain px-6 pb-7"
+        >
+          <h3 className="sr-only">{t("section.advanced")}</h3>
           <Advanced />
         </CollapsibleContent>
       </Collapsible>
@@ -139,11 +139,15 @@ function Body({
 function Header({
   name,
   slide,
+  advanced,
+  onAdvanced,
   onStep,
   onClose,
 }: {
   name: string;
   slide?: string;
+  advanced: boolean;
+  onAdvanced: () => void;
   /** Whether it may leave this computer now. */
   onStep: (by: number) => boolean;
   onClose: () => void;
@@ -195,6 +199,42 @@ function Header({
           ))}
         </dl>
       </div>
+      <button
+        type="button"
+        aria-expanded={advanced}
+        aria-label={t(advanced ? "section.advanced.back" : "section.advanced")}
+        onClick={onAdvanced}
+        className={cx(
+          "press flex h-11 shrink-0 items-center gap-2 rounded-full pr-4 pl-3 text-sm font-medium transition-colors hover:bg-fill hover:text-fg",
+          advanced ? "bg-fill text-fg" : "text-muted",
+        )}
+      >
+        {/* The two icons turn into each other, in the same place. */}
+        <span aria-hidden className="grid size-5 place-items-center [&>svg]:[grid-area:1/1]">
+          <SlidersHorizontal
+            className={cx(
+              "size-[18px] transition-[rotate,scale,opacity] duration-300 ease-[var(--ease)]",
+              advanced && "-rotate-90 scale-50 opacity-0",
+            )}
+            strokeWidth={1.8}
+          />
+          <ChevronLeft
+            className={cx(
+              "size-5 transition-[rotate,scale,opacity] duration-300 ease-[var(--ease)]",
+              !advanced && "rotate-90 scale-50 opacity-0",
+            )}
+          />
+        </span>
+        {/* Both labels take the room, so the figures beside never move. */}
+        <span aria-hidden className="grid text-left [&>span]:[grid-area:1/1]">
+          <span className={cx("transition-opacity duration-200", advanced && "opacity-0")}>
+            {t("section.advanced")}
+          </span>
+          <span className={cx("transition-opacity duration-200", !advanced && "opacity-0")}>
+            {t("section.advanced.back")}
+          </span>
+        </span>
+      </button>
       {all.length > 1 && i >= 0 && (
         <div className="flex">
           <button

@@ -1,162 +1,18 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import {
-  Copy,
-  Download,
-  ExternalLink,
-  FolderOpen,
-  RotateCw,
-  ShieldAlert,
-  ShieldCheck,
-} from "lucide-react";
+import { Copy, Download, FolderOpen, RotateCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-  api,
-  errorText,
-  openExternal,
-  type AntivirusInfo,
-  type AppConfig,
-  type MinerKind,
-  type PoolInfo,
-} from "../lib/api";
+import { api, type AntivirusInfo, type MinerKind } from "../lib/api";
 import { hashrate } from "../lib/format";
-import { toastError, translateError, useLang, useT } from "../lib/i18n";
+import { toastError, translateError, useT } from "../lib/i18n";
 import { useApp, useRemote, useAppPick } from "../lib/store";
-import { Badge, Button, Field, Input, Notice, Progress, Tip, Toggle } from "./ui";
+import { Badge, Button, Notice, Progress, Tip } from "./ui";
 
 /** Kryptex sign-in: after login it shows the account's real BTC balance. */
 export const KRYPTEX_LOGIN = "https://www.kryptex.com/login";
 
-/** Erebor's BTC figure is an estimate from the work done; the real one is on Kryptex. */
-export function RealBalanceLink() {
-  const t = useT();
-  return (
-    <button
-      type="button"
-      onClick={() => openExternal(KRYPTEX_LOGIN)}
-      className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
-    >
-      {t("wallet.realBalance")} <ExternalLink className="size-3.5" />
-    </button>
-  );
-}
-
-/** Pool selection: curated catalog or custom host/port/TLS (the PC name is in Settings). */
-export function PoolForm({
-  pool,
-  onChange,
-}: {
-  pool: AppConfig["pool"];
-  onChange: (p: AppConfig["pool"]) => void;
-}) {
-  const t = useT();
-  const [catalog, setCatalog] = useState<PoolInfo[]>([]);
-  const [check, setCheck] = useState<{ ok: boolean; msg: string } | null>(null);
-  const [checking, setChecking] = useState(false);
-  const lang = useLang();
-  useEffect(() => {
-    api
-      .poolCatalog()
-      .then(setCatalog)
-      .catch(() => setCatalog([]));
-  }, []);
-  const custom = pool.id === "custom";
-  const pick = (id: string) => {
-    const p = catalog.find((c) => c.id === id);
-    onChange(
-      p ? { ...pool, id: p.id, host: p.host, port: p.port, tls: p.tls } : { ...pool, id: "custom" },
-    );
-    setCheck(null);
-  };
-  const runCheck = async () => {
-    setChecking(true);
-    try {
-      const ms = await api.checkPool(pool.host.trim(), pool.port);
-      setCheck({ ok: true, msg: t("onb.pool.ok", { ms }) });
-    } catch (e) {
-      setCheck({ ok: false, msg: translateError(lang, errorText(e)) });
-    } finally {
-      setChecking(false);
-    }
-  };
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-2 sm:grid-cols-2">
-        {catalog.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => pick(p.id)}
-            aria-pressed={pool.id === p.id}
-            className={`rounded-lg border p-3 text-left transition-colors ${pool.id === p.id ? "border-accent bg-accent-soft" : "border-line hover:border-faint"}`}
-          >
-            <div className="text-sm font-medium">{p.name}</div>
-            <div className="mt-0.5 text-xs text-faint">
-              {p.host}:{p.port}
-              {p.tls ? " · TLS" : ""}
-            </div>
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => pick("custom")}
-          aria-pressed={custom}
-          className={`rounded-lg border p-3 text-left transition-colors ${custom ? "border-accent bg-accent-soft" : "border-line hover:border-faint"}`}
-        >
-          <div className="text-sm font-medium">{t("onb.pool.custom")}</div>
-          <div className="mt-0.5 text-xs text-faint">host:port</div>
-        </button>
-      </div>
-      {custom && (
-        <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
-          <Field label={t("onb.pool.host")}>
-            <Input
-              value={pool.host}
-              onChange={(e) => onChange({ ...pool, host: e.target.value.trim() })}
-              placeholder="pool.example.org"
-              spellCheck={false}
-            />
-          </Field>
-          <Field label={t("onb.pool.port")}>
-            <Input
-              type="number"
-              min={1}
-              max={65535}
-              value={pool.port || ""}
-              onChange={(e) =>
-                onChange({
-                  ...pool,
-                  port: Math.max(0, Math.min(65535, Number(e.target.value) || 0)),
-                })
-              }
-            />
-          </Field>
-        </div>
-      )}
-      {custom && (
-        <Toggle
-          checked={pool.tls}
-          onChange={(tls) => onChange({ ...pool, tls })}
-          label={t("onb.pool.tls")}
-        />
-      )}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={runCheck} loading={checking} disabled={!pool.host || !pool.port}>
-          {t("onb.pool.check")}
-        </Button>
-        {check && (
-          <span className={`text-xs ${check.ok ? "text-accent" : "text-danger"}`} role="status">
-            {check.msg}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export function JobProgress() {
   const t = useT();
   const job = useApp((s) => s.status?.job);
-  const lang = useLang();
   if (!job) return null;
   return (
     <div className="space-y-2 rounded-lg border border-line bg-bg p-3" aria-live="polite">
@@ -175,7 +31,7 @@ export function JobProgress() {
         value={Math.max(3, Math.round(job.progress * 100))}
         className="bar-live h-1.5 bg-surface-3"
       />
-      {job.error && <p className="text-xs text-danger">{translateError(lang, job.error)}</p>}
+      {job.error && <p className="text-xs text-danger">{translateError(job.error)}</p>}
       {!job.done && (
         <Button variant="ghost" onClick={() => api.cancelJob()} disabled={job.kind === "install"}>
           {t("job.cancel")}

@@ -298,7 +298,10 @@ pub fn issue(r: &DeviceRow) -> Option<(String, bool)> {
     let text = match i.code.as_str() {
         "hot" => format!("hot {}", fmt::temp(v.map(|t| t as f32))),
         "rejected" => format!("rejects {:.1}%", v.unwrap_or(0.0)),
-        "loss" => format!("loss {:.2} {}/day", v.unwrap_or(0.0), r.currency),
+        "loss" => format!(
+            "loss {}/day",
+            erebor_core::coins::money(v.unwrap_or(0.0), &r.currency)
+        ),
         "mining_error" => "miner error".into(),
         "conn" => "not connected".into(),
         c => c.replace('_', " "),

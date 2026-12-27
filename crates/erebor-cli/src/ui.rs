@@ -60,6 +60,10 @@ pub const MAIN: &[(&str, &str)] = &[
         "Is it mining, how fast, what it earns · --all: every device",
     ),
     (
+        "estimate",
+        "What this computer can earn a month (nothing to set up)",
+    ),
+    (
         "start",
         "Start mining (it goes on after you close the terminal)",
     ),
@@ -76,6 +80,7 @@ pub const MAIN: &[(&str, &str)] = &[
     ("coins", "What this computer can mine · coins set <ID|auto>"),
     ("power", "How hard to work: eco, balanced or max"),
     ("wallet", "Where your earnings are paid"),
+    ("payout", "How far the next payout is"),
     (
         "agent setup",
         "Let another Erebor manage this computer (pairing code)",

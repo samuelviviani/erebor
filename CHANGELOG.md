@@ -4,6 +4,48 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-27
+
+What a computer can earn is now the first thing Erebor says, and Earnings shows how far the next payout is.
+
+- The first screen answers "What can your computer really earn?" before asking for a wallet or installing anything: the net of a month at today's market, large, with the electricity price and the hours a day beside it. A loss is shown as a loss, a few cents as a few cents. Every figure says whether it is measured or typical for the model, that the draw is the graphics card's and not the whole computer's, and up to what price per kWh it pays. What nobody knows (a new card, no price, no market data) is said, never counted as zero.
+- The same estimate stays in a computer's window, under Electricity, and gets more accurate as the computer mines. In the terminal: `erebor estimate`, also before any setup; `erebor onboard` shows it first.
+- For a computer that stays on only to mine, the watts of the rest of it can be added: they count in every cost.
+- Earnings has the next payout: balance, minimum, what is missing and about when. unMineable, 2Miners, MoneroOcean, SupportXMR and own wallets on Kryptex give the real balance. A Kryptex account, HeroMiners and WoolyPooly don't: there it is Erebor's estimate, called that, and the balance read on their site can be typed in. Computers paid to the same wallet are never counted twice. In the terminal: `erebor payout`.
+- A notification when the minimum is reached, and another one when the pool says it sent a payment.
+- Earnings says what was earned in all under the month's figure, and draws the month as a line, a point a day, instead of bars.
+- In a computer's window Advanced is a small button at the top instead of a row at the bottom: its options slide in, and Escape goes back.
+- A second click on a computer's line on Home unfolds under it the live charts of what it mines with, graphics card or processor (load, temperature, draw, speed), instead of opening its window. The window keeps the limits and no longer has the charts.
+- What needs attention, under the page, and the bell are about every computer together, not only the picked one: also problems from before the app was opened, and a computer found offline. More than three open with a click.
+- A computer set to only manage the others no longer shows a code to be added elsewhere: "Show my code" appears once it mines. Mining here is turned on from Add a computer and stopped from the computer's own window: the app's settings are only about the app.
+- The small chart in Home's panel is the live hashrate of the last 5 minutes, on a scale where a drop shows, instead of the day's average.
+- Good news is said under the page too, for every computer: a graphics card earning what it should, a coin that earns more, the best power limit found, a payout reached or sent. They leave the panel on the right.
+- 43 currencies instead of two, for the electricity bill and for every amount. Past costs follow when the bill's currency changes, and dynamic tariffs work outside the euro.
+- The setup is two screens: what the computer can earn, and where earnings go. The mining programs install themselves on Home, and the first Start explains the coin, the power level and the rules right where they are.
+- MacBooks: Erebor reads what the whole computer draws, so electricity is measured there too. Where nothing says it, the first screen asks for the watts right beside the price.
+- In the setup the main button is always the last one, in the same place.
+- Miner updates: a computer that mines all day now restarts on the new version by itself, instead of waiting for a stop that never came. Advanced has "Check now" and "Update now", which work while mining too.
+- Advanced is shorter: each miner says what it mines, the Monero pool is one choice, checked at once. The benchmark is only in the estimate, and exporting the settings as JSON is gone.
+- The miner's log opens from its session in Earnings, live or after it ended (the last 50 sessions keep theirs), with the problems in evidence.
+- An app that only manages other computers and has none yet shows only that: how to add the first one, with the field for its code right there.
+- "Erase and start over" is in the app's settings, and says what goes and what stays before doing it. Warning thresholds and Telegram are no longer in a computer's window: what was set stays, and `erebor config set` changes it.
+- Adding a computer is one step: type or paste its code and it pairs by itself, with nothing else to press.
+- The December snow falls behind the figures, fainter, and on Earnings too.
+- The menu bar panel is new: solid, in the app's own theme, with "Open Erebor" at the top and what matters in one card. Start and stop, a break, the power level and the two rules are right there. Another computer unfolds under its line with its temperature against the limit, speed and draw, and is started or stopped from there.
+- A computer with a graphics card and graphics built into its processor shows the card's hashrate and its chart again. The built-in graphics, which don't mine, are one small line.
+- The menu bar icon is a solid pickaxe, the logo's, instead of two thin strokes.
+- macOS: a right click on the menu bar icon only offers to quit Erebor; everything else is in the panel.
+- macOS: "Hide from the Dock" in the settings keeps Erebor in the menu bar only, also with its window open.
+- macOS: with its window closed Erebor leaves the Dock and goes on from the menu bar.
+- Fixed: with two screens of different scale the menu bar panel opened in the middle of the screen instead of under its icon.
+- The first screen no longer offers the demo: it is turned on in the app's settings.
+- The December snow looks like a cartoon's: round flakes of every size that sway as they fall, and now and then a crystal.
+- Erebor speaks English only: Italian is gone. Settings and history stay.
+- Fixed: a coin's pool fee was Kryptex's even when it was mined on another pool.
+- Fixed: market data that could not be refreshed looked new. It keeps its real time, and Erebor tries again after a minute instead of ten.
+- Fixed: leaving demo mode kept its simulated prices until the next refresh.
+- Without a power sensor the electricity of a graphics card is now estimated from its model, and marked as an estimate, instead of left out.
+
 ## [1.0.2] - 2026-12-24
 
 Erebor is now for one thing: earning crypto with the graphics card of the computers you own. Nothing you use changes.

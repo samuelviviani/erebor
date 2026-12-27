@@ -830,6 +830,7 @@ fn figures(s: &Snapshot, cfg: &AppConfig) -> (Vec<Figure>, Line<'static>) {
         "day when mining"
     };
     let mut figures = vec![];
+    let cash = erebor_core::coins::money;
     let mut money = vec![];
     if let Some(value) = e.value_per_day {
         let (number, unit, color) = match e.net_per_day {
@@ -844,10 +845,10 @@ fn figures(s: &Snapshot, cfg: &AppConfig) -> (Vec<Figure>, Line<'static>) {
             color,
         });
         if e.net_per_day.is_some() {
-            money.push(format!("{value:.2} {}/day earned", e.currency));
+            money.push(format!("{}/day earned", cash(value, &e.currency)));
         }
         money.push(match e.energy_cost_per_day {
-            Some(c) => format!("{c:.2} electricity"),
+            Some(c) => format!("{} electricity", cash(c, &e.currency)),
             None if cfg.energy.price_per_kwh.is_none() => "no kWh price set".into(),
             None => "electricity n/a".into(),
         });

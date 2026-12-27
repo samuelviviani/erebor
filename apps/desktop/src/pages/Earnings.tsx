@@ -1,23 +1,34 @@
-import { Download } from "lucide-react";
+import { ChevronRight, Download } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Area, AreaChart, XAxis, YAxis } from "recharts";
 import { CoinIcon } from "../components/CoinIcon";
 import { HeroMoney } from "../components/Currency";
 import { niceStep, useFleetPolling } from "../components/fleet";
 import { Split } from "../components/Layout";
+import { NoComputers } from "../components/NoComputers";
+import { NextPayouts } from "../components/NextPayout";
 import { payoutMode } from "../components/PayoutChoice";
-import { RealBalanceLink } from "../components/shared";
+import { SessionLog, type Session } from "../components/SessionLog";
+import { ChartContainer } from "../components/shadcn/chart";
 import { cx, Select } from "../components/ui";
 import { api, on, type AppConfig, type DeviceRow, type StatsReport, type Status } from "../lib/api";
 import { useMoney } from "../lib/currency";
-import { dateTime, duration } from "../lib/format";
+import { dateTime, decimals, duration } from "../lib/format";
 import { toastError, useLocale, useT } from "../lib/i18n";
-import { useAppPick, useOwnMines, useRemote } from "../lib/store";
+import { useAppPick, useNoComputers, useOwnMines, useRemote } from "../lib/store";
+import { together } from "../lib/together";
 import { everyVisible } from "../lib/visible";
 
 const DAY = 86_400;
 /** `get_stats` gives 60 buckets: 60 days ending at a midnight are one bucket a day. */
 const SPAN = 60 * DAY;
 const MONTHS = 12;
+/** How long the page waits for every computer before showing the ones that answered (ms). */
+const WAIT = 4000;
+/** The most `get_stats` sums at once. */
+const YEAR = 366 * DAY;
+/** Erebor's first month: nothing was mined with it before. */
+const FIRST = new Date(2026, 10, 1).getTime() / 1000;
 
 /** Midnight at the start of a day, unix seconds; day 0 and 32 roll over like `Date`. */
 const at = (year: number, month: number, day: number) =>
@@ -81,6 +92,13 @@ async function readMonth(id: string, first: number, end: number): Promise<Month>
   };
 }
 
+/** Everything a computer mined since the first day. */
+async function readAll(id: string): Promise<Sum> {
+  const ends: number[] = [];
+  for (let to = Math.ceil(Date.now() / 1000); to > FIRST; to -= YEAR) ends.push(to);
+  return sumOf((await Promise.all(ends.map((to) => on.stats(id, YEAR, to)))).map(worth));
+}
+
 /**
  * What mining really left, day by day, on every computer. Everything comes from the
  * engines' own samples; nothing is sent anywhere.
@@ -90,6 +108,7 @@ export default function Earnings() {
   const locale = useLocale();
   useFleetPolling();
   const ownMines = useOwnMines();
+  const none = useNoComputers();
   const { fleet: data, toast } = useAppPick("fleet", "toast");
   const rows = useMemo(
     () => (data?.devices ?? []).filter((d) => d.id !== "local" || ownMines),
@@ -100,28 +119,49 @@ export default function Earnings() {
   const today = new Date();
   const [back, setBack] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
-  const [months, setMonths] = useState<Record<string, Month>>({});
+  // With the month they are of: the one before never shows under the new name.
+  const [read, setRead] = useState<{ of: string; months: Record<string, Month> } | null>(null);
+  const [ever, setEver] = useState<Record<string, Sum>>({});
   const [states, setStates] = useState<Record<string, Paid>>({});
   const month = new Date(today.getFullYear(), today.getMonth() - back, 1);
   const [y, m] = [month.getFullYear(), month.getMonth()];
   const last = new Date(y, m + 1, 0).getDate();
   const day = Math.min(last, picked ?? (back === 0 ? today.getDate() : last));
   const key = up.map((r) => r.id).join("|");
+  const of = `${y}-${m}`;
 
   useEffect(() => {
     let alive = true;
-    setMonths({});
-    const load = () => {
-      for (const r of up) {
-        readMonth(r.id, at(y, m, 1), at(y, m + 1, 1))
-          .then((v) => alive && setMonths((all) => ({ ...all, [r.id]: v })))
-          .catch(() => {});
-        Promise.all([on.status(r.id), on.config(r.id)])
-          .then(([status, config]) => ({ status, config }))
-          .then((v) => alive && setStates((all) => ({ ...all, [r.id]: v })))
-          .catch(() => {});
-      }
-    };
+    const load = () =>
+      together(
+        up.map(async (r) => {
+          // With its settings: they say which currency its figures are in.
+          const [v, paid] = await Promise.all([
+            readMonth(r.id, at(y, m, 1), at(y, m + 1, 1)),
+            Promise.all([on.status(r.id), on.config(r.id)]).catch(() => null),
+          ]);
+          return { id: r.id, v, paid };
+        }),
+        WAIT,
+        (got) => {
+          if (!alive) return;
+          setStates((all) => ({
+            ...all,
+            ...Object.fromEntries(
+              got.flatMap(({ id, paid }) =>
+                paid ? [[id, { status: paid[0], config: paid[1] }]] : [],
+              ),
+            ),
+          }));
+          setRead((old) => ({
+            of,
+            months: {
+              ...(old?.of === of ? old.months : {}),
+              ...Object.fromEntries(got.map(({ id, v }) => [id, v])),
+            },
+          }));
+        },
+      );
     load();
     const stop = everyVisible(load, 120_000);
     return () => {
@@ -129,6 +169,21 @@ export default function Earnings() {
       stop();
     };
   }, [key, y, m]);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      together(
+        up.map(async (r) => [r.id, await readAll(r.id)] as const),
+        WAIT,
+        (got) => alive && setEver((all) => ({ ...all, ...Object.fromEntries(got) })),
+      );
+    load();
+    const stop = everyVisible(load, 120_000);
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [key]);
 
   /** A computer's figures, from the currency it counts in to the one shown. */
   const shown = (id: string, x: Sum): Sum => {
@@ -136,8 +191,13 @@ export default function Earnings() {
       states[id]?.config.energy.currency ?? rows.find((r) => r.id === id)?.currency ?? cur;
     return { revenue: to(x.revenue, from) ?? 0, cost: to(x.cost, from) ?? 0 };
   };
+  // Only the computers that answer now: one that went away takes its figures with it.
+  const here = <T,>(list: Record<string, T>) =>
+    Object.fromEntries(Object.entries(list).filter(([id]) => up.some((r) => r.id === id)));
+  const months = here(read?.of === of ? read.months : {});
   const all = Object.values(months);
   const total = sumOf(Object.entries(months).map(([id, x]) => shown(id, x.total)));
+  const inAll = sumOf(Object.entries(here(ever)).map(([id, x]) => shown(id, x)));
   const priced = all.some((x) => x.priced);
   const bars = Array.from({ length: last }, (_, i) =>
     Object.entries(months).reduce((s, [id, x]) => {
@@ -162,6 +222,7 @@ export default function Earnings() {
     }
   };
 
+  if (none) return <NoComputers />;
   return (
     <Split
       asideLabel={t("month.pickedDay")}
@@ -185,6 +246,10 @@ export default function Earnings() {
             {rows.length > 1 && ` · ${t("month.everyComputer")}`}
           </h1>
           <HeroMoney value={all.length ? total.revenue - total.cost : null} />
+          <p className="num mt-1 min-h-5 text-sm text-muted">
+            {Object.keys(ever).length > 0 &&
+              t("month.ever", { v: signed(inAll.revenue - inAll.cost) })}
+          </p>
         </div>
         <div className="flex items-center gap-2.5 pb-1">
           <Select
@@ -214,7 +279,9 @@ export default function Earnings() {
         </div>
       </div>
 
-      <Bars
+      <Days
+        key={of}
+        ready={all.length > 0}
         values={bars}
         picked={day}
         until={back === 0 ? today.getDate() : last}
@@ -229,14 +296,16 @@ export default function Earnings() {
         <p className="px-3 text-muted">{t("earn.empty")}</p>
       )}
 
+      <NextPayouts ids={up.map((x) => x.id)} />
       <Mined paid={up.flatMap((x) => states[x.id] ?? [])} />
       <Sessions rows={up} />
     </Split>
   );
 }
 
-/** One bar a day; the picked one in blue. Days that lost money hang below the line. */
-function Bars({
+/** The month as a line, a point a day; the picked one marked. Days that lost money dip below zero. */
+function Days({
+  ready,
   values,
   picked,
   until,
@@ -245,6 +314,8 @@ function Bars({
   label,
   onPick,
 }: {
+  /** The figures are in: until then only the days, so the line is drawn once and for good. */
+  ready: boolean;
   values: number[];
   picked: number;
   /** The last day there is something to pick (today, in this month). */
@@ -264,6 +335,7 @@ function Bars({
     { length: Math.round((max - min) / step) + 1 },
     (_, i) => min + i * step,
   );
+  const points = values.slice(0, until).map((v, i) => ({ d: i + 1, v }));
   return (
     <div className="px-3">
       <div className="relative h-[clamp(180px,32vh,300px)]">
@@ -274,43 +346,90 @@ function Bars({
             className="absolute inset-x-0 border-t border-line"
             style={{ top: `${y(v)}%` }}
           >
-            {Math.abs(v) > 1e-9 && (
+            {ready && Math.abs(v) > 1e-9 && (
               <span className="num absolute top-1 left-0 text-xs text-muted">{axis(v)}</span>
             )}
           </div>
         ))}
-        <div className="absolute inset-0 left-14 flex gap-[3px] lg:gap-1.5">
-          {values.map((v, i) => {
-            const d = i + 1;
-            const on = d === picked;
-            return (
-              <button
-                key={d}
-                type="button"
-                disabled={d > until}
-                aria-pressed={on}
-                aria-label={`${label(d)}: ${fmt(v)}`}
-                title={d > until ? undefined : `${label(d)}: ${fmt(v)}`}
-                onClick={() => onPick(d)}
-                className="group/bar relative h-full min-w-0 flex-1"
+        <div className="absolute inset-0 left-14">
+          {ready && (
+            <ChartContainer
+              config={{ v: { color: "var(--accent-solid)" } }}
+              className="draw-x absolute inset-0 aspect-auto size-full"
+              aria-hidden
+            >
+              <AreaChart
+                data={points}
+                margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
+                accessibilityLayer={false}
               >
-                <span
-                  className={cx(
-                    "absolute inset-x-0 transition-[background-color,top,height] duration-300 ease-[var(--ease)]",
-                    v < 0 ? "rounded-b-[4px]" : "rounded-t-[4px]",
-                    on ? "bg-accent-solid" : "bg-bar group-hover/bar:bg-faint",
-                  )}
-                  style={{
-                    top: `${y(Math.max(v, 0))}%`,
-                    height: `${Math.max(Math.abs(y(v) - y(0)), v ? 0.8 : 0)}%`,
-                  }}
+                <defs>
+                  <linearGradient id="days-fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stopColor="var(--color-v)" stopOpacity={0.32} />
+                    <stop offset="1" stopColor="var(--color-v)" stopOpacity={0.03} />
+                  </linearGradient>
+                </defs>
+                {/* Every day takes the same width, its point in the middle: like the buttons over it. */}
+                <XAxis hide type="number" dataKey="d" domain={[0.5, values.length + 0.5]} />
+                <YAxis hide type="number" domain={[min, max]} />
+                <Area
+                  dataKey="v"
+                  type="monotone"
+                  baseValue={0}
+                  stroke="var(--color-v)"
+                  strokeWidth={2.25}
+                  strokeLinecap="round"
+                  fill="url(#days-fill)"
+                  isAnimationActive={false}
+                  dot={false}
+                  activeDot={false}
                 />
-              </button>
-            );
-          })}
+              </AreaChart>
+            </ChartContainer>
+          )}
+          <div className="absolute inset-0 flex">
+            {values.map((v, i) => {
+              const d = i + 1;
+              const on = d === picked;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  disabled={!ready || d > until}
+                  aria-pressed={on}
+                  aria-label={`${label(d)}: ${fmt(v)}`}
+                  title={d > until ? undefined : `${label(d)}: ${fmt(v)}`}
+                  onClick={() => onPick(d)}
+                  className="group/day relative h-full min-w-0 flex-1"
+                >
+                  {ready && d <= until && (
+                    <>
+                      <span
+                        className={cx(
+                          "absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-opacity",
+                          on
+                            ? "bg-accent-solid/50"
+                            : "bg-line-strong opacity-0 group-hover/day:opacity-100",
+                        )}
+                      />
+                      <span
+                        className={cx(
+                          "absolute left-1/2 size-3 -translate-1/2 rounded-full border-2 border-bg transition-[opacity,scale] duration-200",
+                          on
+                            ? "bg-accent-solid"
+                            : "scale-75 bg-fg opacity-0 group-hover/day:opacity-100",
+                        )}
+                        style={{ top: `${y(v)}%` }}
+                      />
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
-      <div aria-hidden className="num mt-2 ml-14 flex gap-[3px] text-xs text-muted lg:gap-1.5">
+      <div aria-hidden className="num mt-2 ml-14 flex text-xs text-muted">
         {values.map((_, i) => (
           <span
             key={i}
@@ -347,7 +466,7 @@ function DayPanel({
 }) {
   const t = useT();
   const locale = useLocale();
-  const { money } = useMoney();
+  const { cur, money } = useMoney();
   const [got, setGot] = useState<Record<string, StatsReport>>({});
   useEffect(() => {
     let alive = true;
@@ -362,7 +481,10 @@ function DayPanel({
   }, [start, end]);
   const n = (v: number) =>
     v
-      .toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      .toLocaleString(locale, {
+        minimumFractionDigits: decimals(cur),
+        maximumFractionDigits: decimals(cur),
+      })
       .replace("-", "−");
   const { revenue, cost } = sumOf(Object.entries(got).map(([id, r]) => shown(id, worth(r))));
   const cell = "num py-3 pl-2 text-right";
@@ -437,7 +559,7 @@ function DayPanel({
 /** Coins mined so far and where they go. The balance itself is the pool's to say. */
 function Mined({ paid }: { paid: Paid[] }) {
   const t = useT();
-  const { cur, money } = useMoney();
+  const { money } = useMoney();
   const locale = useLocale();
   // Per coin: how much on every computer together, and every place it goes to.
   const amounts = new Map<string, { amount: number; to: Set<string> }>();
@@ -459,16 +581,13 @@ function Mined({ paid }: { paid: Paid[] }) {
   const paysBtc = inBtc.length > 0;
   const kryptex = inBtc.some(({ config: c }) => payoutMode(c.wallet) === "kryptex");
   const btc = inBtc.reduce((s, x) => s + (x.status.minedBtc ?? 0), 0);
-  const price = paid[0]?.status.market.btc?.[cur === "USD" ? "usd" : "eur"];
+  const price = paid[0]?.status.market.btc?.eur;
   if (!amounts.size && !paysBtc) return null;
   return (
     <section aria-labelledby="mined" className="px-3">
-      <div className="mb-3.5 flex items-baseline justify-between gap-4">
-        <h2 id="mined" className="text-lg font-semibold">
-          {t("month.mined")}
-        </h2>
-        {kryptex && <RealBalanceLink />}
-      </div>
+      <h2 id="mined" className="mb-3.5 text-lg font-semibold">
+        {t("month.mined")}
+      </h2>
       <ul className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-x-6 gap-y-4">
         {paysBtc && (
           <li className="flex items-center gap-3">
@@ -478,7 +597,7 @@ function Mined({ paid }: { paid: Paid[] }) {
                 {btc.toLocaleString(locale, { minimumFractionDigits: 8, maximumFractionDigits: 8 })}{" "}
                 BTC
                 {price != null && (
-                  <span className="font-normal text-muted"> ≈ {money(btc * price)}</span>
+                  <span className="font-normal text-muted"> ≈ {money(btc * price, "EUR")}</span>
                 )}
               </span>
               <span className="block text-sm text-muted">
@@ -503,14 +622,13 @@ function Mined({ paid }: { paid: Paid[] }) {
   );
 }
 
-type Session = StatsReport["sessions"][number] & { device: DeviceRow };
-
 /** The last runs of every computer, or of the one picked here. */
 function Sessions({ rows }: { rows: DeviceRow[] }) {
   const t = useT();
   const locale = useLocale();
   const [picked, setPicked] = useState("");
   const [got, setGot] = useState<Record<string, Session[]>>({});
+  const [open, setOpen] = useState<Session | null>(null);
   const key = rows.map((r) => r.id).join("|");
   useEffect(() => {
     let alive = true;
@@ -567,20 +685,39 @@ function Sessions({ rows }: { rows: DeviceRow[] }) {
         <table className="w-full text-sm">
           <tbody>
             {list.map((s) => (
-              <tr key={`${s.device.id}:${s.id}`} className="border-b border-line last:border-0">
+              <tr
+                key={`${s.device.id}:${s.id}`}
+                onClick={() => setOpen(s)}
+                className="group/row border-b border-line transition-colors last:border-0 hover:bg-fill"
+              >
                 {rows.length > 1 && !only && (
-                  <td className="max-w-32 truncate py-2.5 pr-3 font-semibold">{s.device.name}</td>
+                  <td className="max-w-32 truncate py-2.5 pr-3 pl-2 font-semibold">
+                    {s.device.name}
+                  </td>
                 )}
-                <td className="num py-2.5">{dateTime(s.started, locale)}</td>
+                <td className="num py-2.5 pl-2">{dateTime(s.started, locale)}</td>
                 <td className="num py-2.5">
                   {s.ended ? duration(s.ended - s.started) : t("earn.running")}
                 </td>
                 <td className="py-2.5 text-muted">{s.miner}</td>
                 <td className="py-2.5 text-right text-muted">{why(s.endReason)}</td>
+                <td className="w-9 pr-2">
+                  {/* The whole row opens it; this is what the keyboard reaches. */}
+                  <button
+                    type="button"
+                    aria-label={t("log.open", { d: dateTime(s.started, locale) })}
+                    className="grid size-7 place-items-center rounded-full text-faint transition-colors group-hover/row:text-fg"
+                  >
+                    <ChevronRight className="size-4" aria-hidden />
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+      {open && (
+        <SessionLog session={open} why={why(open.endReason)} onClose={() => setOpen(null)} />
       )}
     </section>
   );

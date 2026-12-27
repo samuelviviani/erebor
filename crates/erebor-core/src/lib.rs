@@ -16,13 +16,18 @@ pub mod ipc;
 pub mod lolminer;
 pub mod miner;
 pub mod notify;
+pub mod payouts;
 pub mod pools;
 pub mod remote;
 pub mod rpc;
 pub mod sim;
 pub mod srbminer;
 pub mod store;
+#[cfg(not(target_os = "ios"))]
 pub(crate) use ::sysinfo as sys;
+#[cfg(target_os = "ios")]
+#[path = "sys_ios.rs"]
+pub(crate) mod sys;
 pub mod update;
 pub mod wallet;
 pub mod xmrig;

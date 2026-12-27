@@ -382,9 +382,51 @@ fn ask(dir: &Path, o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> 
         return review(dir, p, &base).map(Some);
     }
 
+    // What it can earn comes before anything it asks for.
+    section(
+        "2 · What this computer can earn",
+        &["Only your electricity price is needed. Nothing is started."],
+    );
+    let mut energy = base.energy.clone();
+    let codes = coins::CURRENCIES;
+    let cur = codes.iter().position(|c| *c == energy.currency);
+    energy.currency = codes[select("Currency", &items(codes), cur.unwrap_or(0))?].into();
+    let price = Input::<String>::with_theme(&t)
+        .with_prompt("Price per kWh, from your bill (empty: skip)")
+        .allow_empty(true)
+        .with_initial_text(
+            energy
+                .price_per_kwh
+                .map(|v| v.to_string())
+                .unwrap_or_default(),
+        )
+        .validate_with(|s: &String| {
+            let s = s.trim().replace(',', ".");
+            if s.is_empty()
+                || s.parse::<f64>()
+                    .is_ok_and(|v| (0.0..=100_000.0).contains(&v))
+            {
+                Ok(())
+            } else {
+                Err("a number like 0.25, or empty")
+            }
+        })
+        .interact_text()
+        .map_err(cancelled)?;
+    energy.price_per_kwh = price.trim().replace(',', ".").parse().ok();
+    energy.stop_if_unprofitable &= energy.price_per_kwh.is_some();
+    p.energy = Some(energy.clone());
+    println!();
+    crate::money::print_first(dir, &energy);
+    println!();
+    if !confirm("Set up mining", true)? {
+        println!("\n  Nothing was changed. Any time: erebor estimate, or erebor onboard.");
+        std::process::exit(0);
+    }
+
     // Payout.
     section(
-        "2 · Payout",
+        "3 · Payout",
         &[
             "Earnings go to your Kryptex account and are paid in BTC.",
             "Your Kryptex ID (krx…) is on kryptex.com once you sign up.",
@@ -405,7 +447,7 @@ fn ask(dir: &Path, o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> 
     let gpu = Monitor::new().detect().gpu_mining_supported;
     if quick {
         section(
-            "3 · Start",
+            "4 · Start",
             &[
                 "Auto mines the most profitable coin here and switches by itself.",
                 "Change anything later: erebor onboard (Full), erebor config, or keys C and E in the console.",
@@ -419,7 +461,7 @@ fn ask(dir: &Path, o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> 
         return review(dir, p, &base).map(Some);
     }
     section(
-        "3 · Mining",
+        "4 · Mining",
         &[
             "Auto picks the most profitable coin for this machine and switches by itself.",
             if gpu {
@@ -503,40 +545,13 @@ fn ask(dir: &Path, o: &Opts, current: &AppConfig) -> Result<Option<Plan>, Fail> 
             .map_err(cancelled)?,
     );
 
-    // Electricity.
-    section(
-        "4 · Electricity",
-        &["With a price per kWh Erebor shows net earnings and can stop when mining loses money."],
-    );
-    let mut energy = base.energy.clone();
-    let cur = usize::from(energy.currency == "USD");
-    energy.currency = ["EUR", "USD"][select("Currency", &items(&["EUR", "USD"]), cur)?].into();
-    let price = Input::<String>::with_theme(&t)
-        .with_prompt("Price per kWh (empty: skip)")
-        .allow_empty(true)
-        .with_initial_text(
-            energy
-                .price_per_kwh
-                .map(|v| v.to_string())
-                .unwrap_or_default(),
-        )
-        .validate_with(|s: &String| {
-            let s = s.trim().replace(',', ".");
-            if s.is_empty() || s.parse::<f64>().is_ok_and(|v| (0.0..=100.0).contains(&v)) {
-                Ok(())
-            } else {
-                Err("a number like 0.25, or empty")
-            }
-        })
-        .interact_text()
-        .map_err(cancelled)?;
-    energy.price_per_kwh = price.trim().replace(',', ".").parse().ok();
-    energy.stop_if_unprofitable = energy.price_per_kwh.is_some()
-        && confirm(
+    if energy.price_per_kwh.is_some() {
+        energy.stop_if_unprofitable = confirm(
             "Stop mining when it costs more than it earns",
             energy.stop_if_unprofitable,
         )?;
-    p.energy = Some(energy);
+        p.energy = Some(energy);
+    }
 
     // Safety.
     section("5 · Safety", &[]);

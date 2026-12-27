@@ -7,7 +7,7 @@ import { Progress } from "./components/shadcn/progress";
 import { checkWithin, download } from "./components/Updater";
 import { inApp, launchReady, own } from "./lib/api";
 import { useT } from "./lib/i18n";
-import type { Key } from "./lib/i18n/it";
+import type { Key } from "./lib/i18n";
 import { useApp } from "./lib/store";
 
 /** How long launch waits for GitHub before opening Erebor anyway. */
@@ -46,7 +46,7 @@ export default function Splash() {
       setTimeout(() => void getCurrentWindow().close(), GIVE_UP_MS);
     };
     void (async () => {
-      // This computer's language.
+      // Its settings, before the window opens.
       own.getConfig().then(
         (c) => useApp.getState().setConfig(c),
         () => {},
@@ -84,7 +84,7 @@ export default function Splash() {
         role="status"
         aria-live="polite"
       >
-        <Snowfall flakes={18} className="inset-0 rounded-2xl" />
+        <Snowfall flakes={11} className="inset-0 rounded-2xl" />
         <MiningLogo className="pointer-events-none h-28 w-auto" />
         <div className="flex flex-col items-center gap-3">
           <p className="text-sm font-medium">{t(line.key, { v: line.v ?? "" })}</p>

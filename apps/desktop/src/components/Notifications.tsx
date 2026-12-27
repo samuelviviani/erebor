@@ -10,7 +10,12 @@ import { ScrollArea } from "./shadcn/scroll-area";
 import { Button, ConfirmDialog, cx, PANEL, Tip } from "./ui";
 
 /** The level as a coloured mark at the start of the line. */
-const LEVEL_DOT = { info: "bg-faint", warning: "bg-warn", error: "bg-danger" } as const;
+const LEVEL_DOT = {
+  info: "bg-faint",
+  good: "bg-go",
+  warning: "bg-warn",
+  error: "bg-danger",
+} as const;
 
 /**
  * The notifications, in a panel that opens from the bell in the bar on top: a side thing,

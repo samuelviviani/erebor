@@ -141,6 +141,11 @@ pub struct DemoMiner {
 }
 
 impl DemoMiner {
+    /// H/s with this many threads, once warm.
+    pub fn full_speed(threads: usize) -> f64 {
+        600.0 * threads.max(1) as f64
+    }
+
     pub fn new(threads: usize) -> Self {
         Self {
             running: false,
@@ -148,7 +153,7 @@ impl DemoMiner {
             t: 0.0,
             accepted: 0,
             pool: None,
-            full: 600.0 * threads.max(1) as f64,
+            full: Self::full_speed(threads),
             base: 0.0,
             logs: vec![],
         }

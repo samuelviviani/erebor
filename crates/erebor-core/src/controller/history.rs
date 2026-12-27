@@ -235,8 +235,7 @@ impl Fleet {
                 )
             })
             .collect();
-        let lang = cfg["language"].as_str().unwrap_or("en");
-        let Some((title, body)) = crate::notify::device_digest(lang, &items) else {
+        let Some((title, body)) = crate::notify::device_digest(&items) else {
             return;
         };
         let event = json!({"events": items.iter().map(|(device, code, detail)|

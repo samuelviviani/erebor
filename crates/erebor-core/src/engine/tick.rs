@@ -184,9 +184,10 @@ impl Engine {
             self.acc.hash_secs += h * eff;
             self.acc.hash_known_secs += eff;
         }
-        if let Some(p) = self.power(self.coin.device) {
-            self.acc.power_j += p * eff;
+        if let Some((w, measured)) = self.paid_watts(self.coin, self.power(self.coin.device)) {
+            self.acc.power_j += w * eff;
             self.acc.power_secs += eff;
+            self.acc.power_guessed |= !measured;
         }
         if let Some(t) = self.mining_temp(self.coin.device) {
             self.acc.temp_sum += t as f64;
@@ -215,15 +216,19 @@ impl Engine {
             } else {
                 self.coin_market(self.coin.id).map(|m| m.coin_per_hash)
             },
-            // Only full-window measurements are stored; estimates are applied at query time.
+            // Only what covers the whole window; what wasn't all measured says so.
             power_w: (a.power_secs >= a.secs * 0.99).then(|| a.power_j / a.power_secs),
-            power_measured: true,
+            power_measured: !a.power_guessed,
             temp_c: (a.temp_n > 0).then(|| a.temp_sum / a.temp_n as f64),
             coin: self.coin.id.into(),
             btc_per_hash: self
                 .coin_market(self.coin.id)
                 .map(|m| m.btc_per_hash(self.coin)),
             price_kwh: self.energy_price(),
+            dest: (self.acc_target == Target::User)
+                .then(|| self.route(self.coin))
+                .flatten()
+                .and_then(|r| self.store.dest_id(&r.key).ok()),
         };
         // The dev-fee ledger is saved with the sample, in the same commit.
         let saved = match serde_json::to_string(&self.devfee.ledger()) {
@@ -356,13 +361,15 @@ impl Engine {
     }
 
     pub(super) fn params(&self) -> Params {
-        let price = self.market.price.as_ref().map(|p| {
-            if self.config.energy.currency == "USD" {
-                p.usd
-            } else {
-                p.eur
-            }
-        });
+        let price =
+            self.market
+                .price
+                .as_ref()
+                .and_then(|p| match self.config.energy.currency.as_str() {
+                    "EUR" => Some(p.eur),
+                    "USD" => Some(p.usd),
+                    c => Some(p.eur * self.market.btc.as_ref()?.exchange("EUR", c)?),
+                });
         Params {
             xmrig_donate_percent: self
                 .miner
@@ -415,15 +422,6 @@ impl Engine {
         }
     }
 
-    /// Draw of `coin`'s device: measured live while mining, else the last learned value.
-    pub(super) fn mining_watts(&self, coin: &Coin, mining: bool) -> Option<f64> {
-        if mining {
-            self.power(coin.device)
-        } else {
-            self.watts.get(coin.id).copied()
-        }
-    }
-
     /// What a kWh costs right now: the market price, else the user's band (or base) price.
     pub(super) fn energy_price(&self) -> Option<f64> {
         use chrono::{Datelike, Local, Timelike};
@@ -440,11 +438,23 @@ impl Engine {
     /// Dynamic tariff price per kWh now (market + surcharge, never below 0), when set up
     /// and known for this hour; otherwise the bands and base price apply.
     pub(super) fn spot_price(&self) -> Option<f64> {
-        let d = &self.config.energy.dynamic;
-        d.enabled
-            .then(|| energy::spot_at(&self.spot, now_unix()))
-            .flatten()
-            .map(|p| (p + d.surcharge).max(0.0))
+        energy::spot_at(&self.spot_prices(), now_unix())
+    }
+
+    /// The day's dynamic prices in the bill's currency, surcharge included. The market
+    /// quotes euros: without an exchange rate there are none, and the bands apply.
+    pub(super) fn spot_prices(&self) -> Vec<(i64, f64)> {
+        let e = &self.config.energy;
+        let rate = match (e.currency.as_str(), &self.market.btc) {
+            ("EUR", _) => Some(1.0),
+            (c, Some(b)) => b.exchange("EUR", c),
+            _ => None,
+        };
+        let Some(rate) = rate.filter(|_| e.dynamic.enabled) else {
+            return Vec::new();
+        };
+        let paid = |p: f64| (p * rate + e.dynamic.surcharge).max(0.0);
+        self.spot.iter().map(|(t, p)| (*t, paid(*p))).collect()
     }
 
     /// Prices to fetch now (zone), when the dynamic tariff is on and the last fetch is
@@ -487,7 +497,8 @@ impl Engine {
             .hashrate(coin.id)
             .or_else(|| self.stats.as_ref().and_then(|s| s.hashrate_60s))
             .filter(|h| *h > 0.0)?;
-        let w = self.mining_watts(coin, mining)?;
+        let live = mining.then(|| self.power(coin.device)).flatten();
+        let w = self.paid_watts(coin, live)?.0;
         let mut params = self.params();
         params.price_per_kwh = Some(self.energy_price()?);
         let fee = self.devfee.status().percent;

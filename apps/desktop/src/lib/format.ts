@@ -35,29 +35,38 @@ export function btc(v: number | null | undefined): string {
   return `${v.toFixed(6)} BTC`;
 }
 
-export function money(v: number | null | undefined, currency: string, locale = "it-IT"): string {
+/** Decimals a currency is written with: 2, none for yen, 3 for dinars. */
+export const decimals = (currency: string) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions()
+    .maximumFractionDigits ?? 2;
+
+export function money(v: number | null | undefined, currency: string, locale = "en-US"): string {
   if (v == null || !Number.isFinite(v)) return DASH;
   const abs = Math.abs(v);
+  const d = decimals(currency);
+  // Small amounts keep the digits that say something, never a flat zero.
+  const small = abs > 0 && abs < 1 ? Math.max(d + 2, Math.ceil(-Math.log10(abs)) + 1) : d;
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
     currencyDisplay: "narrowSymbol",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: abs < 1 ? 4 : 2,
+    minimumFractionDigits: d,
+    maximumFractionDigits: Math.min(small, 12),
   }).format(v);
 }
 
-/** A result with its sign ("+1,28 €"), always two decimals: the figures people compare. */
-export function signed(v: number | null | undefined, currency: string, locale = "it-IT"): string {
+/** A result with its sign ("+€1.28"), always the currency's decimals: the figures people compare. */
+export function signed(v: number | null | undefined, currency: string, locale = "en-US"): string {
   if (v == null || !Number.isFinite(v)) return DASH;
+  const d = decimals(currency);
   // Below half a cent it reads zero: no sign on it.
-  const n = Math.abs(v) < 0.005 ? 0 : v;
+  const n = Math.abs(v) < 0.5 / 10 ** d ? 0 : v;
   const s = new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
     currencyDisplay: "narrowSymbol",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: d,
+    maximumFractionDigits: d,
   }).format(n);
   return n > 0 ? `+${s}` : s.replace("-", "−");
 }
@@ -68,7 +77,7 @@ export function bytes(b: number | null | undefined): string {
   return gb >= 1 ? `${gb.toFixed(1)} GB` : `${(b / 1024 ** 2).toFixed(0)} MB`;
 }
 
-export function dateTime(unix: number | null | undefined, locale = "it-IT"): string {
+export function dateTime(unix: number | null | undefined, locale = "en-US"): string {
   if (unix == null) return DASH;
   return new Date(unix * 1000).toLocaleString(locale, {
     dateStyle: "short",

@@ -1,24 +1,21 @@
 import { useMemo } from "react";
 import { alertText } from "../lib/alerts";
-import { type Alerts, type FleetEvent } from "../lib/api";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { type DeviceIssue, type FleetEvent } from "../lib/api";
+import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
-import { Item, NumberField } from "./rows";
+import { useIssue } from "./fleet";
+import { gpuNotes } from "./GpuCheck";
 
 /**
  * Text of a device event in the user's language, or `null` for what needs no note. Device
  * events (`fleet.ev.*`) first; otherwise it is an alert of that device's engine, read like
  * this computer's own (`alertText`): never a raw code.
  */
-export function eventText(
-  t: ReturnType<typeof useT>,
-  lang: "en" | "it",
-  e: FleetEvent,
-): string | null {
+export function eventText(t: ReturnType<typeof useT>, e: FleetEvent): string | null {
   const key = `fleet.ev.${e.code}`;
-  if (t(key) === key) return alertText(lang, e);
+  if (t(key) === key) return alertText(e);
   // A measured value ("92 °C") or a translated error is worth adding; a raw one isn't.
-  const d = e.detail ? translateError(lang, e.detail) : "";
+  const d = e.detail ? translateError(e.detail) : "";
   const measured = /\d\s*(°C|%|k?W\b)/.test(d);
   return d && (d !== e.detail || measured) ? `${t(key)} · ${d}` : t(key);
 }
@@ -28,76 +25,124 @@ export interface Note {
   /** Unique across computers (ids are per engine): what deleting it remembers. */
   id: string;
   ts: number;
-  level: "info" | "warning" | "error";
+  /** "good": news worth the same place as the problems. */
+  level: "info" | "good" | "warning" | "error";
   /** What happened, whatever the language and the figures in `text`. */
   code: string;
   text: string;
   /** This computer, or the device's name. */
   source: string;
+  device?: string | null;
+  /** What can be done about it right there: see the charts, look for the best power limit. */
+  action?: "charts" | "tune";
 }
 
+/** Good news among what is only information. */
+const GOOD = new Set([
+  "coin_switched",
+  "tune_done",
+  "payout_reached",
+  "payout_reached_estimate",
+  "payout_sent",
+]);
+const levelOf = (a: Pick<FleetEvent, "level" | "code">) =>
+  a.level === "info" && GOOD.has(a.code) ? "good" : a.level;
+
+/** The same alert told twice: by the engine itself and by what this app recorded of it. */
+const TWICE = 60;
+
 /**
- * Every notification of the app, newest first: this computer's engine alerts (those the
- * screen doesn't already show) and the other devices' events. The local device's own
- * events are left out: its engine already reported them.
+ * Every notification of the app, newest first, of every computer whichever is shown: each
+ * engine's alerts (those the screen doesn't already show), how its graphics cards do, and the other devices' events. The
+ * local device's own events are left out: its engine already reported them.
  */
 export function useNotes(): Note[] {
   const t = useT();
-  const lang = useLang();
-  const alerts = useApp((s) => s.status?.alerts);
-  // The status (and its alerts) is the shown computer's.
-  const shownName = useApp(
-    (s) => s.fleet?.devices.find((d) => d.id === (s.target ?? "local"))?.name,
-  );
+  const told = useApp((s) => s.engines);
+  const devices = useApp((s) => s.fleet?.devices);
   const events = useApp((s) => s.events);
   const hidden = useApp((s) => s.hiddenNotes);
   return useMemo(() => {
-    const here = shownName ?? t("switcher.thisComputer");
-    const local = (alerts ?? []).flatMap((a) => {
-      const text = alertText(lang, a);
-      return text
-        ? [
-            {
-              key: `a${a.id}`,
-              id: `a${a.id}@${a.ts}`,
-              ts: a.ts,
-              level: a.level,
-              code: a.code,
-              text,
-              source: here,
-            },
-          ]
-        : [];
-    });
-    const devices = events
-      .filter((e) => e.deviceId !== "local")
-      .flatMap((e) => {
-        const text = eventText(t, lang, e);
-        return text
-          ? [
-              {
-                key: `e${e.id}`,
-                id: `e${e.id}@${e.ts}`,
-                ts: e.ts,
-                level: e.level,
-                code: e.code,
-                text,
-                source: e.deviceName ?? t("fleet.alerts.general"),
-              },
-            ]
-          : [];
+    const names = new Map((devices ?? []).map((d) => [d.id, d.name]));
+    const online = new Map((devices ?? []).map((d) => [d.id, d.conn === "online"]));
+    const engines = Object.entries(told).flatMap(([id, { status, config }]) => {
+      const source = names.get(id) ?? (id === "local" ? t("switcher.thisComputer") : null);
+      // Taken off the list since.
+      if (source == null) return [];
+      const of = id === "local" ? "" : `${id}:`;
+      const down = id !== "local" && online.get(id) === false;
+      const gpus = down ? [] : gpuNotes(t, id, source, status, config, Date.now() / 1000);
+      const said = status.alerts.flatMap((a): Note[] => {
+        const text = alertText(a);
+        if (!text) return [];
+        const { ts, code } = a;
+        const level = levelOf(a);
+        return [{ key: `${of}a${a.id}`, id: `${of}a${a.id}@${ts}`, ts, level, code, text, source }];
       });
+      return [...gpus, ...said];
+    });
+    const recorded = events.flatMap((e): Note[] => {
+      if (e.deviceId === "local") return [];
+      const text = eventText(t, e);
+      if (!text) return [];
+      const { ts, code } = e;
+      const level = levelOf(e);
+      const source = e.deviceName ?? t("fleet.alerts.general");
+      const known = engines.some(
+        (n) => n.source === source && n.code === code && Math.abs(n.ts - ts) < TWICE,
+      );
+      return known
+        ? []
+        : [{ key: `e${e.id}`, id: `e${e.id}@${ts}`, ts, level, code, text, source }];
+    });
     const gone = new Set(hidden.ids);
-    return [...local, ...devices]
+    return [...engines, ...recorded]
       .filter((n) => n.ts > hidden.before && !gone.has(n.id))
       .sort((a, b) => b.ts - a.ts);
-  }, [alerts, events, lang, t, shownName, hidden]);
+  }, [told, devices, events, t, hidden]);
+}
+
+/** What is wrong right now on a computer, by the name its event has. */
+const LIVE: Partial<Record<DeviceIssue["code"], string>> = {
+  offline: "device_offline",
+  mining_error: "miner_crashed",
+};
+
+/**
+ * What to tell the user now, on every computer together: errors first, good news last. A computer found
+ * offline or stopped by an error counts even when nobody saw it happen. `dismiss` takes a
+ * problem away with its repeats, or the next one would take its place.
+ */
+export function useUrgent() {
+  const notes = useNotes();
+  const issueOf = useIssue();
+  const devices = useApp((s) => s.fleet?.devices);
+  const hidden = useApp((s) => s.hiddenNotes);
+  const hideNote = useApp((s) => s.hideNote);
+  const now = Date.now() / 1000;
+  const live = (devices ?? []).flatMap((d): Note[] => {
+    const code = d.issue && LIVE[d.issue.code];
+    const id = `i${d.id}:${code}@${d.lastSeen ?? 0}`;
+    if (!code || hidden.ids.includes(id)) return [];
+    // Cleared with all the others, and nothing new since.
+    if (hidden.before && (d.lastSeen ?? 0) <= hidden.before) return [];
+    const text = issueOf(d)?.text ?? "";
+    return [{ key: id, id, ts: d.lastSeen ?? now, level: "error", code, text, source: d.name }];
+  });
+  const told = needsAttention(notes, now);
+  const rank = (n: Note) => ["error", "warning", "good"].indexOf(n.level);
+  const urgent = [...told, ...live.filter((n) => !told.some((x) => sameProblem(x, n)))].sort(
+    (a, b) => rank(a) - rank(b) || b.ts - a.ts,
+  );
+  const dismiss = (n: Note) =>
+    [...notes, ...live].filter((x) => sameProblem(x, n)).forEach((x) => hideNote(x.id));
+  return { urgent, dismiss };
 }
 
 export const sameProblem = (a: Note, b: Note) => a.source === b.source && a.code === b.code;
 
 /**
- * The notes that ask for the user now: problems of the last day, one per kind and computer
+ * The notes that matter now: problems and good news of the last day, one per kind and computer
  * (the newest), without a computer that has come back online since. `notes`: newest first.
  */
 export function needsAttention(notes: Note[], now: number): Note[] {
@@ -110,57 +155,5 @@ export function needsAttention(notes: Note[], now: number): Note[] {
         n.code === "device_offline" &&
         notes.slice(0, i).some((x) => x.source === n.source && x.code === "device_reconnected")
       ),
-  );
-}
-
-/**
- * When a device raises an alert: its own thresholds, against its own recent average. They
- * sit in the computer's settings; its temperature limit is on its Computer page.
- */
-export function AlertRows({
-  value: a,
-  onChange,
-}: {
-  value: Alerts;
-  onChange: (a: Alerts) => void;
-}) {
-  const t = useT();
-  const set = (k: keyof Alerts, min: number, max: number) => (v: number | null) =>
-    v != null && onChange({ ...a, [k]: Math.min(max, Math.max(min, v)) });
-  return (
-    <>
-      <Item label={t("fleet.alerts.hashDrop")} hint={t("fleet.alerts.hashDrop.hint")}>
-        <NumberField
-          label={t("fleet.alerts.hashDrop")}
-          value={a.hashrateDropPercent}
-          suffix="%"
-          onCommit={set("hashrateDropPercent", 5, 95)}
-        />
-      </Item>
-      <Item label={t("fleet.alerts.powerRise")}>
-        <NumberField
-          label={t("fleet.alerts.powerRise")}
-          value={a.powerRisePercent}
-          suffix="%"
-          onCommit={set("powerRisePercent", 5, 500)}
-        />
-      </Item>
-      <Item label={t("fleet.alerts.rejected")}>
-        <NumberField
-          label={t("fleet.alerts.rejected")}
-          value={a.rejectedPercent}
-          suffix="%"
-          onCommit={set("rejectedPercent", 1, 50)}
-        />
-      </Item>
-      <Item label={t("fleet.alerts.cooldown")} hint={t("fleet.alerts.cooldown.hint")}>
-        <NumberField
-          label={t("fleet.alerts.cooldown")}
-          value={a.cooldownMinutes}
-          suffix="min"
-          onCommit={set("cooldownMinutes", 0, 1440)}
-        />
-      </Item>
-    </>
   );
 }

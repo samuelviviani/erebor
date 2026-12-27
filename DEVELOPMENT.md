@@ -17,25 +17,25 @@ The CLI, agent and TUI alone need only Rust ([docs/CLI.md](docs/CLI.md#build-fro
 
 ## Commands
 
-| Command | What it does |
-|---|---|
-| `pnpm install` | JS dependencies |
-| `pnpm --filter @erebor/desktop tauri dev` | desktop app with hot reload |
-| `pnpm --filter @erebor/desktop dev` | UI only, at http://localhost:1420, with a simulated backend (`src/dev/mockBackend.ts`, dev only) |
-| `pnpm --filter @erebor/desktop tauri build` | installers for the current platform |
-| `pnpm -r typecheck` / `pnpm test` / `pnpm -r build` | JS checks |
-| `pnpm format` | Prettier on the desktop app and scripts (`pnpm lint:js` checks it) |
-| `pnpm lint:rust` | `cargo fmt --check` + `clippy -D warnings` |
-| `pnpm check` | everything above + `cargo test` + dependency audits: run before every push and release |
-| `cargo test --workspace` | Rust tests (no real mining: miner processes are simulated) |
+| Command                                             | What it does                                                                                     |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `pnpm install`                                      | JS dependencies                                                                                  |
+| `pnpm --filter @erebor/desktop tauri dev`           | desktop app with hot reload                                                                      |
+| `pnpm --filter @erebor/desktop dev`                 | UI only, at http://localhost:1420, with a simulated backend (`src/dev/mockBackend.ts`, dev only) |
+| `pnpm --filter @erebor/desktop tauri build`         | installers for the current platform                                                              |
+| `pnpm -r typecheck` / `pnpm test` / `pnpm -r build` | JS checks                                                                                        |
+| `pnpm format`                                       | Prettier on the desktop app and scripts (`pnpm lint:js` checks it)                               |
+| `pnpm lint:rust`                                    | `cargo fmt --check` + `clippy -D warnings`                                                       |
+| `pnpm check`                                        | everything above + `cargo test` + dependency audits: run before every push and release           |
+| `cargo test --workspace`                            | Rust tests (no real mining: miner processes are simulated)                                       |
 
 ## Build variables
 
-| Variable | Use |
-|---|---|
+| Variable                | Use                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------ |
 | `EREBOR_DEV_FEE_WALLET` | the project's Kryptex ID (compile time). **Never** put an address in the code. |
-| `EREBOR_DEV_FEE_BTC` | the project's Bitcoin address (compile time) |
-| `EREBOR_REPO_URL` | repository URL shown in the app's About section |
+| `EREBOR_DEV_FEE_BTC`    | the project's Bitcoin address (compile time)                                   |
+| `EREBOR_REPO_URL`       | repository URL shown in the app's About section                                |
 
 ## Installer artwork
 
@@ -71,8 +71,7 @@ own.
 
 - Command errors are string codes (`wallet_missing`, …) that the UI translates in
   `src/lib/i18n/` (`err.*`).
-- UI text: English is the default; add every key to both `i18n/en.ts` and `i18n/it.ts`
-  (the `Record<Key, string>` type enforces it). Notification texts sent outside the app
+- UI text: English only, in `i18n/en.ts` (`Key` is its type). Notification texts sent outside the app
   (system notifications, Telegram, webhook) are in `crates/erebor-core/src/notify.rs`.
 - Shared types: change the Rust struct and the interface in `apps/desktop/src/lib/api.ts`
   together.

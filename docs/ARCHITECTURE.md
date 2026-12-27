@@ -94,9 +94,9 @@ More: [CLI](CLI.md) · [Agent](AGENT.md) · [TUI](TUI.md)
 In automatic mode the engine ranks the coins this computer can mine by hashrate × network
 reward per hash × price, net of pool and miner fees and, when a kWh has a price, of the
 electricity the coin takes (its own measured draw, else that of a coin with the same algorithm,
-else the highest seen on that device), and mines the best one. Hashrates are
+else the GPU table's, else the highest seen on that device), and mines the best one. Hashrates are
 measured on this PC once a coin has run; before that, GPU coins use the expected hashrate of
-the GPU model from `crates/erebor-core/gpu-hashrates.json` (refreshed by
+the GPU model (and its draw, for a card tuned for mining) from `crates/erebor-core/gpu-hashrates.json` (refreshed by
 `scripts/update-gpu-hashrates.mjs`). It re-checks every 30 minutes and switches only with a
 clear margin (10% of what the current coin brings in). Market data comes from WhatToMine, Kryptex pool stats and CoinGecko.
 
@@ -108,9 +108,29 @@ of the model's expected one is flagged and not used to rule the coin out: it is 
 ### Earnings
 
 Every sample (10 s) stores the average hashrate, target, shares, the net BTC per hash at that
-moment, the **measured** power (when available) and temperatures. User-entered power
-estimates are applied at query time, so changing them never rewrites history. Gross earnings
+moment, the power (marked as an estimate when no sensor said it), the price per kWh,
+temperatures and where the work is paid (`dest`). Gross earnings
 count only `User` samples; other targets are reported separately and never subtracted twice.
+
+### What a computer can earn
+
+`Engine::discover` (`engine/discover.rs`) answers for the app, the CLI and the guided setup. It
+uses the same hashrates, draws and fees as the coin choice, needs no wallet and starts nothing.
+Each coin's month (30 days) is hashrate × reward × price, minus pool fee, miner fee and Erebor's
+share of the time, each once, minus watts × hours × price. Each figure says how it is known
+(`measured`, `estimated`, `simulated`); without a draw or a price there is no net, and without
+coins `missing` says why. The draw is the graphics card's (or the processor's); `energy.otherWatts`
+adds the rest. A processor has no table: only the optional 90-second test, or mining, tells.
+
+### Next payout
+
+`payouts.rs` turns the settings into routes: which pool or account holds the coins, its minimum,
+and its public API if it documents one ([POOLS.md](POOLS.md)). `engine/payouts.rs` keeps the last
+readings in the store and reads them every 30 minutes (3 while somebody looks), sending only the
+public address to the pool that already has it. Where there is no API the engine adds up the
+samples paid to that `dest`, on top of a balance the user may type; nothing mined is subtracted
+for electricity, which never leaves the pool. The route's key is the same on every computer, so
+the app counts a pool's balance once and adds up only each computer's own estimate.
 
 ### Demo mode
 

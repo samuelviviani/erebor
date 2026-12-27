@@ -54,7 +54,7 @@ export function WeekHours({ c, className }: { c: AppConfig; className?: string }
   return (
     <span className={cx("flex min-h-0 flex-col", className)} aria-hidden>
       <span className="grid min-h-0 flex-1 grid-rows-7 gap-[3px]">
-        {DAYS[c.language].map((name, d) => (
+        {DAYS.map((name, d) => (
           <span key={name} className="flex min-h-0 items-center gap-[3px]">
             <span className="w-4 shrink-0 text-2xs leading-none text-muted">{name[0]}</span>
             {Array.from({ length: 24 }, (_, h) => (

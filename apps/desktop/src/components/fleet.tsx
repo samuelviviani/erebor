@@ -2,7 +2,7 @@ import { CircleCheck, CircleX, Monitor, Server } from "lucide-react";
 import { useEffect } from "react";
 import { type DeviceKind, type DeviceRow, type OpResult } from "../lib/api";
 import { useMoney } from "../lib/currency";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { translateError, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { Button, Modal } from "./ui";
 import { everyVisible } from "../lib/visible";
@@ -36,7 +36,6 @@ export function ResultsModal({
   onClose: () => void;
 }) {
   const t = useT();
-  const lang = useLang();
   if (!results) return null;
   const ok = results.filter((r) => r.state === "completed").length;
   return (
@@ -57,7 +56,7 @@ export function ResultsModal({
               <span className="block text-xs text-faint">
                 {t(`fleet.result.${r.state}`)}
                 {r.error &&
-                  ` · ${translateError(lang, r.error.split(":")[0])}${r.error.includes(":") ? ` (${r.error.split(":").slice(1).join(":")})` : ""}`}
+                  ` · ${translateError(r.error.split(":")[0])}${r.error.includes(":") ? ` (${r.error.split(":").slice(1).join(":")})` : ""}`}
               </span>
             </span>
           </li>
@@ -105,7 +104,6 @@ export type Issue = { level: "err" | "warn"; text: string };
  */
 export function useIssue() {
   const t = useT();
-  const lang = useLang();
   const ago = useAgo();
   const { money } = useMoney();
   return (r: DeviceRow): Issue | null => {
@@ -119,11 +117,11 @@ export function useIssue() {
         case "conn":
           return t(`fleet.conn.${r.conn}`);
         case "mining_error":
-          return r.error ? translateError(lang, r.error) : t("fleet.mining.error");
+          return r.error ? translateError(r.error) : t("fleet.mining.error");
         case "hot":
           return t("fleet.why.hot", { t: Math.round(v), max: r.maxTempC ?? "" });
         case "error":
-          return translateError(lang, r.error ?? "");
+          return translateError(r.error ?? "");
         case "rejected":
           return t("fleet.why.rejected", { p: Math.round(v) });
         case "loss":

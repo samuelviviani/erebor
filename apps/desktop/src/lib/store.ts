@@ -1,4 +1,4 @@
-import type { Currency } from "./currency";
+import { CURRENCIES, type Currency } from "./currency-list";
 import { useEffect, useState } from "react";
 import { toast as sonner } from "sonner";
 import { create } from "zustand";
@@ -25,7 +25,6 @@ export const COMPUTER_PAGES = [
   "energy",
   "schedule",
   "computer",
-  "notifications",
   "computerSettings",
   "advanced",
 ] as const;
@@ -50,6 +49,12 @@ export function minesHere(c: AppConfig | null | undefined) {
 /** Whether this computer (the one running the app) mines, whichever computer is shown. */
 export function useOwnMines() {
   return useApp((s) => minesHere(s.target == null ? s.config : s.ownConfig));
+}
+
+/** This app only manages other computers and has none yet: Home says how to add the first. */
+export function useNoComputers() {
+  const ownMines = useOwnMines();
+  return useApp((s) => !ownMines && !!s.fleet && s.fleet.devices.every((d) => d.id === "local"));
 }
 
 /**
@@ -156,6 +161,8 @@ interface AppStore {
   loadError: string | null;
   history: Sample[];
   /** Coin being switched to (the miner restarts), for the status line. */
+  /** The stop of the first Start's tour that is open (`FirstStart.tsx`). */
+  tourStep: number | null;
   coinBusy: string | null;
   setCoinBusy: (id: string | null) => void;
   /** Until when a saved change is restarting the miner (ms epoch), for the status bar. */
@@ -175,14 +182,18 @@ interface AppStore {
   /** A device picked on Home that can't be opened (offline): its row, not `target`. */
   deviceId: string | null;
   openDevice: (id: string) => void;
+  /** Each computer as its own engine last told it, whichever is shown: for its notes. */
+  engines: Record<string, { status: Status; config: AppConfig | null }>;
+  /** The computer whose live charts are unfolded under its line on Home. */
+  sensors: string | null;
   /** Device-management mode: the user asked to set this computer up for mining. */
   setupLocal: boolean;
   setSetupLocal: (on: boolean) => void;
   /** The currency amounts are shown in; null: the one this computer counts in. */
   currency: Currency | null;
   setCurrency: (c: Currency) => void;
-  /** Dollars for a euro, from the last market data read (`noteMarket`). */
-  usdPerEur: number | null;
+  /** One bitcoin in each currency, from the last market data read (`noteMarket`). */
+  rates: Record<string, number> | null;
   /** Every managed device, refreshed while a device page is open. */
   fleet: FleetList | null;
   refreshFleet: () => Promise<void>;
@@ -211,15 +222,19 @@ const CURRENCY_KEY = "erebor.currency";
 export function readCurrency(): Currency | null {
   try {
     const c = localStorage.getItem(CURRENCY_KEY);
-    return c === "EUR" || c === "USD" ? c : null;
+    return c && CURRENCIES.includes(c) ? c : null;
   } catch {
     return null;
   }
 }
-/** Bitcoin's price in both currencies is the exchange rate too. */
+/** Bitcoin's price in every currency is every exchange rate too. */
 export function noteMarket(s: Status) {
   const b = s.market?.btc;
-  if (b && b.eur > 0 && b.usd > 0) useApp.setState({ usdPerEur: b.usd / b.eur });
+  if (!b || !(b.eur > 0 && b.usd > 0)) return;
+  // A computer with an older Erebor knows two currencies: it doesn't take the others away.
+  const rates = { ...b.rates, EUR: b.eur, USD: b.usd };
+  if (Object.keys(rates).length >= Object.keys(useApp.getState().rates ?? {}).length)
+    useApp.setState({ rates });
 }
 
 const TARGET_KEY = "erebor.target";
@@ -230,8 +245,8 @@ function readTarget() {
     return null;
   }
 }
-/** The shown computer's own language and theme, kept while the UI uses this one's. */
-let remoteUi: Pick<AppConfig, "language" | "theme"> | null = null;
+/** The shown computer's own theme, kept while the UI uses this one's. */
+let remoteUi: Pick<AppConfig, "theme"> | null = null;
 
 export interface HiddenNotes {
   before: number;
@@ -269,12 +284,12 @@ const TOAST_SHOW = { info: sonner.success, warning: sonner.warning, error: sonne
 /** How many times each shown toast has repeated (its Sonner id is level + text). */
 const toastCounts = new Map<string, number>();
 
-/** Another computer's config, shown in this computer's language and theme. */
+/** Another computer's config, shown in this computer's theme. */
 function view(c: AppConfig): AppConfig {
   const { target, ownConfig: o } = useApp.getState();
   if (target == null || !o) return c;
-  remoteUi = { language: c.language, theme: c.theme };
-  return { ...c, language: o.language, theme: o.theme };
+  remoteUi = { theme: c.theme };
+  return { ...c, theme: o.theme };
 }
 
 export const useApp = create<AppStore>((set, get) => ({
@@ -285,6 +300,7 @@ export const useApp = create<AppStore>((set, get) => ({
   status: null,
   loadError: null,
   history: [],
+  tourStep: null,
   coinBusy: null,
   setCoinBusy: (coinBusy) => set({ coinBusy }),
   restartUntil: 0,
@@ -297,7 +313,7 @@ export const useApp = create<AppStore>((set, get) => ({
   selectDevice: async (id) => {
     const s = get();
     if (s.target === id) return set({ deviceId: null });
-    // Leaving this computer: keep its config for language, theme and version.
+    // Leaving this computer: keep its config for theme and version.
     if (s.target == null) set({ ownConfig: s.config, ownInfo: s.info });
     setTarget(id);
     kept.set(s.target ?? "local", s.history);
@@ -342,13 +358,13 @@ export const useApp = create<AppStore>((set, get) => ({
         return await get().refreshFleet();
       }
       const c = get().config;
-      set({ ownConfig: o, config: c && { ...c, language: o.language, theme: o.theme } });
+      set({ ownConfig: o, config: c && { ...c, theme: o.theme } });
     } catch (e) {
       throw errorText(e);
     }
   },
   currency: readCurrency(),
-  usdPerEur: null,
+  rates: null,
   setCurrency: (currency) => {
     set({ currency });
     try {
@@ -361,6 +377,8 @@ export const useApp = create<AppStore>((set, get) => ({
   setSetupLocal: (setupLocal) => set({ setupLocal }),
   // Home, with that computer picked. One that can't be reached is only picked there (the
   // panel says why): the other pages keep the last one that answered.
+  engines: {},
+  sensors: null,
   openDevice: (deviceId) => {
     const s = get();
     const d = s.fleet?.devices.find((x) => x.id === deviceId);
@@ -449,7 +467,11 @@ export const useApp = create<AppStore>((set, get) => ({
       const status = await api.getStatus();
       // A reply for the computer shown before a switch.
       if (get().target !== target) return;
-      set({ status, history: [...get().history, toSample(status)].slice(-HISTORY) });
+      set({
+        status,
+        history: [...get().history, toSample(status)].slice(-HISTORY),
+        engines: { ...get().engines, [target ?? "local"]: { status, config: get().config } },
+      });
       noteMarket(status);
       // Jobs (install, benchmark) change protected config fields in the backend.
       if (status.job?.done && prev?.job && !prev.job.done)
@@ -471,7 +493,7 @@ export const useApp = create<AppStore>((set, get) => ({
         await own.ensureGpuPower().catch(() => {});
       if (active && prev?.demoMode === next.demoMode && relaunch)
         set({ restartUntil: Date.now() + 30_000 });
-      // Another computer keeps its own language and theme.
+      // Another computer keeps its own theme.
       const send = get().target != null && remoteUi ? { ...next, ...remoteUi } : next;
       const saved = view(await api.updateConfig(send));
       set({ config: saved });

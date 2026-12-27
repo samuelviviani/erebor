@@ -9,28 +9,43 @@ export function isSnowSeason(d = new Date()) {
 /** Even but irregular: the golden ratio spreads the flakes without repeating or `random`. */
 const spread = (i: number, k: number) => ((i + 1) * k * 0.61803398875) % 1;
 
-/** Quiet snow behind the content of a `relative` box, melting before its bottom. */
-export function Snowfall({ flakes = 22, className }: { flakes?: number; className?: string }) {
+/** Cartoon snow behind the content of a `relative` box, melting before its bottom: round
+ *  flakes of every size, and now and then a chubby crystal. */
+export function Snowfall({ flakes = 18, className }: { flakes?: number; className?: string }) {
   if (!isSnowSeason()) return null;
   return (
     <div aria-hidden className={cx("snowfall", className)}>
       {Array.from({ length: flakes }, (_, i) => {
         const near = spread(i, 7); // 0 far (small, slow, faint) … 1 near
-        const secs = 17 - near * 8;
+        const crystal = i % 10 === 4;
+        const secs = crystal ? 19 : 20 - near * 9;
         return (
           <span
             key={i}
+            className={crystal ? "crystal" : undefined}
             style={
               {
                 left: `${spread(i, 1) * 100}%`,
-                "--size": `${2 + near * 3}px`,
-                "--drift": `${(spread(i, 3) - 0.5) * 70}px`,
-                opacity: 0.25 + near * 0.5,
+                "--size": `${crystal ? 20 + near * 5 : 2.5 + near * near * 6.5}px`,
+                "--drift": `${(i % 2 ? 1 : -1) * (10 + spread(i, 3) * 18)}px`,
+                opacity: crystal ? 0.85 : 0.35 + near * 0.5,
                 animationDuration: `${secs}s`,
                 animationDelay: `${-spread(i, 5) * secs}s`,
               } as CSSProperties
             }
-          />
+          >
+            {crystal && (
+              <svg viewBox="0 0 24 24">
+                {[0, 60, 120, 180, 240, 300].map((turn) => (
+                  <path
+                    key={turn}
+                    d="M12 12V1.5M12 6 8.8 3.6M12 6 15.2 3.6"
+                    transform={`rotate(${turn} 12 12)`}
+                  />
+                ))}
+              </svg>
+            )}
+          </span>
         );
       })}
     </div>

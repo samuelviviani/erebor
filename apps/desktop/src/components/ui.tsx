@@ -374,37 +374,6 @@ export function Segmented<T extends string>({
   );
 }
 
-/** Language flags as inline SVG (emoji flags do not render on Windows). */
-export function Flag({ lang }: { lang: "en" | "it" }) {
-  const id = useId();
-  const cls = "!h-3.5 !w-5 shrink-0 rounded-[3px] shadow-[0_0_0_0.5px_rgb(0_0_0/0.25)]";
-  if (lang === "it")
-    return (
-      <svg viewBox="0 0 3 2" className={cls} aria-hidden>
-        <rect width="1" height="2" fill="#009246" />
-        <rect x="1" width="1" height="2" fill="#fff" />
-        <rect x="2" width="1" height="2" fill="#ce2b37" />
-      </svg>
-    );
-  return (
-    <svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" className={cls} aria-hidden>
-      <clipPath id={`${id}t`}>
-        <path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z" />
-      </clipPath>
-      <rect width="60" height="30" fill="#012169" />
-      <path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" strokeWidth="6" />
-      <path
-        d="M0,0 L60,30 M60,0 L0,30"
-        clipPath={`url(#${id}t)`}
-        stroke="#C8102E"
-        strokeWidth="4"
-      />
-      <path d="M30,0 v30 M0,15 h60" stroke="#fff" strokeWidth="10" />
-      <path d="M30,0 v30 M0,15 h60" stroke="#C8102E" strokeWidth="6" />
-    </svg>
-  );
-}
-
 export function Empty({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   return (
     <ShEmpty className="gap-3 py-10 text-sm text-faint md:p-6">
@@ -484,7 +453,8 @@ export function Modal({
   children?: ReactNode;
   actions?: ReactNode;
   closeLabel: string;
-  wide?: boolean;
+  /** `log`: room for long lines. */
+  wide?: boolean | "log";
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -500,7 +470,7 @@ export function Modal({
         className={cx(
           "flex flex-col gap-0 overflow-hidden border-line bg-surface p-0 shadow-[var(--shadow-lg)] outline-none",
           "max-h-[calc(100vh-48px)] rounded-3xl",
-          wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]",
+          wide === "log" ? "sm:max-w-[820px]" : wide ? "sm:max-w-[600px]" : "sm:max-w-[440px]",
         )}
       >
         <DialogHeader className="flex-row items-start gap-4 px-7 pt-7">

@@ -1,10 +1,6 @@
-import { CircleAlert, CircleCheck, Sparkles, X } from "lucide-react";
-import { useState } from "react";
-import { api } from "../lib/api";
-import { toastError, useT } from "../lib/i18n";
-import { useAppPick } from "../lib/store";
-import { JobProgress } from "./shared";
-import { Button } from "./ui";
+import type { AppConfig, Status } from "../lib/api";
+import type { useT } from "../lib/i18n";
+import type { Note } from "./Alerts";
 
 /** Below this share of the usual hashrate the card is flagged. */
 const LOW = 0.85;
@@ -12,109 +8,66 @@ const LOW = 0.85;
 const WARM_SECS = 180;
 /** The efficiency search is offered after an hour of mining. */
 const OFFER_SECS = 3600;
-const OFFER_KEY = "erebor.tuneOffered";
 
 /**
- * Is the graphics card earning what that model usually does on this coin? Measured vs
- * the GPU table, all cards together: a low share is the first sign of a stuck clock,
- * a hot card or another app on the GPU.
+ * What there is to say about a computer's graphics cards while they mine, good or bad:
+ * whether they earn what that model usually does on this coin (all cards together: a low
+ * share is the first sign of a stuck clock, a hot card or another app on the GPU), and, after
+ * an hour with a known electricity price and no power limit yet, that the efficiency search
+ * may save some. Dismissed, a good one stays away; a low share is said again another day.
  */
-export function GpuHealth() {
-  const t = useT();
-  const { status, setPage } = useAppPick("status", "setPage");
-  if (
-    !status ||
-    status.state !== "running" ||
-    status.coin.device !== "gpu" ||
-    status.sessionSecs < WARM_SECS ||
-    // The efficiency search lowers power on purpose.
-    (status.job?.kind === "tune" && !status.job.done)
-  )
-    return null;
-  const rows = status.gpus.filter((g) => g.hashrate != null && g.expected);
-  if (!rows.length) return null;
-  const share =
-    rows.reduce((a, g) => a + g.hashrate!, 0) / rows.reduce((a, g) => a + g.expected!, 0);
-  const p = Math.round(share * 100);
-  const names = status.hardware.gpus.map((g) => g.name);
-  const gpu = names.length === 1 ? names[0] : t("gpuCheck.cards", { n: names.length });
-  const low = share < LOW;
-  const Icon = low ? CircleAlert : CircleCheck;
-  return (
-    <p role="status" className="flex items-start gap-2 text-sm leading-relaxed text-muted">
-      <Icon
-        className={low ? "mt-0.5 size-4 shrink-0 text-warn" : "mt-0.5 size-4 shrink-0 text-accent"}
-        aria-hidden
-      />
-      <span>
-        {t(low ? "gpuCheck.low" : "gpuCheck.ok", { gpu, p, c: status.coin.name })}{" "}
-        {low && (
-          <button
-            type="button"
-            onClick={() => setPage("computer")}
-            className="text-accent hover:underline"
-          >
-            {t("gpuCheck.open")}
-          </button>
-        )}
-      </span>
-    </p>
-  );
-}
-
-/**
- * After an hour of GPU mining with a known electricity price and no power limit yet:
- * offer the efficiency search once (it lives on the Computer page otherwise).
- */
-export function TuneOffer() {
-  const t = useT();
-  const { status, config } = useAppPick("status", "config");
-  const [gone, setGone] = useState(() => localStorage.getItem(OFFER_KEY) === "1");
-  const job = status?.job;
-  if (job?.kind === "tune" && !job.done) return <JobProgress />;
-  if (
-    gone ||
-    !status ||
-    !config ||
-    status.state !== "running" ||
-    status.coin.device !== "gpu" ||
-    status.sessionSecs < OFFER_SECS ||
-    status.energyPrice == null ||
-    status.powerW == null ||
-    config.performance.gpuPowerLimitW != null ||
-    (!!job && !job.done)
-  )
-    return null;
-  const hide = () => {
-    localStorage.setItem(OFFER_KEY, "1");
-    setGone(true);
+export function gpuNotes(
+  t: ReturnType<typeof useT>,
+  device: string,
+  source: string,
+  s: Status,
+  c: AppConfig | null,
+  now: number,
+): Note[] {
+  // The efficiency search lowers power on purpose.
+  const tuning = s.job?.kind === "tune" && !s.job.done;
+  if (s.state !== "running" || s.coin.device !== "gpu" || tuning) return [];
+  const started = Math.round(now - s.sessionSecs);
+  const note = (id: string, after: number, n: Pick<Note, "level" | "code" | "text" | "action">) => {
+    const key = `${device}:${id}`;
+    return { key, id: key, ts: started + after, source, device, ...n };
   };
-  const run = async () => {
-    try {
-      await api.tunePower();
-      localStorage.setItem(OFFER_KEY, "1");
-    } catch (e) {
-      toastError(e);
-    }
-  };
-  return (
-    <div className="flex items-start gap-3 rounded-2xl border border-line bg-surface-2/40 p-4">
-      <Sparkles className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{t("gpuCheck.tune.title")}</p>
-        <p className="mt-1 text-sm leading-relaxed text-muted">{t("gpuCheck.tune.body")}</p>
-        <Button size="sm" className="mt-3" onClick={run}>
-          {t("tune.run")}
-        </Button>
-      </div>
-      <button
-        type="button"
-        onClick={hide}
-        aria-label={t("gpuCheck.tune.hide")}
-        className="rounded-full p-1 text-faint hover:bg-surface-2 hover:text-fg"
-      >
-        <X className="size-4" aria-hidden />
-      </button>
-    </div>
-  );
+  const out: Note[] = [];
+  const rows = s.gpus.filter((g) => g.hashrate != null && g.expected);
+  if (s.sessionSecs >= WARM_SECS && rows.length) {
+    const sum = (f: (g: (typeof rows)[number]) => number) => rows.reduce((a, g) => a + f(g), 0);
+    const share = sum((g) => g.hashrate!) / sum((g) => g.expected!);
+    const low = share < LOW;
+    const names = s.hardware.gpus.map((g) => g.name);
+    const gpu = names.length === 1 ? names[0] : t("gpuCheck.cards", { n: names.length });
+    const day = Math.floor(started / 86_400);
+    out.push(
+      note(low ? `gpu-low:${s.coin.id}:${day}` : `gpu-ok:${s.coin.id}`, WARM_SECS, {
+        level: low ? "warning" : "good",
+        code: "gpu_share",
+        text: t(low ? "gpuCheck.low" : "gpuCheck.ok", {
+          gpu,
+          p: Math.round(share * 100),
+          c: s.coin.name,
+        }),
+        action: low ? "charts" : undefined,
+      }),
+    );
+  }
+  if (
+    s.sessionSecs >= OFFER_SECS &&
+    s.energyPrice != null &&
+    s.powerW != null &&
+    c?.performance.gpuPowerLimitW === null &&
+    (!s.job || s.job.done)
+  )
+    out.push(
+      note("tune", OFFER_SECS, {
+        level: "good",
+        code: "tune_offer",
+        text: t("gpuCheck.tune"),
+        action: "tune",
+      }),
+    );
+  return out;
 }

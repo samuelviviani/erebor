@@ -64,7 +64,7 @@ fn renders_live_metrics_and_unavailable_values() {
             "DEMO",
             "4.25 kH/s",
             "EUR/day",
-            "24.60 EUR/month",
+            "€24.60/month",
             "1h 02m 03s",
             "XMRig 6.26.0",
             "148 ✓",
@@ -109,8 +109,8 @@ fn stopped_shows_start_and_explains_the_blocker() {
         "120 W",
         "98%",
         "EUR/day when mining net",
-        "0.82 EUR/day earned",
-        "0.32 electricity",
+        "€0.82/day earned",
+        "€0.32 electricity",
     ] {
         assert!(out.contains(want), "missing {want:?}\n{out}");
     }

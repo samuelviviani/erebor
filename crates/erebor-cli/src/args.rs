@@ -53,6 +53,16 @@ pub(crate) enum Cmd {
         #[command(subcommand)]
         cmd: WalletCmd,
     },
+    /// What this computer can earn a month, after fees and electricity. Needs no wallet and
+    /// starts nothing.
+    Estimate(money::EstimateArgs),
+    /// How far the next payout is: balance, minimum, time left.
+    Payout {
+        /// The balance you read on the pool's site, where Erebor can't: the estimate goes on
+        /// from there (0 after a withdrawal).
+        #[arg(long, value_name = "AMOUNT")]
+        balance: Option<f64>,
+    },
     /// Mine always: start Erebor and mining with the computer (on), or stop that (off).
     Service { state: Option<OnOff> },
     /// Install the latest signed release of this program.

@@ -1,44 +1,31 @@
 import { errorText } from "../api";
+import { LOCALE } from "../locale";
 import { useApp } from "../store";
-import { en } from "./en";
-import { it, type Key } from "./it";
+import { en, type Key } from "./en";
 
 export type { Key };
 
-export const dictionaries = { it, en };
+export { LOCALE };
 
-export function translate(lang: "it" | "en", key: string, vars?: Record<string, string | number>) {
-  const dict = dictionaries[lang] as Record<string, string>;
-  let s = dict[key] ?? (it as Record<string, string>)[key] ?? key;
+export function translate(key: string, vars?: Record<string, string | number>) {
+  let s = (en as Record<string, string>)[key] ?? key;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
   return s;
 }
 
-/** Translate an error code from the backend; unknown messages are shown verbatim. */
-export function translateError(lang: "it" | "en", code: string) {
+/** An error code from the backend as a sentence; unknown messages are shown verbatim. */
+export function translateError(code: string) {
   const key = `err.${code}`;
-  const s = translate(lang, key);
+  const s = translate(key);
   return s === key ? code : s;
 }
 
-/** A failed action, said in a toast in the user's language. */
+/** A failed action, said in a toast. */
 export function toastError(e: unknown) {
-  const s = useApp.getState();
-  s.toast("error", translateError(s.config?.language ?? "en", errorText(e)));
+  useApp.getState().toast("error", translateError(errorText(e)));
 }
 
-/** Number and date formatting for each UI language. */
-export const LOCALES = { it: "it-IT", en: "en-US" } as const;
+export const useLocale = () => LOCALE;
 
-export function useLocale() {
-  return useApp((s) => LOCALES[s.config?.language ?? "en"] ?? "en-US");
-}
-
-export function useLang() {
-  return useApp((s) => s.config?.language ?? "en");
-}
-
-export function useT() {
-  const lang = useLang();
-  return (key: Key | string, vars?: Record<string, string | number>) => translate(lang, key, vars);
-}
+const t = (key: Key | string, vars?: Record<string, string | number>) => translate(key, vars);
+export const useT = () => t;

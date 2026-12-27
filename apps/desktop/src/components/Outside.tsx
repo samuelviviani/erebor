@@ -1,7 +1,7 @@
 import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { errorText, own } from "../lib/api";
-import { translateError, useLang, useT } from "../lib/i18n";
+import { translateError, useT } from "../lib/i18n";
 import { useApp, useRemote } from "../lib/store";
 import { useShown } from "./Layout";
 import { Button, Notice } from "./ui";
@@ -15,7 +15,6 @@ export function Outside() {
   const o = useApp((s) => s.status?.outside);
   const remote = useRemote();
   const device = useShown()?.name;
-  const lang = useLang();
   const toast = useApp((s) => s.toast);
   const [busy, setBusy] = useState(false);
   if (!o || (!o.otherMiners.length && !o.gpuPowerCapped && !o.gpuLimitIgnored)) return null;
@@ -62,7 +61,7 @@ export function Outside() {
                     toast("info", t("home.outside.allowed"));
                   } catch (e) {
                     const code = errorText(e);
-                    if (code !== "cancelled") toast("error", translateError(lang, code));
+                    if (code !== "cancelled") toast("error", translateError(code));
                   } finally {
                     setBusy(false);
                   }

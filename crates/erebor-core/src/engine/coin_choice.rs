@@ -117,7 +117,7 @@ impl Engine {
     }
 
     /// Why this PC cannot mine `coin`, whatever the payout.
-    fn hardware_blocker(&self, coin: &Coin) -> Option<&'static str> {
+    pub(super) fn hardware_blocker(&self, coin: &Coin) -> Option<&'static str> {
         if coin.device != Device::Gpu {
             self.no_build(coin)
         } else if self.config.demo_mode {
@@ -218,7 +218,9 @@ impl Engine {
     pub(super) fn hashrate(&self, id: &str) -> Option<f64> {
         let expected = self.estimates.get(id).copied();
         let Some((from, h)) = self.measured(id) else {
-            return expected;
+            // The 90-second test is XMRig's, so it speaks for its coin only.
+            let tested = self.config.benchmark.as_ref().filter(|_| id == xmr().id);
+            return expected.or(tested.map(|b| b.hashrate));
         };
         let checked = self.measures.get(from).is_some_and(|m| m.checked);
         if self.doubtful(id).is_some() && !checked {
@@ -227,10 +229,10 @@ impl Engine {
         Some(h)
     }
 
-    /// Draw expected while mining `coin` (W). Known only for coins already mined: the
-    /// fallback is the same algorithm's draw, then the highest one learned on that device,
-    /// so a coin never tried is not favoured by a cost nobody measured.
-    pub(super) fn expected_watts(&self, coin: &Coin) -> Option<f64> {
+    /// Draw of the mining part on `coin` (W) and whether it was measured here. Best first:
+    /// measured on it, or on the same algorithm; the GPU table's; the highest one measured
+    /// on that device, so a coin never tried is not favoured by a cost nobody knows.
+    pub(super) fn expected_draw(&self, coin: &Coin) -> Option<(f64, bool)> {
         let known = |pick: &dyn Fn(&Coin) -> bool| {
             coins::COINS
                 .iter()
@@ -240,7 +242,34 @@ impl Engine {
         };
         known(&|o| o.id == coin.id)
             .or_else(|| known(&|o| same_work(o, coin)))
-            .or_else(|| known(&|o| o.device == coin.device))
+            .map(|w| (w, true))
+            .or_else(|| self.estimated_watts.get(coin.id).map(|w| (*w, false)))
+            .or_else(|| known(&|o| o.device == coin.device).map(|w| (w, false)))
+    }
+
+    /// What the person says the rest of the computer takes: already in a reading that is the
+    /// whole computer's.
+    pub(super) fn rest_watts(&self, device: Device) -> f64 {
+        if device == Device::Cpu && self.live.power_whole {
+            0.0
+        } else {
+            self.config.energy.other_watts
+        }
+    }
+
+    /// Watts paid for while mining `coin`, and whether all of them were measured: the mining
+    /// part (`live` when it is being read, else what is expected) plus what the person says
+    /// the rest of the computer takes. With nothing known about the part, their figure is
+    /// the whole of it.
+    pub(super) fn paid_watts(&self, coin: &Coin, live: Option<f64>) -> Option<(f64, bool)> {
+        let other = self.rest_watts(coin.device);
+        match live.map(|w| (w, true)).or_else(|| self.expected_draw(coin)) {
+            Some((w, measured)) => Some((w + other, measured && other == 0.0)),
+            None => {
+                let given = self.config.energy.other_watts;
+                (given > 0.0).then_some((given, false))
+            }
+        }
     }
 
     /// What mining `coin` for a day brings in, and what is left after electricity. Without a
@@ -249,7 +278,8 @@ impl Engine {
         let gross = coins::btc_per_day(self.hashrate(coin.id)?, m, coin);
         // One price for every coin compared: the one paid now.
         let cost = self
-            .expected_watts(coin)
+            .paid_watts(coin, None)
+            .map(|p| p.0)
             .zip(self.energy_price())
             .zip(self.btc_price().filter(|p| *p > 0.0))
             .map(|((w, kwh), btc)| earnings::energy_cost(w, 24.0, kwh) / btc);
@@ -292,11 +322,21 @@ impl Engine {
     pub(super) fn set_gpu_table(&mut self, table: &coins::GpuTable) {
         let names: Vec<&str> = self.gpu_names.iter().map(String::as_str).collect();
         self.estimates = coins::estimate(&names, table);
-        self.gpu_table = table.clone();
+        // An older table has no draw: the bundled one's stays.
+        let watts = if table.watts.is_empty() {
+            std::mem::take(&mut self.gpu_table.watts)
+        } else {
+            table.watts.clone()
+        };
+        self.gpu_table = coins::GpuTable {
+            gpus: table.gpus.clone(),
+            watts,
+        };
+        self.estimated_watts = coins::estimate_watts(&names, &self.gpu_table);
     }
 
-    /// Per card while mining a GPU coin: measured hashrate (when the miner's device list
-    /// lines up with the detected cards) and what that model usually does on this coin.
+    /// Per card while mining a GPU coin: measured hashrate (when it is clear which card each
+    /// of the miner's rates is of) and what that model usually does on this coin.
     pub(super) fn gpu_rows(&self) -> Vec<GpuRow> {
         let coin = self.coin;
         let mining = self.is_active() && coin.device == Device::Gpu;
@@ -304,20 +344,30 @@ impl Engine {
             .stats
             .as_ref()
             .map(|s| s.gpu_hashrates.as_slice())
-            .filter(|h| mining && h.len() == self.live.gpus.len())
+            .filter(|_| mining)
             .unwrap_or_default();
-        self.live
+        let mut rows: Vec<GpuRow> = self
+            .live
             .gpus
             .iter()
-            .enumerate()
-            .map(|(i, g)| GpuRow {
-                hashrate: measured.get(i).copied(),
+            .map(|g| GpuRow {
+                hashrate: None,
                 expected: coins::estimate(&[g.name.as_str()], &self.gpu_table)
                     .get(coin.id)
                     .copied()
                     .filter(|_| coin.device == Device::Gpu),
             })
-            .collect()
+            .collect();
+        // The miner leaves out the graphics built into the processor: then its rates are of
+        // the cards known to mine this coin, in the same order.
+        let all = measured.len() == rows.len();
+        if all || measured.len() == rows.iter().filter(|r| r.expected.is_some()).count() {
+            rows.iter_mut()
+                .filter(|r| all || r.expected.is_some())
+                .zip(measured)
+                .for_each(|(r, h)| r.hashrate = Some(*h));
+        }
+        rows
     }
 
     pub(super) fn wanted_coin(&self) -> &'static Coin {
@@ -328,8 +378,8 @@ impl Engine {
         }
     }
 
-    /// Market data as seen by this user: unMineable's fee replaces Kryptex's when the
-    /// user is paid in BTC through unMineable.
+    /// Market data as seen by this user, with the fee of the pool each coin really goes to:
+    /// the coin's own, unMineable's for a converted payout, else Kryptex's as published.
     pub(super) fn markets(&self) -> Vec<CoinMarket> {
         let btc = wallet::via_unmineable(self.payout());
         self.market
@@ -337,10 +387,23 @@ impl Engine {
             .iter()
             .cloned()
             .map(|mut m| {
-                let own = self.config.coin_wallets.contains_key(&m.id);
-                if btc && !own {
-                    m.pool_fee_percent = coins::UNMINEABLE_FEE_PERCENT;
-                }
+                let Some(c) = coins::find(&m.id) else {
+                    return m;
+                };
+                let fee = if self.coin_wallet(c).is_some() {
+                    let id = self.config.coin_pools.get(c.id).map(|p| p.pool.as_str());
+                    pools::coin_pools(c)
+                        .iter()
+                        .find(|p| Some(p.pool) == id)
+                        .and_then(|p| p.fee_percent)
+                } else if btc {
+                    Some(coins::UNMINEABLE_FEE_PERCENT)
+                } else if !c.own_endpoint() && self.config.pool.id != "kryptex" {
+                    pools::find(&self.config.pool.id).map(|p| p.fee_percent)
+                } else {
+                    None
+                };
+                m.pool_fee_percent = fee.unwrap_or(m.pool_fee_percent);
                 m
             })
             .collect()
@@ -351,13 +414,8 @@ impl Engine {
     }
 
     pub(super) fn btc_price(&self) -> Option<f64> {
-        self.market.btc.as_ref().map(|b| {
-            if self.config.energy.currency == "USD" {
-                b.usd
-            } else {
-                b.eur
-            }
-        })
+        let btc = self.market.btc.as_ref()?;
+        btc.get(&self.config.energy.currency)
     }
 
     pub(super) fn projection(&self) -> Option<Projection> {
@@ -379,10 +437,11 @@ impl Engine {
         // Idle readings say nothing about mining draw: live power only while mining,
         // otherwise what this coin drew last time.
         let mining = live.is_some();
-        let watts = self.mining_watts(coin, mining);
-        let energy_cost_per_day = watts
+        let live_watts = mining.then(|| self.power(coin.device)).flatten();
+        let energy_cost_per_day = self
+            .paid_watts(coin, live_watts)
             .zip(self.energy_price())
-            .map(|(w, price)| earnings::energy_cost(w, 24.0, price));
+            .map(|((w, _), price)| earnings::energy_cost(w, 24.0, price));
         Some(Projection {
             hashrate,
             live: live.is_some(),

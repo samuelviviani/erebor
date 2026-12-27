@@ -74,9 +74,9 @@ Your games come first: pick how hard the card works, and stop whenever you like.
 
 ### Know what you earn.
 
-See your estimated earnings after electricity, pool fees and miner fees.
+Before any setup, Erebor tells you what your computer would leave in a month after electricity and fees. If it would lose money, it says so.
 
-With support for time-of-use tariffs, every detail matters.
+Then it shows how far your next payout is.
 
 </td>
 <td width="50%" valign="top">
@@ -212,7 +212,7 @@ Explore the application with its built-in demo mode. No mining hardware or walle
 erebor demo on
 ```
 
-Demo mode is also available directly from the desktop application.
+In the desktop application, demo mode is in the settings.
 
 [Explore the documentation →](https://samuelviviani.com/erebor/docs/)
 

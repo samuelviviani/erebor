@@ -201,6 +201,7 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
           detail: null,
         });
       old(1.2, "agent:living", "info", "command_start");
+      old(1.9, "agent:living", "warning", "temperature_high");
       old(2.7, "agent:workshop", "error", "device_offline");
       old(4.3, "agent:site", "info", "device_reconnected");
     }

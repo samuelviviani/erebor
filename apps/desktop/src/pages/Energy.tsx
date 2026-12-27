@@ -1,12 +1,14 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { CurrencyPicker } from "../components/Currency";
+import { EstimateRow } from "../components/Estimate";
 import { useLiveConfig } from "../components/LiveConfig";
 import { PriceHours } from "../components/ComputerFigures";
 import { DAYS, Group, Item, NumberField, TimeRange, Toggles } from "../components/rows";
 import { Button, cx } from "../components/ui";
 import { type AppConfig, type PriceBand } from "../lib/api";
-import { type Currency, SYMBOL, symbolOf, useMoney } from "../lib/currency";
+import { type Currency, symbolOf, useMoney } from "../lib/currency";
+import { money } from "../lib/format";
 import { useLocale, useT } from "../lib/i18n";
 import { useApp } from "../lib/store";
 
@@ -21,8 +23,10 @@ export default function Energy() {
   // converted. Before the first price there is no bill: the one shown.
   const billed = c.energy.pricePerKwh != null || c.energy.bands.length > 0;
   const market = c.energy.dynamic?.enabled;
+  // One price all day: nothing to draw by the hour, and "now" is the price below.
+  const varies = c.energy.bands.length > 0 || !!market;
   const currency = billed || market ? c.energy.currency : (picked ?? shown);
-  const cur = SYMBOL[currency];
+  const cur = symbolOf(currency);
   const set = (p: Partial<typeof c.energy>) =>
     save({ ...c, energy: { ...c.energy, currency, ...p } });
 
@@ -30,33 +34,47 @@ export default function Energy() {
     <Group
       title={t("section.energy")}
       help="power"
-      aside={<PriceNow cur={symbolOf(c.energy.currency)} />}
+      aside={<PriceNow currency={c.energy.currency} varies={varies} />}
     >
-      {(c.energy.pricePerKwh != null || c.energy.bands.length > 0) && (
+      <EstimateRow />
+      {varies && (
         <div className="py-4">
           <PriceHours c={c} status={status} className="h-28" />
         </div>
       )}
-      <Item label={t("settings.price.short")} hint={t("settings.price.hint")}>
+      <Item
+        label={t("settings.price.short")}
+        hint={t(c.energy.bands.length ? "settings.price.hint.bands" : "est.price.hint")}
+      >
         <NumberField
           label={t("settings.price")}
           prefix={
-            market ? (
-              cur // Market prices are in euros.
-            ) : (
-              <CurrencyPicker
-                value={currency}
-                onChange={(currency) => (setPicked(currency), billed && set({ currency }))}
-                className="-mx-1.5 rounded-lg px-1.5 py-1 text-sm font-normal text-muted [&_svg]:size-3!"
-              />
-            )
+            <CurrencyPicker
+              value={currency}
+              onChange={(currency) => (
+                setPicked(currency),
+                (billed || market) && set({ currency })
+              )}
+              className="-mx-1.5 rounded-lg px-1.5 py-1 text-sm font-normal text-muted [&_svg]:size-3!"
+            />
           }
           suffix="/kWh"
-          placeholder="0,25"
+          placeholder="0.25"
           value={c.energy.pricePerKwh}
           onCommit={(pricePerKwh) => set({ pricePerKwh })}
         />
       </Item>
+      {!status?.hardware.powerWhole && (
+        <Item label={t("est.other")} hint={t("est.other.hint")}>
+          <NumberField
+            label={t("est.other")}
+            suffix="W"
+            placeholder="0"
+            value={c.energy.otherWatts || null}
+            onCommit={(v) => set({ otherWatts: Math.min(2000, Math.max(0, v ?? 0)) })}
+          />
+        </Item>
+      )}
       <Bands c={c} set={(bands) => set({ bands })} cur={cur} />
     </Group>
   );
@@ -113,11 +131,7 @@ function Bands({ c, set, cur }: { c: AppConfig; set: (bands: PriceBand[]) => voi
             }
           />
           <div className="flex items-center justify-between">
-            <Toggles
-              labels={DAYS[c.language]}
-              value={b.days}
-              onChange={(days) => patch(i, { days })}
-            />
+            <Toggles labels={DAYS} value={b.days} onChange={(days) => patch(i, { days })} />
             <Button
               size="icon-sm"
               variant="ghost"
@@ -135,18 +149,21 @@ function Bands({ c, set, cur }: { c: AppConfig; set: (bands: PriceBand[]) => voi
 }
 
 /** The price the decisions use right now, beside the price heading. */
-function PriceNow({ cur }: { cur: string }) {
+function PriceNow({ currency, varies }: { currency: string; varies: boolean }) {
   const t = useT();
   const locale = useLocale();
   const price = useApp((s) => s.status?.energyPrice);
   const held = useApp((s) => s.status?.held);
-  if (price == null) return null;
+  const losing = held === "unprofitable";
+  if (price == null || (!varies && !losing)) return null;
   return (
-    <span className={cx("num", held === "unprofitable" && "text-warn")}>
-      {t("energy.now", {
-        p: `${cur} ${price.toLocaleString(locale, { maximumFractionDigits: 3, minimumFractionDigits: 2 })}`,
-      })}
-      {held === "unprofitable" && ` · ${t("held.unprofitable")}`}
+    <span className={cx("num", losing && "text-warn")}>
+      {[
+        varies && t("energy.now", { p: money(price, currency, locale) }),
+        losing && t("held.unprofitable"),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
     </span>
   );
 }

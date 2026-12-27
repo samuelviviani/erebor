@@ -297,6 +297,9 @@ impl Engine {
         self.flush_sample();
         if let Some(mut m) = self.miner.take() {
             m.stop();
+            if let Some((id, _, _)) = self.session {
+                let _ = self.store.save_log(id, &m.logs());
+            }
         }
         // Stock power again once the run that set a limit ends.
         if std::mem::take(&mut self.driver_limit) {
@@ -486,6 +489,7 @@ impl Engine {
         let score = |&(_, h, w): &(Option<u32>, f64, f64)| -> Option<f64> {
             let mut p = self.params();
             p.price_per_kwh = Some(price?);
+            let w = w + self.config.energy.other_watts;
             earnings::daily_profit_btc(h, per_hash?, &p, fee, w)
         };
         if results.iter().all(|r| score(r).is_some()) {

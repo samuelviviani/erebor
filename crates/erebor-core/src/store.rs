@@ -36,7 +36,16 @@ const MIGRATIONS: &[&str] = &[
      ALTER TABLE samples ADD COLUMN btc_per_hash REAL;",
     // v3: what a kWh cost when the sample was taken (bands, market price).
     "ALTER TABLE samples ADD COLUMN price_kwh REAL;",
+    // v4: where the work was paid (`payouts::Route::key`), so a new wallet or pool starts
+    // its own count. Unknown for older samples.
+    "CREATE TABLE dests (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE);
+     ALTER TABLE samples ADD COLUMN dest INTEGER;",
+    // v5: the last lines the miner printed, read back from the session (`LOGS_KEPT`).
+    "ALTER TABLE sessions ADD COLUMN log TEXT;",
 ];
+
+/// Sessions whose log is kept, the newest ones (up to 500 lines each).
+const LOGS_KEPT: i64 = 50;
 
 /// Seconds an old row covers (`Store::compact`): a quarter of an hour never crosses a midnight
 /// anywhere.
@@ -59,6 +68,8 @@ pub struct Sample {
     pub btc_per_hash: Option<f64>,
     /// Effective electricity price per kWh at sampling time, if the user set one.
     pub price_kwh: Option<f64>,
+    /// Where it was paid (`Store::dest_id`); `None` for Erebor's own time.
+    pub dest: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -149,8 +160,8 @@ impl Store {
 
     pub fn insert_sample(&self, s: &Sample) -> rusqlite::Result<()> {
         self.conn.execute(
-            "INSERT INTO samples (ts, secs, hashrate, target, accepted, rejected, xmr_per_hash, power_w, power_measured, temp_c, coin, btc_per_hash, price_kwh)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            "INSERT INTO samples (ts, secs, hashrate, target, accepted, rejected, xmr_per_hash, power_w, power_measured, temp_c, coin, btc_per_hash, price_kwh, dest)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 s.ts,
                 s.secs,
@@ -164,7 +175,8 @@ impl Store {
                 s.temp_c,
                 s.coin,
                 s.btc_per_hash,
-                s.price_kwh
+                s.price_kwh,
+                s.dest
             ],
         )?;
         Ok(())
@@ -224,6 +236,51 @@ impl Store {
             })
         })?;
         rows.collect()
+    }
+
+    /// The number samples carry for a payout destination, made on first use.
+    pub fn dest_id(&self, key: &str) -> rusqlite::Result<i64> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO dests (key) VALUES (?1)",
+            params![key],
+        )?;
+        self.conn
+            .query_row("SELECT id FROM dests WHERE key = ?1", params![key], |r| {
+                r.get(0)
+            })
+    }
+
+    /// What was mined for a destination since `from`: BTC net of pool and miner fees, coins
+    /// before them, and when the first of it was mined (`None`: nothing).
+    pub fn dest_totals(&self, key: &str, from: i64) -> rusqlite::Result<(f64, f64, Option<i64>)> {
+        self.conn.query_row(
+            "SELECT COALESCE(SUM(hashrate*secs*btc_per_hash), 0),
+                    COALESCE(SUM(hashrate*secs*xmr_per_hash), 0), MIN(ts)
+             FROM samples JOIN dests ON dests.id = samples.dest
+             WHERE dests.key = ?1 AND ts >= ?2 AND target = 'user' AND hashrate > 0",
+            params![key, from],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+    }
+
+    /// Whether any sample stored what its electricity cost.
+    pub fn has_prices(&self) -> rusqlite::Result<bool> {
+        self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM samples WHERE price_kwh IS NOT NULL)",
+            [],
+            |r| r.get(0),
+        )
+    }
+
+    /// The bill is in another currency now: past prices follow, once.
+    pub fn exchange_prices(&self, rate: f64, currency: &str) -> rusqlite::Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE samples SET price_kwh = price_kwh * ?1",
+            params![rate],
+        )?;
+        self.kv_set("price_currency", currency)?;
+        tx.commit()
     }
 
     pub fn hash_stats(&self, from: i64, to: i64) -> rusqlite::Result<HashStats> {
@@ -327,6 +384,33 @@ impl Store {
         Ok(())
     }
 
+    /// Keep what the miner printed in a session; older logs go.
+    pub fn save_log(&self, id: i64, lines: &[String]) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE sessions SET log = ?2 WHERE id = ?1",
+            params![id, lines.join("\n")],
+        )?;
+        self.conn.execute(
+            "UPDATE sessions SET log = NULL WHERE id <= ?1 AND log IS NOT NULL",
+            params![id - LOGS_KEPT],
+        )?;
+        Ok(())
+    }
+
+    /// Empty when nothing was kept: an old session, or Erebor closed all of a sudden.
+    pub fn session_log(&self, id: i64) -> rusqlite::Result<Vec<String>> {
+        let log: Option<Option<String>> = self
+            .conn
+            .query_row("SELECT log FROM sessions WHERE id = ?1", params![id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(log
+            .flatten()
+            .map(|l| l.lines().map(String::from).collect())
+            .unwrap_or_default())
+    }
+
     /// Sessions left open by a crash of Erebor itself.
     pub fn close_dangling_sessions(&self, ts: i64) -> rusqlite::Result<usize> {
         self.conn.execute(
@@ -391,14 +475,14 @@ impl Store {
             r.get(0)
         })?;
         tx.execute(
-            "INSERT INTO samples (ts, secs, hashrate, target, accepted, rejected, xmr_per_hash, power_w, power_measured, temp_c, coin, btc_per_hash, price_kwh)
+            "INSERT INTO samples (ts, secs, hashrate, target, accepted, rejected, xmr_per_hash, power_w, power_measured, temp_c, coin, btc_per_hash, price_kwh, dest)
              SELECT MIN(ts), SUM(secs), SUM(hashrate*secs) / SUM(secs), target, SUM(accepted), SUM(rejected),
                     COALESCE(SUM(hashrate*secs*xmr_per_hash) / NULLIF(SUM(hashrate*secs), 0), AVG(xmr_per_hash)),
                     SUM(power_w*secs) / SUM(secs), power_measured, AVG(temp_c), coin,
                     COALESCE(SUM(hashrate*secs*btc_per_hash) / NULLIF(SUM(hashrate*secs), 0), AVG(btc_per_hash)),
-                    COALESCE(SUM(power_w*secs*price_kwh) / NULLIF(SUM(power_w*secs), 0), AVG(price_kwh))
+                    COALESCE(SUM(power_w*secs*price_kwh) / NULLIF(SUM(power_w*secs), 0), AVG(price_kwh)), dest
              FROM samples WHERE ts >= ?1 AND ts < ?2 AND secs > 0
-             GROUP BY ts / ?3, target, coin, power_measured, hashrate IS NULL, hashrate > 0,
+             GROUP BY ts / ?3, target, coin, dest, power_measured, hashrate IS NULL, hashrate > 0,
                       xmr_per_hash IS NULL, btc_per_hash IS NULL, power_w IS NULL, price_kwh IS NULL",
             params![from, to, COMPACT_SPAN],
         )?;
@@ -411,8 +495,9 @@ impl Store {
     }
 
     pub fn clear(&self) -> rusqlite::Result<()> {
-        self.conn
-            .execute_batch("DELETE FROM samples; DELETE FROM sessions; DELETE FROM kv;")
+        self.conn.execute_batch(
+            "DELETE FROM samples; DELETE FROM sessions; DELETE FROM kv; DELETE FROM dests;",
+        )
     }
 }
 
@@ -435,6 +520,7 @@ mod tests {
             coin: "XMR".into(),
             btc_per_hash: Some(2e-12 * 0.0077),
             price_kwh: None,
+            dest: None,
         }
     }
 
@@ -530,6 +616,12 @@ mod tests {
         assert_eq!(list[0].id, id2);
         assert_eq!(list[0].end_reason.as_deref(), Some("app_terminated"));
         assert_eq!(list[1].end_reason.as_deref(), Some("user"));
+        // Its log stays with it, until enough newer ones have theirs.
+        s.save_log(id, &["one".into(), "two".into()]).unwrap();
+        assert_eq!(s.session_log(id).unwrap(), ["one", "two"]);
+        assert!(s.session_log(id2).unwrap().is_empty());
+        s.save_log(id + LOGS_KEPT, &[]).unwrap();
+        assert!(s.session_log(id).unwrap().is_empty());
         s.clear().unwrap();
         assert!(s.sessions(10).unwrap().is_empty());
     }
@@ -598,5 +690,28 @@ mod tests {
         for (a, b) in sums(&s).iter().zip(&before) {
             assert!((a - b).abs() <= b.abs() * 1e-9, "{a} != {b}");
         }
+    }
+
+    #[test]
+    fn destinations_survive_compaction_and_never_mix() {
+        let s = Store::in_memory().unwrap();
+        let (a, b) = (s.dest_id("a").unwrap(), s.dest_id("b").unwrap());
+        assert_eq!(s.dest_id("a").unwrap(), a);
+        for (ts, dest) in [
+            (1000, Some(a)),
+            (1010, Some(b)),
+            (1020, Some(a)),
+            (1030, None),
+        ] {
+            let mut x = sample(ts, Target::User, Some(100.0), None);
+            x.dest = dest;
+            s.insert_sample(&x).unwrap();
+        }
+        let before = s.dest_totals("a", 0).unwrap();
+        s.compact(1_000_000).unwrap();
+        let after = s.dest_totals("a", 0).unwrap();
+        assert!((after.0 / before.0 - 1.0).abs() < 1e-9 && after.2 == Some(1000));
+        assert!(s.dest_totals("b", 0).unwrap().0 < after.0);
+        assert_eq!(s.dest_totals("a", 2000).unwrap().2, None);
     }
 }

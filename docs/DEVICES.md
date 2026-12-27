@@ -22,8 +22,8 @@ there as a service ([AGENT-LINUX.md](AGENT-LINUX.md): `install-agent.sh`, system
 [AGENT-WINDOWS.md](AGENT-WINDOWS.md)). The agent runs the engine and the controller; add
 the other computers with `erebor devices …` on it.
 
-- Alerts reach Telegram and a webhook from the agent itself (Settings → Notifications on that
-  computer, or `erebor config set notify.telegramToken …`), one message per burst.
+- Alerts reach Telegram and a webhook from the agent itself (Settings → Notifications in
+  Erebor on that computer, or `erebor config set notify.telegramToken …`), one message per burst.
 - A desktop app on the same computer uses the agent's controller instead of opening its own.
 
 ## Device types and states
@@ -41,7 +41,8 @@ in progress).
 Values a device doesn't report are shown as "—" (`null` in JSON), never estimated.
 
 **Only managing other computers** (this one never set up for mining): this computer has no
-row on Home; Settings → Managed computers → "Mine on this computer" brings it back.
+row on Home; Add a computer → "Mine on this computer too" brings it back. The other way
+round, its own window has "Mine on this computer" → Stop.
 **Demo mode** fills the Devices section with simulated devices and history
 ([Simulation](SIMULATION.md#demo-mode-in-the-app)).
 Simulated devices (demo agents) are always marked **Simulated**.
@@ -107,8 +108,8 @@ Click a computer for its controls: start, stop (or stop for a while), coin, powe
 when it mines. "Stop all" and "Start all" act on every reachable computer; at most 8 are
 contacted at a time, one failure never stops the others, and failures are listed per computer.
 
-Click it again, or "Open", for everything about it: payouts,
-electricity, sensors, notifications. A computer that doesn't answer keeps its recorded day and says why, with a way to try again.
+Click it again for the live charts of what it mines with (the other chips are a small line below): load, temperature, draw and speed of the last
+5 minutes. Its name in the panel opens everything else about it: payouts, electricity, hours, limits. A computer that doesn't answer keeps its recorded day and says why, with a way to try again.
 
 ## Energy and profitability
 
@@ -127,7 +128,7 @@ its limit (its own maximum temperature), hashrate below its
 recent average (30%), power above it (50%), rejected shares (5%), pool not connected, agent
 update available, plus the alerts each agent raises itself. Each alert fires once per device
 and then waits for the cooldown (30 min). The thresholds are each computer's own,
-in its Settings ("When to warn", stored in its config as `alerts`).
+stored in its config as `alerts` (`erebor config set alerts.hashrateDropPercent 40` on it).
 New warnings
 and errors appear in the app and as system notifications (also while Erebor sits in the
 tray); the history stays on the Alerts page.

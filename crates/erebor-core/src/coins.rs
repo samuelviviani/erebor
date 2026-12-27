@@ -10,7 +10,7 @@
 use crate::miner::MinerKind;
 use crate::{get_json, http_agent};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -65,7 +65,8 @@ impl Coin {
 
 /// unMineable plain-TCP stratum port (SSL: 4444/443), from unmineable.com/coins/BTC.
 pub const UNMINEABLE_PORT: u16 = 3333;
-/// unMineable fee without referral code. Not confirmed on an official page: estimate.
+/// unMineable's fee without a referral code (its public API reference, `mining_fee`). A
+/// code lowers it: this is the cautious figure.
 pub const UNMINEABLE_FEE_PERCENT: f64 = 1.0;
 
 /// The coins worth mining on a PC: the ones that pay for their electricity on at least some
@@ -209,11 +210,140 @@ fn parse_kryptex_stats(v: &serde_json::Value) -> Option<(f64, Option<f64>)> {
     Some((fee, cph))
 }
 
+const DEMO_PRICES: &str = r#"{"bitcoin":{"eur":46207,"usd":49460,"gbp":38641,"aed":181643,
+"ars":80620202,"aud":75801,"bdt":6176950,"bhd":18646.71,"brl":279416,"cad":71027,"chf":42639,
+"clp":49959845,"cny":330721,"czk":1130167,"dkk":345201,"gel":127855,"hkd":387815,"huf":16913426,
+"idr":911893626,"ils":163187,"inr":4594118,"jpy":8006373,"krw":65940896,"kwd":15261.4,
+"lkr":16498700,"mxn":981687,"myr":205680,"ngn":68918403,"nok":491482,"nzd":91678,"php":3172133,
+"pkr":13678615,"pln":204107,"rub":4045917,"sar":185736,"sek":518334,"sgd":64239,"thb":1673802,
+"try":2551728,"twd":1632139,"uah":2224169,"vnd":1285516511,"zar":877544},
+"litecoin":{"btc":0.001},"dogecoin":{"btc":0.000002},"tether":{"btc":0.00002}}"#;
+
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BtcPrice {
+    /// Also in `rates`: older apps read these two.
     pub eur: f64,
     pub usd: f64,
+    /// One BTC in each of `CURRENCIES` CoinGecko answered with. One request, and every
+    /// exchange rate the app needs.
+    pub rates: BTreeMap<String, f64>,
+    /// Price in BTC of the coins unMineable pays out in (`wallet::UNMINEABLE_PAYOUTS`).
+    pub payouts: BTreeMap<String, f64>,
+}
+
+impl BtcPrice {
+    pub fn new(eur: f64, usd: f64) -> Self {
+        Self {
+            eur,
+            usd,
+            ..Default::default()
+        }
+    }
+
+    /// Demo mode's: every currency has a rate, frozen on a real day (2026-12-26).
+    pub fn demo() -> Option<Self> {
+        Self::parse(&serde_json::from_str(DEMO_PRICES).ok()?)
+    }
+
+    /// One BTC in `currency`; `None` when nobody said.
+    pub fn get(&self, currency: &str) -> Option<f64> {
+        let known = match currency {
+            "EUR" => Some(self.eur),
+            "USD" => Some(self.usd),
+            c => self.rates.get(c).copied(),
+        };
+        known.filter(|v| *v > 0.0)
+    }
+
+    /// What multiplies an amount in `from` to have it in `to`.
+    pub fn exchange(&self, from: &str, to: &str) -> Option<f64> {
+        if from == to {
+            return Some(1.0);
+        }
+        Some(self.get(to)? / self.get(from)?)
+    }
+
+    fn parse(v: &serde_json::Value) -> Option<Self> {
+        let btc = v.get("bitcoin")?;
+        let rates: BTreeMap<String, f64> = CURRENCIES
+            .iter()
+            .filter_map(|c| {
+                let v = btc.get(c.to_ascii_lowercase())?.as_f64()?;
+                (v > 0.0).then(|| (c.to_string(), v))
+            })
+            .collect();
+        Some(Self {
+            eur: *rates.get("EUR")?,
+            usd: *rates.get("USD")?,
+            payouts: PAYOUT_COINS
+                .iter()
+                .filter_map(|(t, id)| Some((t.to_string(), v.get(id)?.get("btc")?.as_f64()?)))
+                .filter(|(_, p)| *p > 0.0)
+                .collect(),
+            rates,
+        })
+    }
+}
+
+/// CoinGecko ids of `wallet::UNMINEABLE_PAYOUTS`.
+const PAYOUT_COINS: &[(&str, &str)] = &[
+    ("LTC", "litecoin"),
+    ("DOGE", "dogecoin"),
+    ("USDT", "tether"),
+];
+
+/// Every currency amounts can be shown in and the electricity paid in: the national ones
+/// CoinGecko quotes. Left out: Bermuda's dollar (one US dollar), Venezuela's old bolívar
+/// (gone) and Myanmar's kyat (quoted at an official rate nobody gets).
+pub const CURRENCIES: &[&str] = &[
+    "USD", "EUR", "GBP", "AED", "ARS", "AUD", "BDT", "BHD", "BRL", "CAD", "CHF", "CLP", "CNY",
+    "CZK", "DKK", "GEL", "HKD", "HUF", "IDR", "ILS", "INR", "JPY", "KRW", "KWD", "LKR", "MXN",
+    "MYR", "NGN", "NOK", "NZD", "PHP", "PKR", "PLN", "RUB", "SAR", "SEK", "SGD", "THB", "TRY",
+    "TWD", "UAH", "VND", "ZAR",
+];
+
+/// An amount as the terminals and notifications write it: "€7.50", "¥1,240", "12.30 PLN".
+/// Under one cent the first two digits that say something, never a flat zero.
+pub fn money(v: f64, currency: &str) -> String {
+    let places = match currency {
+        "JPY" | "KRW" | "VND" | "IDR" | "CLP" => 0,
+        "BHD" | "KWD" => 3,
+        _ => 2,
+    };
+    let a = v.abs();
+    let places = if a > 0.0 && a < 0.5 * 10f64.powi(-places) {
+        (1 - a.log10().floor() as i32).clamp(places, 8)
+    } else {
+        places
+    };
+    let digits = format!("{a:.*}", places as usize);
+    let (whole, cents) = digits.split_once('.').unwrap_or((&digits, ""));
+    let mut n = String::new();
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            n.push(',');
+        }
+        n.push(c);
+    }
+    if !cents.is_empty() {
+        n = format!("{n}.{cents}");
+    }
+    let sign = if v < 0.0 && n.bytes().any(|b| (b'1'..=b'9').contains(&b)) {
+        "-"
+    } else {
+        ""
+    };
+    let symbol = match currency {
+        "USD" => "$",
+        "EUR" => "€",
+        "GBP" => "£",
+        "JPY" => "¥",
+        "KRW" => "₩",
+        "INR" => "₹",
+        _ => return format!("{sign}{n} {currency}"),
+    };
+    format!("{sign}{symbol}{n}")
 }
 
 /// Fetch market data for every catalog coin. Coins without complete data are left out
@@ -223,26 +353,25 @@ pub fn fetch_markets() -> Result<(Vec<CoinMarket>, Option<BtcPrice>), String> {
     let wtm = get_json(&a, "https://whattomine.com/coins.json")
         .map(|v| parse_wtm(&v))
         .unwrap_or_default();
-    let gecko: Vec<&str> = COINS
+    let ids: Vec<&str> = COINS
         .iter()
         .filter_map(|c| match c.price {
             PriceSource::Gecko(id) => Some(id),
             PriceSource::Wtm(_) => None,
         })
+        .chain(PAYOUT_COINS.iter().map(|p| p.1))
         .collect();
     let cg = get_json(
         &a,
         &format!(
-            "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,{}&vs_currencies=eur,usd,btc",
-            gecko.join(",")
+            "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,{}&vs_currencies=btc,{}",
+            ids.join(","),
+            CURRENCIES.join(",").to_ascii_lowercase()
         ),
     )
     .ok();
     let num = |coin: &str, cur: &str| -> Option<f64> { cg.as_ref()?.get(coin)?.get(cur)?.as_f64() };
-    let btc = match (num("bitcoin", "eur"), num("bitcoin", "usd")) {
-        (Some(eur), Some(usd)) => Some(BtcPrice { eur, usd }),
-        _ => None,
-    };
+    let btc = cg.as_ref().and_then(BtcPrice::parse);
     let mut out = Vec::new();
     for c in COINS {
         let slug = c.kryptex_slug();
@@ -276,26 +405,28 @@ pub fn fetch_markets() -> Result<(Vec<CoinMarket>, Option<BtcPrice>), String> {
     Ok((out, btc))
 }
 
-/// Expected hashrate (H/s) per GPU model and coin id, from WhatToMine's GPU pages
-/// (`scripts/update-gpu-hashrates.mjs`). Bundled, and refreshed from the repository with
-/// the market data so a new table needs no release.
-pub type GpuTable = HashMap<String, HashMap<String, f64>>;
+/// Per GPU model, then per coin id.
+type PerModel = HashMap<String, HashMap<String, f64>>;
+
+/// Expected hashrate (H/s) and draw (W) per GPU model and coin id, from WhatToMine's GPU
+/// pages (`scripts/update-gpu-hashrates.mjs`). Bundled, and refreshed from the repository
+/// with the market data so a new table needs no release.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct GpuTable {
+    pub gpus: PerModel,
+    /// Absent from older tables.
+    #[serde(default)]
+    pub watts: PerModel,
+}
 const GPU_TABLE_URL: &str =
     "https://raw.githubusercontent.com/samuelviviani/erebor/main/crates/erebor-core/gpu-hashrates.json";
 
-fn parse_gpu_table(v: &serde_json::Value) -> Option<GpuTable> {
-    serde_json::from_value(v.get("gpus")?.clone()).ok()
-}
-
 pub fn bundled_gpu_table() -> GpuTable {
-    serde_json::from_str(include_str!("../gpu-hashrates.json"))
-        .ok()
-        .and_then(|v| parse_gpu_table(&v))
-        .unwrap_or_default()
+    serde_json::from_str(include_str!("../gpu-hashrates.json")).unwrap_or_default()
 }
 
 pub fn fetch_gpu_table() -> Option<GpuTable> {
-    parse_gpu_table(&get_json(&http_agent(), GPU_TABLE_URL).ok()?)
+    serde_json::from_value(get_json(&http_agent(), GPU_TABLE_URL).ok()?).ok()
 }
 
 /// Model tokens of a GPU name, as in the table: "NVIDIA GeForce RTX 4070 Ti" → rtx 4070 ti.
@@ -308,21 +439,42 @@ fn gpu_tokens(name: &str) -> Vec<String> {
         .collect()
 }
 
-/// Expected hashrate of this PC per coin id: the sum over its GPUs found in the table,
-/// each matched to the most specific model ("rtx 4070 ti" over "rtx 4070").
+/// The table's model for a card: the most specific one ("rtx 4070 ti" over "rtx 4070").
+pub fn gpu_model<'a>(name: &str, table: &'a GpuTable) -> Option<&'a str> {
+    let have = gpu_tokens(name);
+    table
+        .gpus
+        .keys()
+        .filter(|k| !k.is_empty() && k.split(' ').all(|t| have.iter().any(|h| h == t)))
+        .max_by_key(|k| k.split(' ').count())
+        .map(String::as_str)
+}
+
+/// Expected hashrate of this PC per coin id: the sum over its GPUs found in the table.
 pub fn estimate(gpu_names: &[&str], table: &GpuTable) -> HashMap<String, f64> {
     let mut out = HashMap::new();
-    for name in gpu_names {
-        let have = gpu_tokens(name);
-        let best = table
-            .iter()
-            .filter(|(k, _)| !k.is_empty() && k.split(' ').all(|t| have.iter().any(|h| h == t)))
-            .max_by_key(|(k, _)| k.split(' ').count());
-        for (id, h) in best.map(|b| b.1).into_iter().flatten() {
+    for model in gpu_names.iter().filter_map(|n| gpu_model(n, table)) {
+        // Zero in the table: the card can't mine that coin.
+        for (id, h) in table.gpus[model].iter().filter(|(_, h)| **h > 0.0) {
             *out.entry(id.clone()).or_insert(0.0) += h;
         }
     }
     out
+}
+
+/// Expected draw (W) of the same cards per coin id. A coin one of them mines at an unknown
+/// draw is left out: a missing card would pass for a free one.
+pub fn estimate_watts(gpu_names: &[&str], table: &GpuTable) -> HashMap<String, f64> {
+    let mut out: HashMap<String, Option<f64>> = HashMap::new();
+    for model in gpu_names.iter().filter_map(|n| gpu_model(n, table)) {
+        for (id, _) in table.gpus[model].iter().filter(|(_, h)| **h > 0.0) {
+            let w = table.watts.get(model).and_then(|m| m.get(id)).copied();
+            let w = w.filter(|w| *w > 0.0);
+            let sum = out.entry(id.clone()).or_insert(Some(0.0));
+            *sum = sum.zip(w).map(|(a, b)| a + b);
+        }
+    }
+    out.into_iter().filter_map(|(k, v)| Some((k, v?))).collect()
 }
 
 /// Pick the coin with the highest expected BTC/day among `candidates` with a measured
@@ -410,10 +562,13 @@ mod tests {
     #[test]
     fn estimates_hashrate_from_gpu_model() {
         let t = bundled_gpu_table();
-        assert!(t.len() > 50);
+        assert!(t.gpus.len() > 50);
         let e = estimate(&["NVIDIA GeForce RTX 4070 Ti"], &t);
-        assert_eq!(e.get("CFX"), t["rtx 4070 ti"].get("CFX"));
-        assert_ne!(t["rtx 4070 ti"].get("CFX"), t["rtx 4070"].get("CFX"));
+        assert_eq!(e.get("CFX"), t.gpus["rtx 4070 ti"].get("CFX"));
+        assert_ne!(
+            t.gpus["rtx 4070 ti"].get("CFX"),
+            t.gpus["rtx 4070"].get("CFX")
+        );
         // Two cards add up; unknown models and integrated GPUs add nothing.
         let two = estimate(
             &[
@@ -424,7 +579,10 @@ mod tests {
             ],
             &t,
         );
-        assert_eq!(two["CFX"], t["rx 7800 xt"]["CFX"] + t["rtx 4070 ti"]["CFX"]);
+        assert_eq!(
+            two["CFX"],
+            t.gpus["rx 7800 xt"]["CFX"] + t.gpus["rtx 4070 ti"]["CFX"]
+        );
         assert!(estimate(&["Apple M2"], &t).is_empty());
     }
 
@@ -455,5 +613,54 @@ mod tests {
         assert_eq!(c.id, "PRL");
         assert!((v - btc_per_day(3e9, &markets[0], prl)).abs() < 1e-18);
         assert!(best(&[qtc], &h, &markets).is_none());
+    }
+
+    #[test]
+    fn one_answer_gives_every_exchange_rate() {
+        let v = json!({"bitcoin": {"eur": 50_000.0, "usd": 60_000, "jpy": 9_000_000, "btc": 1.0},
+            "litecoin": {"btc": 0.001, "eur": 50.0}});
+        let b = BtcPrice::parse(&v).unwrap();
+        assert_eq!(
+            (b.get("USD"), b.get("JPY"), b.get("GBP")),
+            (Some(60_000.0), Some(9_000_000.0), None)
+        );
+        assert_eq!(b.exchange("EUR", "JPY"), Some(180.0));
+        assert_eq!(b.exchange("JPY", "JPY"), Some(1.0));
+        assert_eq!(b.exchange("EUR", "GBP"), None, "never a made-up rate");
+        assert_eq!(b.payouts.get("LTC"), Some(&0.001));
+        assert_eq!(BtcPrice::new(1.0, 0.0).get("USD"), None);
+        let demo = BtcPrice::demo().unwrap();
+        assert!(CURRENCIES.iter().all(|c| demo.get(c).is_some()));
+        for t in crate::wallet::UNMINEABLE_PAYOUTS {
+            assert!(PAYOUT_COINS.iter().any(|p| p.0 == *t), "{t} has no price");
+        }
+    }
+
+    #[test]
+    fn money_never_hides_a_loss_or_a_cent() {
+        for (v, c, want) in [
+            (7.5, "EUR", "€7.50"),
+            (-1234.5, "USD", "-$1,234.50"),
+            (0.0, "USD", "$0.00"),
+            (0.0042, "USD", "$0.0042"),
+            (-0.0042, "USD", "-$0.0042"),
+            (0.009, "EUR", "€0.01"),
+            (1240.4, "JPY", "¥1,240"),
+            (12.3, "PLN", "12.30 PLN"),
+            (0.12, "JPY", "¥0.12"),
+        ] {
+            assert_eq!(money(v, c), want);
+        }
+    }
+
+    #[test]
+    fn a_card_that_cant_mine_a_coin_has_no_speed_on_it() {
+        let t = bundled_gpu_table();
+        assert!(estimate(&["AMD Radeon RX 580"], &t).is_empty());
+        assert!(estimate_watts(&["AMD Radeon RX 580"], &t).is_empty());
+        // One card without a draw: the sum would pass for complete.
+        let mut half = t.clone();
+        half.watts.remove("rtx 4070");
+        assert!(estimate_watts(&["RTX 4070 Ti", "RTX 4070"], &half).is_empty());
     }
 }

@@ -2,6 +2,7 @@
 
 use super::*;
 use anstream::{eprintln, println};
+use erebor_core::coins::money;
 
 pub(super) fn status(dir: &Path, json: bool) -> Result<(), Fail> {
     let s = ipc::snapshot(dir)?;
@@ -101,10 +102,13 @@ pub(super) fn status(dir: &Path, json: bool) -> Result<(), Fail> {
                 format!(
                     "{} {}",
                     ui::paint(
-                        format!("{net:.2} {} / day", e.currency),
+                        format!("{} / day", money(net, &e.currency)),
                         if net < 0.0 { ui::ERR } else { ui::OK }
                     ),
-                    ui::paint(format!("(electricity {cost:.2})"), ui::DIM)
+                    ui::paint(
+                        format!("(electricity {})", money(cost, &e.currency)),
+                        ui::DIM
+                    )
                 ),
             );
         }

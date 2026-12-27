@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 pub const CONFIG_VERSION: u32 = 3;
+/// The one language of the app. The field stays: paired computers and apps up to 1.0.2
+/// expect it.
+pub const LANGUAGE: &str = "en";
 
 /// `coin` value meaning "let Erebor choose the most profitable coin for this PC".
 pub const AUTO_COIN: &str = "AUTO";
@@ -216,6 +219,9 @@ pub struct Energy {
     /// Electricity price per kWh in `currency`.
     pub price_per_kwh: Option<f64>,
     pub currency: String,
+    /// Watts paid for besides the part that mines: the rest of a computer that stays on
+    /// only to mine. When nothing here says what the mining part draws, all of it.
+    pub other_watts: f64,
     /// Prices by time of day from the user's own bill. The first band that covers the
     /// current time wins; outside every band `price_per_kwh` applies.
     pub bands: Vec<PriceBand>,
@@ -275,6 +281,7 @@ impl Default for Energy {
         Self {
             price_per_kwh: None,
             currency: "EUR".into(),
+            other_watts: 0.0,
             bands: Vec::new(),
             dynamic: DynamicPrice::default(),
             stop_if_unprofitable: false,
@@ -408,6 +415,8 @@ pub struct AppConfig {
     /// Whether this computer mines, or only manages the others (e.g. a laptop). `None`
     /// in configs from before this setting: see `mines_here`.
     pub mine_here: Option<bool>,
+    /// macOS: the app lives in the menu bar only, also with its window open.
+    pub hide_from_dock: bool,
 }
 
 /// Where a coin with an own wallet is mined.
@@ -459,7 +468,7 @@ impl Default for AppConfig {
             version: CONFIG_VERSION,
             onboarding_completed: false,
             demo_mode: false,
-            language: "en".into(),
+            language: LANGUAGE.into(),
             theme: "dark".into(),
             coin: AUTO_COIN.into(),
             wallet: String::new(),
@@ -484,6 +493,7 @@ impl Default for AppConfig {
             donation_percent: 0.0,
             default_view: String::new(),
             mine_here: None,
+            hide_from_dock: false,
         }
     }
 }
@@ -617,11 +627,8 @@ impl AppConfig {
         if !crate::energy::PRICE_ZONES.contains(&dy.zone.as_str()) {
             return Err("energy.dynamic.zone: unknown".into());
         }
-        if !(dy.surcharge.is_finite() && (0.0..=5.0).contains(&dy.surcharge)) {
-            return Err("energy.dynamic.surcharge: 0..5".into());
-        }
-        if dy.enabled && self.energy.currency != "EUR" {
-            return Err("energy.dynamic: market prices are in EUR".into());
+        if !price_ok(dy.surcharge) {
+            return Err("energy.dynamic.surcharge: invalid value".into());
         }
         let apps = &self.performance.pause_apps;
         if apps.len() > 30
@@ -634,11 +641,11 @@ impl AppConfig {
         if !self.energy.min_profit_per_day.is_finite() {
             return Err("energy.minProfitPerDay: invalid".into());
         }
-        if !["EUR", "USD"].contains(&self.energy.currency.as_str()) {
-            return Err("energy.currency: EUR or USD".into());
+        if !(0.0..=2000.0).contains(&self.energy.other_watts) {
+            return Err("energy.otherWatts: 0..2000".into());
         }
-        if !["it", "en"].contains(&self.language.as_str()) {
-            return Err("language: it or en".into());
+        if !crate::coins::CURRENCIES.contains(&self.energy.currency.as_str()) {
+            return Err("energy.currency: unknown".into());
         }
         if self.schedule.start_minute >= 1440 || self.schedule.end_minute >= 1440 {
             return Err("schedule: minutes must be < 1440".into());
@@ -703,7 +710,8 @@ impl AppConfig {
             }),
             Err(_) => Self::default(),
         };
-        // v1 always mined XMR without asking: move it to automatic choice.
+        c.language = LANGUAGE.into(); // Italian until 1.0.2
+                                      // v1 always mined XMR without asking: move it to automatic choice.
         if c.version < 2 && c.coin == "XMR" {
             c.coin = AUTO_COIN.into();
         }

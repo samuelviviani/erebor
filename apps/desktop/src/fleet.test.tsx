@@ -52,6 +52,8 @@ beforeEach(() => {
     coinBusy: null,
     fleet: null,
     deviceId: null,
+    sensors: null,
+    engines: {},
     setupLocal: false,
   });
 });
@@ -67,9 +69,13 @@ test("first start: managing devices skips the mining setup and opens the device 
   expect(backend.config.mineHere).toBe(false);
   // Only managing devices: nothing about mining on this computer.
   expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
-  // Mining here can still be turned on later, from Settings: its setup follows.
-  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-  fireEvent.click(await screen.findByRole("switch", { name: "Mine on this computer" }));
+  // Nothing to show yet: the page itself says how to add the first one, and takes its code.
+  expect(screen.getByRole("heading", { name: "Add your first computer" })).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Pairing code" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add a computer" })).toBeDisabled();
+  expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  // Mining here can still be turned on later, from right there: its setup follows.
+  fireEvent.click(screen.getByRole("button", { name: "Mine on this computer too" }));
   expect(await screen.findByRole("button", { name: /Back to computers/ })).toBeInTheDocument();
 });
 
@@ -108,10 +114,10 @@ test("adding a computer needs only the 12-symbol code", async () => {
   const input = within(dialog).getByRole("textbox", { name: "Pairing code" });
   fireEvent.change(input, { target: { value: "abcdefgh" } });
   expect(input).toHaveValue("ABCDEFGH");
-  expect(within(dialog).getByRole("button", { name: "Pair" })).toBeDisabled();
+  expect(screen.queryByText("Device paired")).not.toBeInTheDocument();
   fireEvent.change(input, { target: { value: "abcd-efgh-jkmn" } });
   expect(input).toHaveValue("ABCDEFGHJKMN");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Pair" }));
+  // Whole: it pairs by itself.
   expect(await screen.findByText("Device paired")).toBeInTheDocument();
 });
 
@@ -129,6 +135,49 @@ test("desktop can show a pairing code without the terminal", async () => {
   expect(within(dialog).getByText(/Expires in \d+:\d\d/)).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
   expect(within(dialog).getByRole("textbox", { name: "Pairing code" })).toBeInTheDocument();
+});
+
+test("a computer that only manages the others has no code to show until it mines", async () => {
+  // As at launch: this computer first, whatever was picked before.
+  localStorage.clear();
+  useApp.setState({ target: null, ownConfig: null });
+  const backend = installMockBackend(
+    { onboardingCompleted: true, demoMode: true, mineHere: false },
+    { devices: true },
+  );
+  render(<App />);
+  await waitFor(() => expect(useApp.getState().target).not.toBeNull());
+  fireEvent.click(await screen.findByRole("button", { name: "Add a computer" }));
+  const dialog = await screen.findByRole("dialog");
+  const code = () => within(dialog).queryByRole("button", { name: "Show my code" });
+  expect(code()).not.toBeInTheDocument();
+  expect(within(dialog).getByText(/Needed to manage this computer/)).toBeInTheDocument();
+  // Turned on from there: the code can be shown.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
+  await waitFor(() => expect(code()).toBeInTheDocument());
+  expect(backend.config.mineHere).toBe(true);
+  expect(backend.calls).not.toContain("desktop_pair");
+  fireEvent.click(code()!);
+  expect(await within(dialog).findByText("ABCDEFGHJKMN")).toBeInTheDocument();
+});
+
+test("a computer stops mining from its own window, and leaves Home", async () => {
+  localStorage.clear();
+  useApp.setState({ target: null, ownConfig: null });
+  const backend = installMockBackend(
+    { onboardingCompleted: true, demoMode: true },
+    { devices: true },
+  );
+  render(<App />);
+  await list();
+  act(() => useApp.getState().setPage("computerSettings"));
+  const sheet = await screen.findByRole("dialog");
+  fireEvent.click(await within(sheet).findByRole("button", { name: "Stop" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Yes, stop" }));
+  await waitFor(() => expect(backend.config.mineHere).toBe(false));
+  // Another computer is shown in its place.
+  await waitFor(() => expect(useApp.getState().target).not.toBeNull());
+  expect(useApp.getState().page).toBe("dashboard");
 });
 
 test("chart axis steps are round: 1, 2 or 5 times a power of ten", () => {
@@ -164,7 +213,7 @@ test("notifications are one list in a panel: each can be deleted, or all after a
   showEvents();
   fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
   // Under the page only the problem, not the routine event.
-  const urgent = screen.getByRole("region", { name: "Needs attention", hidden: true });
+  const urgent = screen.getByRole("region", { name: "Important now", hidden: true });
   expect(urgent).toHaveTextContent("sim-gaming-1 Went offline");
   expect(urgent).not.toHaveTextContent("Device added");
   const del = await screen.findAllByRole("button", { name: /^Delete:/ });
@@ -183,8 +232,61 @@ test("notifications are one list in a panel: each can be deleted, or all after a
   fireEvent.click(within(confirm).getByRole("button", { name: "Delete all" }));
   await waitFor(() => expect(useApp.getState().hiddenNotes.before).toBeGreaterThan(0));
   // Nothing left to act on: nothing under the page, just the bell.
-  expect(screen.queryByRole("region", { name: "Needs attention" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Important now" })).not.toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem("erebor.notificationsHidden")!).before).toBeGreaterThan(0);
+});
+
+test("what needs attention is every computer's, whichever is picked", async () => {
+  useApp.setState({ hiddenNotes: { before: 0, ids: [] }, events: [] });
+  installMockBackend({ onboardingCompleted: true, demoMode: true }, { devices: "fleet" });
+  render(<App />);
+  await list();
+  const now = Math.floor(Date.now() / 1000);
+  const alert = (id: number, code: string) => ({
+    ...{ id, ts: now - id, level: "warning" as const, code, detail: null },
+  });
+  // Two problems, and news of a payment: good, and said there too.
+  const tell = () =>
+    useApp.setState((s) => {
+      const one = Object.values(s.engines)[0];
+      const engine = (...alerts: ReturnType<typeof alert>[]) => ({
+        ...one,
+        status: { ...one.status, state: "stopped" as const, alerts },
+      });
+      return {
+        engines: {
+          local: engine(alert(1, "gpu_capped")),
+          "agent:site": engine(alert(2, "gpu_capped"), {
+            ...alert(3, "payout_sent"),
+            level: "info" as never,
+          }),
+        },
+      };
+    });
+  act(tell);
+  const bar = () => screen.getByRole("region", { name: "Important now" });
+  const name = (id: string) => useApp.getState().fleet!.devices.find((d) => d.id === id)!.name;
+  const all = () => {
+    const more = within(bar()).queryByRole("button", { name: /^\d+ more$/ });
+    if (more) fireEvent.click(more);
+    return bar();
+  };
+  // This computer, another one and one found offline, together; the same with another picked.
+  for (const id of ["local", "agent:site", "agent:workshop"])
+    expect(all()).toHaveTextContent(name(id));
+  await act(() => useApp.getState().selectDevice("agent:site"));
+  act(tell);
+  for (const id of ["local", "agent:site", "agent:workshop"])
+    expect(all()).toHaveTextContent(name(id));
+  expect(all()).toHaveTextContent(/Payment sent/);
+  // Dismissed on one, it stays on the other.
+  fireEvent.click(
+    within(bar()).getByRole("button", { name: new RegExp(`^Dismiss: ${name("local")},`) }),
+  );
+  expect(
+    within(bar()).queryByRole("button", { name: new RegExp(`^Dismiss: ${name("local")},`) }),
+  ).not.toBeInTheDocument();
+  expect(bar()).toHaveTextContent(name("agent:site"));
 });
 
 test("back on a computer, its charts show what its engine recorded meanwhile: no hole", async () => {
@@ -240,6 +342,21 @@ test("earnings are every computer's together; sessions can be narrowed to one", 
   expect(options[0]).toHaveTextContent("Every computer");
   fireEvent.keyDown(options[1], { key: "Enter" });
   await waitFor(() => expect(within(box).getAllByRole("row").length).toBeLessThan(before));
+});
+
+test("earnings open on this month, with everything so far under it and a day to pick", async () => {
+  installMockBackend({ onboardingCompleted: true, demoMode: true }, { devices: "fleet" });
+  render(<App />);
+  await list();
+  act(() => useApp.getState().setPage("stats"));
+  expect(await screen.findByText(/^\+.*[1-9].* in all$/)).toBeInTheDocument();
+  const now = new Date();
+  const month = now.toLocaleDateString("en", { month: "long" });
+  expect(screen.getByRole("combobox", { name: "Month" })).toHaveTextContent(month);
+  // The line has a button a day; the 1st is always there to pick.
+  const first = screen.getByRole("button", { name: /^(1 \w+|\w+ 1): / });
+  fireEvent.click(first);
+  await waitFor(() => expect(first).toHaveAttribute("aria-pressed", "true"));
 });
 
 test("an open computer: the arrows go to the next one without closing it", async () => {

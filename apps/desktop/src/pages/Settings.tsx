@@ -3,9 +3,8 @@ import { LiveConfig, useLiveConfig } from "../components/LiveConfig";
 import { blurField, CloseButton, OverlayWindow } from "../components/OverlayWindow";
 import { Group, Item, TextField, type Props } from "../components/rows";
 import { DialogTitle } from "../components/shadcn/dialog";
-import { Button, ConfirmDialog, cx, Flag, Segmented, Select, Switch as Sw } from "../components/ui";
+import { Button, ConfirmDialog, cx, Select, Switch as Sw } from "../components/ui";
 import {
-  api,
   errorText,
   fleet,
   inApp,
@@ -15,10 +14,11 @@ import {
   type FleetSettings,
 } from "../lib/api";
 import { toastError, useT } from "../lib/i18n";
-import { minesHere, useApp, useAppPick } from "../lib/store";
+import { useApp, useAppPick } from "../lib/store";
+import { IS_MAC } from "../lib/utils";
 
 /**
- * The app's settings, all in one window: how it looks, what this computer does, where
+ * The app's settings, all in one window: how it looks and when it opens, where
  * warnings arrive, the computers it manages. Each applies as it is changed. What is about
  * one computer is in that computer's window.
  */
@@ -41,9 +41,9 @@ export default function Settings() {
               <Channels />
             </div>
             <div className="space-y-7">
-              <ThisComputer />
               <Devices />
               <Demo />
+              <Reset />
               <p className="px-1 text-xs leading-relaxed text-faint">
                 Erebor {(ownInfo ?? info)?.version}. {t("settings.privacy.desc")}{" "}
                 {t("settings.licenses.desc")}
@@ -58,12 +58,12 @@ export default function Settings() {
 
 const THEMES = ["dark", "light", "system"] as const;
 
-/** Theme and language: what each theme looks like is drawn, not described. */
+/** The app itself: its theme (drawn, not described), and where and when it opens. */
 function Look() {
   const t = useT();
   const { c, save } = useLiveConfig();
   return (
-    <Group title={t("settings.look")}>
+    <Group title={t("settings.app")}>
       <div
         role="radiogroup"
         aria-label={t("settings.theme")}
@@ -102,30 +102,29 @@ function Look() {
           );
         })}
       </div>
-      <Item label={t("settings.language")}>
-        <Segmented
-          label={t("settings.language")}
-          value={c.language}
-          onChange={(language) => save({ ...c, language })}
-          options={[
-            { value: "en", label: "English", icon: <Flag lang="en" /> },
-            { value: "it", label: "Italiano", icon: <Flag lang="it" /> },
-          ]}
-        />
-      </Item>
+      <LoginItem />
+      {IS_MAC && (
+        <Item label={t("startup.dock")} hint={t("startup.dock.hint")}>
+          <Sw
+            aria-label={t("startup.dock")}
+            checked={!!c.hideFromDock}
+            onCheckedChange={(hideFromDock) => save({ ...c, hideFromDock })}
+          />
+        </Item>
+      )}
     </Group>
   );
 }
 
 /** Home in miniature, in that theme's own colours whatever the current one is. */
 function Preview({ light }: { light: boolean }) {
-  const [bg, side, fill, ink] = light
-    ? ["#f6f6f7", "#ffffff", "#dcdce1", "#1c1c1f"]
-    : ["#0d1015", "#1a212b", "#2c3541", "#eef2f7"];
+  const [bg, line, fill, ink] = light
+    ? ["#f6f6f7", "#dcdce1", "#dcdce1", "#1c1c1f"]
+    : ["#0d1015", "#2c3541", "#2c3541", "#eef2f7"];
   return (
     <svg viewBox="0 0 80 50" aria-hidden className="block size-full">
       <rect width="80" height="50" fill={bg} />
-      <rect x="57" width="23" height="50" fill={side} />
+      <rect x="57" width="0.7" height="50" fill={line} />
       <rect x="7" y="8" width="19" height="6" rx="1.5" fill={ink} />
       <rect x="7" y="21" width="43" height="5" rx="2" fill={fill} />
       <rect x="7" y="21" width="30" height="5" rx="2" fill="#cdc8e4" />
@@ -135,48 +134,6 @@ function Preview({ light }: { light: boolean }) {
       <rect x="62" y="20" width="13" height="3" rx="1.5" fill={fill} />
       <rect x="62" y="27" width="13" height="3" rx="1.5" fill={fill} />
     </svg>
-  );
-}
-
-/** What the computer Erebor is open on does by itself: mine, and open the app at login. */
-function ThisComputer() {
-  const t = useT();
-  const { c, save } = useLiveConfig();
-  const setSetupLocal = useApp((s) => s.setSetupLocal);
-  const mining = useApp((s) => s.fleet?.devices.find((d) => d.id === "local")?.mining === "mining");
-  const [ask, setAsk] = useState(false);
-  const mines = minesHere(c);
-  const set = async (mineHere: boolean) => {
-    await save({ ...c, mineHere });
-    // Never set up here: the three setup steps follow.
-    if (mineHere && !c.onboardingCompleted) setSetupLocal(true);
-  };
-  return (
-    <Group title={t("switcher.thisComputer")}>
-      {/* A laptop that only manages the others: off, nothing starts mining on it. */}
-      <Item
-        label={t("fleet.local.title")}
-        hint={t(
-          mines ? "fleet.local.on" : c.onboardingCompleted ? "fleet.local.off" : "fleet.local.body",
-        )}
-      >
-        <Sw
-          aria-label={t("fleet.local.title")}
-          checked={mines}
-          onCheckedChange={(on) => (!on && mining ? setAsk(true) : void set(on))}
-        />
-      </Item>
-      <LoginItem />
-      <ConfirmDialog
-        open={ask}
-        title={t("fleet.local.stop.title")}
-        text={t("fleet.local.stop.text")}
-        confirmLabel={t("fleet.local.stop.ok")}
-        cancelLabel={t("cancel")}
-        onCancel={() => setAsk(false)}
-        onConfirm={() => (setAsk(false), void set(false))}
-      />
-    </Group>
   );
 }
 
@@ -209,7 +166,7 @@ function LoginItem() {
 
 function Channels() {
   const { c, save } = useLiveConfig();
-  return <NotifyGroup c={c} save={save} own />;
+  return <NotifyGroup c={c} save={save} />;
 }
 
 /** How long the history can be kept, in days; the ones with a name of their own. */
@@ -284,25 +241,66 @@ function Demo() {
   );
 }
 
+/** Back to the first screen: what Erebor keeps on this computer goes, whichever is picked. */
+function Reset() {
+  const t = useT();
+  const { setConfig, setPage, selectDevice, refreshFleet } = useAppPick(
+    "setConfig",
+    "setPage",
+    "selectDevice",
+    "refreshFleet",
+  );
+  const [confirm, setConfirm] = useState(false);
+  const reset = async () => {
+    setConfirm(false);
+    try {
+      const fresh = await ownApi.deleteAllData();
+      await selectDevice(null);
+      setConfig(fresh);
+      await refreshFleet();
+      setPage("dashboard");
+    } catch (e) {
+      toastError(e);
+    }
+  };
+  return (
+    <Group>
+      <Item label={t("settings.reset")} hint={t("settings.reset.hint")}>
+        <Button size="sm" variant="destructive" onClick={() => setConfirm(true)}>
+          {t("settings.reset.short")}
+        </Button>
+      </Item>
+      <ConfirmDialog
+        open={confirm}
+        danger
+        title={t("settings.reset.title")}
+        text={t("settings.reset.confirm")}
+        confirmLabel={t("settings.reset.ok")}
+        cancelLabel={t("cancel")}
+        onConfirm={reset}
+        onCancel={() => setConfirm(false)}
+      />
+    </Group>
+  );
+}
+
 /**
  * Where problems are pushed: system notifications (sent by this app's notifier, also from
  * the tray), a Telegram bot and a webhook (the engine
  * and the device controller send those, also with no window open). "Test" sends on every
- * channel that is on. Another computer shown: its own channels.
+ * channel that is on.
  */
-/** `own`: this app's notifications (system ones too); else another computer's own. */
-export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
+function NotifyGroup({ c, save }: Props) {
   const t = useT();
   const toast = useApp((s) => s.toast);
-  const remote = !own;
   const n = c.notify;
   const set = (p: Partial<typeof n>) => save({ ...c, notify: { ...n, ...p } });
   const test = async () => {
     try {
-      const desktop = n.desktop && !remote;
+      const desktop = n.desktop;
       if (desktop) await systemNotify(t("notify.test.title"), t("notify.test.body"));
       // No Telegram or webhook is only an error when nothing else was sent.
-      await (own ? ownApi : api).testNotify().catch((e) => {
+      await ownApi.testNotify().catch((e) => {
         if (!desktop || errorText(e) !== "notify_not_configured") throw e;
       });
       toast("info", t("notify.sent"));
@@ -312,31 +310,27 @@ export function NotifyGroup({ c, save, own }: Props & { own: boolean }) {
   };
   return (
     <Group
-      title={t(own ? "section.notifications" : "notify.channels")}
+      title={t("section.notifications")}
       aside={
         <Button size="sm" variant="ghost" onClick={test}>
           {t("notify.test")}
         </Button>
       }
     >
-      {!remote && (
-        <Item label={t("notify.desktop")} hint={t("notify.desktop.hint")}>
-          <Sw
-            aria-label={t("notify.desktop")}
-            checked={n.desktop}
-            onCheckedChange={(desktop) => set({ desktop })}
-          />
-        </Item>
-      )}
-      {!remote && (
-        <Item label={t("notify.monthly")} hint={t("notify.monthly.hint")}>
-          <Sw
-            aria-label={t("notify.monthly")}
-            checked={n.monthlySummary}
-            onCheckedChange={(monthlySummary) => set({ monthlySummary })}
-          />
-        </Item>
-      )}
+      <Item label={t("notify.desktop")} hint={t("notify.desktop.hint")}>
+        <Sw
+          aria-label={t("notify.desktop")}
+          checked={n.desktop}
+          onCheckedChange={(desktop) => set({ desktop })}
+        />
+      </Item>
+      <Item label={t("notify.monthly")} hint={t("notify.monthly.hint")}>
+        <Sw
+          aria-label={t("notify.monthly")}
+          checked={n.monthlySummary}
+          onCheckedChange={(monthlySummary) => set({ monthlySummary })}
+        />
+      </Item>
       <Fields label="Telegram" hint={t("notify.telegram.hint")}>
         <TextField
           secret

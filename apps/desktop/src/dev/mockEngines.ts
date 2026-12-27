@@ -9,6 +9,7 @@ import type {
   StatsReport,
   Status,
 } from "../lib/api";
+import { mockDiscover, mockPayouts } from "./mockMoney";
 import { gridPrice, midnight, weekdayOf } from "../lib/day";
 
 interface Spec {
@@ -134,7 +135,7 @@ export class MockEngine {
   running: boolean;
   private config: AppConfig | null = null;
   constructor(
-    id: string,
+    private id: string,
     private coins: Coin[],
     private base: (cmd: string, args: Record<string, unknown>) => unknown,
   ) {
@@ -306,6 +307,11 @@ export class MockEngine {
           };
         });
       }
+      case "discover":
+        return mockDiscover(args, c, this.coins);
+      case "payouts":
+      case "sync_payout":
+        return mockPayouts(this.id, c, cmd, args);
       default:
         return this.base(cmd, args);
     }

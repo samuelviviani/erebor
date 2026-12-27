@@ -12,6 +12,7 @@ mod firewall;
 mod fleet;
 mod gpu;
 mod mining;
+mod money;
 mod onboard;
 mod settings;
 mod sim;
@@ -206,6 +207,8 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
         Cmd::Pools { cmd } => pools_cmd(dir, cmd, json),
         Cmd::Monitor => erebor_tui::run(dir.to_path_buf()).map_err(Fail::from),
         Cmd::Config { cmd } => config_cmd(dir, cmd.unwrap_or(ConfigCmd::Show), json),
+        Cmd::Estimate(o) => money::estimate(dir, o, json),
+        Cmd::Payout { balance } => money::payout(dir, balance, json),
         Cmd::Coins { all, cmd } => coins_cmd(dir, cmd.unwrap_or(CoinsCmd::List), all, json),
         Cmd::Logs {
             device: Some(device),
@@ -267,6 +270,7 @@ fn needs_engine(cmd: &Cmd) -> bool {
             | Cmd::Power { level: Some(_) }
             | Cmd::Demo { .. }
             | Cmd::Miner { .. }
+            | Cmd::Payout { .. }
             | Cmd::Coins { .. }
             | Cmd::Gpu {
                 cmd: Some(GpuCmd::Limit { .. })

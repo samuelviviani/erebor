@@ -99,6 +99,19 @@ fn endpoint(data_dir: &Path) -> Result<Endpoint, String> {
     Ok(ep)
 }
 
+/// Let go of this data folder's endpoint and its connections; the next `dial` or `listen`
+/// opens a new one. A phone app calls it when it leaves the screen: iOS kills the sockets
+/// of a suspended app, and connections over them would only time out.
+pub fn close(data_dir: &Path) {
+    if let Some(conns) = lock(&CONNS).as_mut() {
+        conns.retain(|(dir, _), _| dir != data_dir);
+    }
+    let ep = lock(&ENDPOINTS).remove(data_dir);
+    if let Some(ep) = ep {
+        rt().spawn(async move { ep.close().await });
+    }
+}
+
 fn bind(key: SecretKey) -> Result<Endpoint, String> {
     let ep = run(async move {
         builder()

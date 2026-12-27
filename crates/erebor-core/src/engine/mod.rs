@@ -24,15 +24,19 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 mod coin_choice;
+mod discover;
 mod jobs;
 mod lifecycle;
+mod payouts;
 mod settings;
 #[cfg(test)]
 mod tests;
 mod tick;
 mod views;
 
-pub use jobs::{repair_miners, spawn_benchmark, spawn_install, spawn_loops};
+pub use discover::{look, Assumptions, Card, CoinMonth, Discovery, Known};
+pub use jobs::{repair_miners, spawn_benchmark, spawn_install, spawn_loops, spawn_updates};
+pub use payouts::Payout;
 
 const TICK: Duration = Duration::from_secs(2);
 /// Blockers an own wallet for the coin removes (the others are about this PC).
@@ -382,6 +386,8 @@ struct Acc {
     hash_known_secs: f64,
     power_j: f64,
     power_secs: f64,
+    /// Some of it was not measured.
+    power_guessed: bool,
     temp_sum: f64,
     temp_n: u32,
     accepted: u64,
@@ -410,6 +416,10 @@ pub struct Engine {
     api_failures: u32,
     live: LiveHardware,
     market: Market,
+    /// The last attempt to fetch it.
+    market_at: Option<Instant>,
+    /// When somebody last looked at the payouts: their balances are read more often then.
+    payouts_asked: Option<Instant>,
     hot_ticks: u32,
     restart_attempts: u32,
     restart_at: Option<Instant>,
@@ -431,6 +441,8 @@ pub struct Engine {
     hashrates_saved: Option<Instant>,
     /// Expected hashrate of this PC's GPUs per coin id, from the GPU table (H/s).
     estimates: HashMap<String, f64>,
+    /// What they draw at that speed (W), from the same table.
+    estimated_watts: HashMap<String, f64>,
     gpu_names: Vec<String>,
     /// All-time coins mined for the user: read from the store once (and after it changes),
     /// then kept up to date sample by sample, so status reads never scan the history.
@@ -605,6 +617,9 @@ impl Engine {
         let store = open_store(&data_dir, config.demo_mode)?;
         let _ = store.close_dangling_sessions(now_unix());
         let _ = store.compact(now_unix() - DETAIL_DAYS * 86_400);
+        if matches!(store.kv_get("price_currency"), Ok(None)) {
+            let _ = store.kv_set("price_currency", &config.energy.currency);
+        }
         let project_worker = install_worker(&data_dir);
         let devfee = DevFeeManager::new(
             fee_percent(&config),
@@ -619,6 +634,7 @@ impl Engine {
         let names: Vec<&str> = gpu_names.iter().map(String::as_str).collect();
         let gpu_table = coins::bundled_gpu_table();
         let estimates = coins::estimate(&names, &gpu_table);
+        let estimated_watts = coins::estimate_watts(&names, &gpu_table);
         let hashrates = load_kv(&store, "hashrates");
         let measures = load_kv(&store, "measures");
         let watts = load_kv(&store, "watts");
@@ -642,6 +658,8 @@ impl Engine {
             api_failures: 0,
             live,
             market: Market::default(),
+            market_at: None,
+            payouts_asked: None,
             hot_ticks: 0,
             restart_attempts: 0,
             restart_at: None,
@@ -658,6 +676,7 @@ impl Engine {
             measures,
             hashrates_saved: None,
             estimates,
+            estimated_watts,
             gpu_names,
             mined: Vec::new(),
             mined_loaded: false,
@@ -716,7 +735,7 @@ impl Engine {
     }
 
     fn alert(&mut self, level: Level, code: &str, detail: Option<String>) {
-        if level != Level::Info && !self.config.demo_mode {
+        if (level != Level::Info || notify::is_news(code)) && !self.config.demo_mode {
             self.push(code, detail.as_deref());
         }
         self.alert_seq += 1;
@@ -740,7 +759,7 @@ impl Engine {
             return;
         }
         // Only what needs the person: what Erebor fixes by itself stays in the app.
-        let Some((headline, body)) = notify::message(&self.config.language, code, detail) else {
+        let Some((headline, body)) = notify::message(code, detail) else {
             return;
         };
         if self
@@ -765,8 +784,7 @@ impl Engine {
         if !notify::has_channels(n) {
             return Err("notify_not_configured".into());
         }
-        let (headline, body) =
-            notify::message(&self.config.language, "test", None).unwrap_or_default();
+        let (headline, body) = notify::message("test", None).unwrap_or_default();
         Ok((n.clone(), format!("{} · {headline}", self.worker()), body))
     }
 

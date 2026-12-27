@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Rebuild crates/erebor-core/gpu-hashrates.json: expected hashrate (H/s) of each GPU
-// model for each catalog GPU coin, from WhatToMine's public GPU pages. The automatic
+// Rebuild crates/erebor-core/gpu-hashrates.json: expected hashrate (H/s) and draw (W) of
+// each GPU model for each catalog GPU coin, from WhatToMine's public GPU pages. The automatic
 // coin choice ranks coins with these numbers instead of benchmarking every coin.
 // Installed apps download the committed file, so no release is needed to update it.
 //
@@ -41,23 +41,31 @@ const key = (name) =>
 
 const links = [...new Set((await get("/gpus")).match(/\/gpus\/\d+-[a-z0-9-]+/g))];
 const gpus = {};
+const watts = {}; // its own map: installed apps read `gpus` as plain numbers
 for (const link of links) {
   const lines = text(await get(link));
   const name = lines[0].replace(/ Mining Calculator.*$/, "");
   const end = lines.indexOf("Calculations");
   const rates = {};
+  const draw = {};
   for (let i = 1; i < end; i++) {
-    const m = lines[i].match(/^([\d.,]+) ([kMGTP]?)h\/s @ \d+W$/);
+    const m = lines[i].match(/^([\d.,]+) ([kMGTP]?)h\/s @ (\d+)W$/);
     for (const id of (m && ALGOS[lines[i - 1]]) ?? []) {
-      rates[id] = Number(m[1].replaceAll(",", "")) * UNITS[m[2]];
+      // Zero: the card can't mine it (WhatToMine lists 0 h/s @ 0 W).
+      rates[id] = Math.round(Number(m[1].replaceAll(",", "")) * UNITS[m[2]]);
+      draw[id] = Number(m[3]);
     }
   }
   const k = key(name);
-  if (Object.keys(rates).length && !gpus[k]) gpus[k] = rates; // "3080" before "3080 12GB"
+  if (Object.keys(rates).length && !gpus[k]) {
+    // "3080" before "3080 12GB"
+    gpus[k] = rates;
+    watts[k] = draw;
+  }
   console.log(`${k}: ${JSON.stringify(rates)}`);
   await new Promise((r) => setTimeout(r, 1000)); // be gentle with WhatToMine
 }
-const out = { source: `${BASE}/gpus`, updated: new Date().toISOString().slice(0, 10), gpus };
+const out = { source: `${BASE}/gpus`, updated: new Date().toISOString().slice(0, 10), gpus, watts };
 writeFileSync(
   new URL("../crates/erebor-core/gpu-hashrates.json", import.meta.url),
   JSON.stringify(out, null, 1) + "\n",
