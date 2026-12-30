@@ -554,6 +554,8 @@ function useStateText() {
   const t = useT();
   const issueOf = useIssue();
   return ({ row, status, plan }: Day, now: number): { text: string; bad?: boolean } => {
+    if (row.id !== "local" && row.conn !== "online" && row.error === "hibernated")
+      return { text: t("err.hibernated") };
     if (row.id !== "local" && row.conn !== "online")
       return { text: t(`fleet.conn.${row.conn}`), bad: row.conn !== "connecting" };
     if (row.mining === "error")

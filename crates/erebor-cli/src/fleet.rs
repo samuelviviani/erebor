@@ -52,6 +52,8 @@ pub enum DevicesCmd {
     Remove { device: String },
     /// Everything known about one device: state, hardware, configuration, capabilities.
     Inspect { device: String },
+    /// Wake a computer that is off (Wake-on-LAN, from its own network).
+    Wake { device: String },
     /// Rename a device.
     Rename { device: String, name: String },
     /// Alerts and operations, newest first.
@@ -344,6 +346,17 @@ pub fn devices(dir: &Path, cmd: Option<DevicesCmd>, json: bool) -> Result<(), Fa
             let row = f.rows().into_iter().find(|r| r.id == d.id);
             let detail = json!({"config": f.config(&d.id).ok(), "telemetry": f.query(&d.id, "telemetry", &Value::Null).ok()});
             print_json(&json!({"device": d, "state": row, "detail": detail}));
+        }
+        DevicesCmd::Wake { device } => {
+            f.wake(&device)?;
+            if json {
+                print_json(&json!({"sent": device}));
+            } else {
+                println!(
+                    "{}",
+                    ui::ok("Signal sent: it can take a minute to be back.")
+                );
+            }
         }
         DevicesCmd::Rename { device, name } => {
             f.rename(&device, &name)?;

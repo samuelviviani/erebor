@@ -29,6 +29,7 @@ mod jobs;
 mod lifecycle;
 mod payouts;
 mod settings;
+mod sleep;
 #[cfg(test)]
 mod tests;
 mod tick;
@@ -216,6 +217,8 @@ pub struct Status {
     pub idle_secs: Option<u64>,
     /// Stopped for a while: seconds until mining starts again by itself.
     pub resume_in_secs: Option<u64>,
+    /// About to hibernate: seconds left, 0 while it is going off.
+    pub hibernate_in_secs: Option<u64>,
     /// "Mine now": seconds until the rules (idle, only when it pays, hours) count again.
     pub rules_off_secs: Option<u64>,
 }
@@ -517,6 +520,7 @@ pub struct Engine {
     drop_restart_at: Option<Instant>,
     /// Seconds without input (replaced in tests).
     idle_source: fn() -> Option<u64>,
+    sleep: sleep::Sleep,
     /// Exclusive lock on the data dir: one engine (app or node) per computer.
     _lock: std::fs::File,
 }
@@ -715,6 +719,7 @@ impl Engine {
             idle: None,
             idle_at: None,
             idle_source: hardware::idle_secs,
+            sleep: Default::default(),
             slow: None,
             drop_restart_at: None,
             resume_at: None,
@@ -744,7 +749,11 @@ impl Engine {
     }
 
     fn alert(&mut self, level: Level, code: &str, detail: Option<String>) {
-        if (level != Level::Info || notify::is_news(code)) && !self.config.demo_mode {
+        if (level != Level::Info || notify::is_news(code))
+            // For whoever is at this computer.
+            && code != "hibernating_soon"
+            && !self.config.demo_mode
+        {
             self.push(code, detail.as_deref());
         }
         self.alert_seq += 1;

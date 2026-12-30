@@ -69,6 +69,10 @@ impl Engine {
             self.market_at = None;
             self.devfee = DevFeeManager::new(fee_percent(&new), false, load_ledger(&self.store));
         }
+        // Hours just set: they count for what is already mining too.
+        if new.schedule.enabled && new.schedule != self.config.schedule {
+            self.started_by_schedule = true;
+        }
         self.config = new;
         self.devfee.set_enabled(fee_enabled(&self.config));
         self.devfee.set_percent(fee_percent(&self.config));

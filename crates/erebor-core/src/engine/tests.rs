@@ -2381,3 +2381,143 @@ fn a_coin_no_main_payout_takes_needs_its_own_wallet() {
         ("suprnova", Some(0.001))
     );
 }
+
+/// Outside its hours (they start in two hours), unused for long enough, able to hibernate.
+fn off_hours(e: &mut Engine) {
+    use chrono::{Local, Timelike};
+    let now = Local::now();
+    let m = (now.hour() * 60 + now.minute()) as u16;
+    e.config.schedule = crate::config::Schedule {
+        enabled: true,
+        start_minute: (m + 120) % 1440,
+        end_minute: (m + 180) % 1440,
+        days: [true; 7],
+        hibernate: true,
+    };
+    e.idle_source = || Some(3600);
+    e.sleep.blocker = || None;
+    e.sleep.run = |_| Ok(());
+    if let Some(t) = Instant::now().checked_sub(Duration::from_secs(700)) {
+        e.sleep.awake_since = t;
+    }
+}
+
+#[test]
+fn hibernates_outside_its_hours_only_when_unused() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    off_hours(&mut e);
+    e.idle_source = || Some(5); // someone is at it
+    e.tick();
+    assert_eq!(e.status().hibernate_in_secs, None);
+    off_hours(&mut e);
+    e.sleep.awake_since = Instant::now(); // just woken by hand
+    e.tick();
+    assert_eq!(e.status().hibernate_in_secs, None);
+
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    off_hours(&mut e);
+    e.tick();
+    assert!(e.status().hibernate_in_secs.is_some_and(|s| s > 50));
+    assert!(e.alerts.iter().any(|a| a.code == "hibernating_soon"));
+    // Cancelled: not again until the hours come round.
+    e.cancel_hibernate();
+    e.tick();
+    assert_eq!(e.status().hibernate_in_secs, None);
+}
+
+#[test]
+fn mining_started_by_hand_outside_its_hours_keeps_it_on() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    off_hours(&mut e);
+    e.start(false).unwrap();
+    e.tick();
+    assert_eq!(e.status().hibernate_in_secs, None);
+}
+
+#[test]
+fn asked_to_hibernate_it_stops_mining_and_goes_on_after_waking() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, s) = engine(d.path(), false);
+    e.sleep.blocker = || Some("hibernate_no_swap");
+    assert_eq!(e.hibernate_now(), Err("hibernate_no_swap".into()));
+    e.sleep.blocker = || None;
+    e.sleep.run = |wake| {
+        assert_eq!(wake, None);
+        Ok(())
+    };
+    e.start(false).unwrap();
+    e.hibernate_now().unwrap();
+    assert!(e.status().hibernate_in_secs.is_some());
+    e.fall_asleep();
+    assert_eq!(e.status().state, RunState::Stopped);
+    assert_eq!(e.status().hibernate_in_secs, Some(0));
+    e.tick(); // still going off: nothing starts
+    assert_eq!(e.status().state, RunState::Stopped);
+    // Hours later by the clock.
+    e.sleep.wall -= 7200;
+    e.tick();
+    // The network isn't back yet: it waits a little.
+    assert_eq!(e.status().state, RunState::Stopped);
+    assert_eq!(e.status().hibernate_in_secs, None);
+    e.sleep.woke = Instant::now().checked_sub(Duration::from_secs(16));
+    assert!(e.sleep.woke.is_some());
+    e.tick();
+    assert_eq!(e.status().state, RunState::Running);
+    assert_eq!(e.status().hibernate_in_secs, None);
+    assert_eq!(s.starts.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn a_computer_that_did_not_hibernate_says_so_and_mines_again() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    e.sleep.run = |_| Err("no".into());
+    e.start(false).unwrap();
+    e.fall_asleep();
+    if let Some(t) = Instant::now().checked_sub(Duration::from_secs(200)) {
+        e.sleep.sent = Some(t);
+        e.tick();
+        assert_eq!(e.status().state, RunState::Running);
+        assert!(e.alerts.iter().any(|a| a.code == "hibernate_failed"));
+    }
+}
+
+#[test]
+fn the_hours_end_mining_that_was_started_before_or_by_hand() {
+    use chrono::{Local, Timelike};
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let now = Local::now();
+    let m = (now.hour() * 60 + now.minute()) as u16;
+    let hours = |from: u16, to: u16| crate::config::Schedule {
+        enabled: true,
+        start_minute: (m + from) % 1440,
+        end_minute: (m + to) % 1440,
+        ..Default::default()
+    };
+    // Started with the computer, then the hours are set: outside them it stops.
+    e.start(false).unwrap();
+    let mut c = e.config().clone();
+    c.schedule = hours(120, 180);
+    c.start_on_launch = true;
+    e.update_config(c).unwrap();
+    e.tick();
+    assert_eq!(e.state, RunState::Stopped);
+    assert!(!e.starts_on_launch());
+    // By hand outside them: it goes on.
+    e.start(false).unwrap();
+    e.tick();
+    assert_eq!(e.state, RunState::Running);
+    e.stop("user");
+    // By hand during them: it stops when they end.
+    e.config.schedule = hours(1380, 60);
+    e.start(false).unwrap();
+    e.tick();
+    assert_eq!(e.state, RunState::Running);
+    e.config.schedule = hours(120, 180);
+    e.tick();
+    assert_eq!(e.state, RunState::Stopped);
+}

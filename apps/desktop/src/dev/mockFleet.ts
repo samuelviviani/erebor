@@ -16,7 +16,9 @@ function issueOf(r: DeviceRow): DeviceRow["issue"] {
     value: number | null = null,
   ) => ({ level, code, value });
   if (r.conn !== "online")
-    return r.error === "agent_left" ? null : it("err", r.conn === "offline" ? "offline" : "conn");
+    return r.error === "agent_left" || r.error === "hibernated"
+      ? null
+      : it("err", r.conn === "offline" ? "offline" : "conn");
   if (r.mining === "error") return it("err", "mining_error");
   if (r.tempC != null && r.maxTempC != null && r.tempC >= r.maxTempC)
     return it("warn", "hot", r.tempC);
@@ -69,6 +71,7 @@ function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kind">): D
       configure: cap(true),
       remove: cap(p.kind !== "local_pc", "cannot_remove_local"),
       rename: cap(true),
+      wake: cap(p.conn != null && p.conn !== "online", "wake_unknown"),
     },
     ...p,
   };
@@ -185,7 +188,7 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
           algo: "octopus",
           tempC: null,
           powerW: null,
-          error: "unreachable",
+          error: new URLSearchParams(location.search).has("asleep") ? "hibernated" : "unreachable",
           lastSeen: Math.floor(Date.now() / 1000) - 9600,
         }),
       );
@@ -310,6 +313,8 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
       case "fleet_remove":
         if (a.id === "local") throw "cannot_remove_local";
         devices = devices.filter((d) => d.id !== a.id);
+        return null;
+      case "fleet_wake":
         return null;
       case "fleet_rename":
         devices = devices.map((d) => (d.id === a.id ? { ...d, name: a.name } : d));

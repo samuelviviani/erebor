@@ -138,6 +138,7 @@ impl Engine {
                 .flatten(),
             running_app: self.running_app.clone(),
             idle_secs: self.idle,
+            hibernate_in_secs: self.hibernate_in_secs(),
             resume_in_secs: self
                 .resume_at
                 .map(|(t, _)| t.saturating_duration_since(Instant::now()).as_secs()),

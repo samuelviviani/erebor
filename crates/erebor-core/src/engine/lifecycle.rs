@@ -234,6 +234,9 @@ impl Engine {
         }
         self.can_start()?;
         self.resume_at = None;
+        // Started during its hours, by whoever: they end it too. By hand outside them: not.
+        let by_schedule =
+            by_schedule || self.config.schedule.enabled && self.config.schedule.is_active_now();
         self.update_holds(true);
         if let Some(r) = self.hold_reason() {
             // On, but waiting: `apply_holds` starts the miner when the reason clears.
@@ -537,6 +540,11 @@ impl Engine {
             let _ = self.store.kv_set("resume_after_update", "0");
         }
         on
+    }
+
+    /// Whether mining starts with Erebor. With hours set, they decide.
+    pub fn starts_on_launch(&self) -> bool {
+        self.config.start_on_launch && !self.config.schedule.enabled
     }
 
     /// Stop now and start again by itself after `secs` (gaming, a call, a render…).

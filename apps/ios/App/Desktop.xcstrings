@@ -100,6 +100,28 @@
         }
       }
     },
+    "alert.hibernate_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The computer didn't go to sleep: it stays on until its next mining hours"
+          }
+        }
+      }
+    },
+    "alert.hibernating_soon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its mining hours are over: this computer goes to sleep in a minute"
+          }
+        }
+      }
+    },
     "alert.miner_api_unreachable": {
       "extractionState": "manual",
       "localizations": {
@@ -217,17 +239,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mining has stopped"
-          }
-        }
-      }
-    },
-    "alert.mining_stopped.schedule": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The scheduled hours are over: mining has stopped"
           }
         }
       }
@@ -617,6 +628,72 @@
         }
       }
     },
+    "err.hibernate_allow_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hibernation couldn't be allowed on this computer."
+          }
+        }
+      }
+    },
+    "err.hibernate_needs_allow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow it on that computer first: erebor hibernate allow, or from its own Erebor."
+          }
+        }
+      }
+    },
+    "err.hibernate_no_swap": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It has no swap on disk to hibernate to, and no deep sleep either."
+          }
+        }
+      }
+    },
+    "err.hibernate_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This system can't hibernate: its swap is too small or not set up, and it has no deep sleep."
+          }
+        }
+      }
+    },
+    "err.hibernate_unsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erebor can't hibernate this system."
+          }
+        }
+      }
+    },
+    "err.hibernated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asleep"
+          }
+        }
+      }
+    },
     "err.hot_switch_unsupported": {
       "extractionState": "manual",
       "localizations": {
@@ -936,6 +1013,17 @@
         }
       }
     },
+    "err.own_wallet_required": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This coin is paid only to your own wallet: add it in Payouts."
+          }
+        }
+      }
+    },
     "err.pairing_agent_proof_invalid": {
       "extractionState": "manual",
       "localizations": {
@@ -998,17 +1086,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This mining program cannot be paused: use Stop."
-          }
-        }
-      }
-    },
-    "err.payout_known": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The pool gives this balance itself: there is nothing to type"
           }
         }
       }
@@ -1222,17 +1299,6 @@
         }
       }
     },
-    "err.unknown_payout": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "That payout is no longer in the settings"
-          }
-        }
-      }
-    },
     "err.unreachable": {
       "extractionState": "manual",
       "localizations": {
@@ -1251,6 +1317,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not supported by this device"
+          }
+        }
+      }
+    },
+    "err.wake_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That computer can't be woken: it was never seen on a network cable."
           }
         }
       }

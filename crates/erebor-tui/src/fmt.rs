@@ -248,6 +248,39 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
             "this user name cannot be used for the permission",
             Some("run it from your own account, not with sudo"),
         ),
+        "invalid_hours" => (
+            "hours look like 22:00-07:00 (or on, off)",
+            Some("erebor schedule 22:00-07:00"),
+        ),
+        "invalid_days" => (
+            "days are all, weekdays, weekend, mon-fri or sat,sun",
+            Some("erebor schedule --days mon-fri"),
+        ),
+        "hibernate_unsupported" => ("Erebor can't hibernate this system", None),
+        "hibernate_unavailable" => (
+            "this system can't hibernate (swap too small or not set up) and has no deep sleep",
+            None,
+        ),
+        "hibernate_no_swap" => (
+            "hibernating needs a swap on disk with room for the memory in use, and this computer has no deep sleep to use instead",
+            None,
+        ),
+        "hibernate_needs_allow" => (
+            "Erebor may not hibernate this computer yet",
+            Some("allow it once (asks the administrator password): erebor hibernate allow"),
+        ),
+        "hibernate_allow_failed" => (
+            "the permission was not given: hibernation stays off",
+            Some("erebor hibernate allow"),
+        ),
+        "wake_unknown" => (
+            "that computer can't be woken: it was never seen on a network cable",
+            None,
+        ),
+        "hibernated" => (
+            "that computer is asleep",
+            Some("erebor devices wake <NAME>"),
+        ),
         "no_power_limit" => ("no power limit is set", Some("erebor gpu limit <WATTS>")),
         "invalid_power_limit" => (
             "the power limit is a number of watts from 30 to 1000, or off",

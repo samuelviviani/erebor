@@ -299,6 +299,8 @@ pub struct Schedule {
     pub end_minute: u16,
     /// Monday = index 0.
     pub days: [bool; 7],
+    /// Outside these hours the computer hibernates, and wakes when they start.
+    pub hibernate: bool,
 }
 
 impl Default for Schedule {
@@ -308,11 +310,45 @@ impl Default for Schedule {
             start_minute: 22 * 60,
             end_minute: 7 * 60,
             days: [true; 7],
+            hibernate: false,
         }
     }
 }
 
 impl Schedule {
+    fn covers(&self, t: &impl chrono::Datelike, minute: u32) -> bool {
+        self.is_active(t.weekday().num_days_from_monday() as usize, minute as u16)
+    }
+
+    pub fn is_active_now(&self) -> bool {
+        use chrono::Timelike;
+        let now = chrono::Local::now();
+        self.covers(&now, now.hour() * 60 + now.minute())
+    }
+
+    /// "Wed 22:00": when they next start.
+    pub fn next_start_text(&self) -> Option<String> {
+        let now = chrono::Local::now();
+        let at = now + chrono::Duration::seconds(self.next_start(now)? as i64);
+        Some(at.format("%a %H:%M").to_string())
+    }
+
+    /// Seconds until these hours next start; `None` when they never do (no day, or always).
+    /// Minute by minute on the local clock, so a change to summer time is counted.
+    pub fn next_start<Z: chrono::TimeZone>(&self, now: chrono::DateTime<Z>) -> Option<u64> {
+        use chrono::Timelike;
+        let on = |t: &chrono::DateTime<Z>| self.covers(t, t.hour() * 60 + t.minute());
+        let mut was = on(&now);
+        for m in 1..=8 * 24 * 60i64 {
+            let is = on(&(now.clone() + chrono::Duration::minutes(m)));
+            if is && !was {
+                return Some((m * 60 - i64::from(now.second())) as u64);
+            }
+            was = is;
+        }
+        None
+    }
+
     /// `weekday` Monday = 0, `minute` minutes since local midnight.
     pub fn is_active(&self, weekday: usize, minute: u16) -> bool {
         in_window(
@@ -924,5 +960,24 @@ mod tests {
         };
         assert!(n.is_active(1, 3 * 60));
         assert!(!n.is_active(1, 23 * 60));
+    }
+
+    #[test]
+    fn next_start_of_the_hours() {
+        use chrono::TimeZone;
+        // Wednesday 2026-12-30.
+        let at = |h, m, s| chrono::Utc.with_ymd_and_hms(2026, 12, 30, h, m, s).unwrap();
+        let mut s = Schedule::default(); // 22:00 -> 07:00 every day
+        assert_eq!(s.next_start(at(21, 0, 30)), Some(3570));
+        // Inside them: the ones of the day after.
+        assert_eq!(s.next_start(at(23, 0, 0)), Some(23 * 3600));
+        s.days = [true, false, false, false, false, false, false];
+        assert_eq!(s.next_start(at(22, 0, 0)), Some(5 * 86_400));
+        s.days = [false; 7];
+        assert_eq!(s.next_start(at(12, 0, 0)), None);
+        // The whole day, every day: they never start.
+        s.days = [true; 7];
+        s.end_minute = s.start_minute;
+        assert_eq!(s.next_start(at(12, 0, 0)), None);
     }
 }

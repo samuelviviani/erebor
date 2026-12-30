@@ -12,6 +12,7 @@ import { CoinIcon } from "./CoinIcon";
 import { KIND_ICON, tempTone, useIssue, watts } from "./fleet";
 import { feeLeft, useMinerPhase } from "./MinerStatus";
 import { firstStart, Stop, usePrepare, type Tour } from "./FirstStart";
+import { HibernateButton, HibernateCountdown, WakeButton } from "./Hibernate";
 import { LiveConfig } from "./LiveConfig";
 import { LevelPicker, PauseFor, RunButton, ShareSlider } from "./MiningControls";
 import { Outside } from "./Outside";
@@ -91,14 +92,25 @@ function Unreachable({ day: { row } }: { day: Day }) {
       setBusy(false);
     }
   };
+  const asleep = row.error === "hibernated";
+  const wakes = !!row.actions.wake?.supported && row.conn !== "unauthorized";
   return (
     <div className="space-y-3.5">
-      <p className="leading-relaxed text-danger" role="status">
-        {issue?.text ?? t(`fleet.conn.${row.conn}`)}
+      <p className={cx("leading-relaxed", asleep ? "text-muted" : "text-danger")} role="status">
+        {asleep ? t("err.hibernated") : (issue?.text ?? t(`fleet.conn.${row.conn}`))}
       </p>
-      <p className="leading-relaxed text-muted">
-        {t(row.conn === "unauthorized" ? "fleet.unauthorized.help" : "day.checkIt")}
-      </p>
+      {!(asleep && wakes) && (
+        <p className="leading-relaxed text-muted">
+          {t(
+            row.conn === "unauthorized"
+              ? "fleet.unauthorized.help"
+              : asleep
+                ? "hibernate.byHand"
+                : "day.checkIt",
+          )}
+        </p>
+      )}
+      {wakes && <WakeButton row={row} />}
       <button
         type="button"
         onClick={retry}
@@ -240,7 +252,20 @@ function Controls({ day }: { day: Day }) {
           {s.held && s.rulesOffSecs !== undefined && (
             <PauseFor now disabled={busy} onPick={(m) => run(() => api.mineNow(m))} />
           )}
+          {!fresh && !c.demoMode && (
+            <HibernateButton
+              name={row.name}
+              disabled={busy || s.hibernateInSecs != null}
+              run={run}
+            />
+          )}
         </div>
+        {s.hibernateInSecs != null && (
+          <HibernateCountdown
+            secs={s.hibernateInSecs}
+            onCancel={() => void run(api.cancelHibernate)}
+          />
+        )}
         {said && (
           <p
             role="status"

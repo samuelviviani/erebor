@@ -173,6 +173,8 @@ pub struct Snapshot {
     /// Its own alert thresholds (`AppConfig::alerts`).
     pub alerts: Option<crate::config::Alerts>,
     pub restart_in_secs: Option<u64>,
+    /// About to hibernate: seconds left, 0 while it is going off.
+    pub hibernate_in_secs: Option<u64>,
     pub job: Option<JobSummary>,
     /// Mining is on but waiting: "in_use", "app" or "unprofitable".
     pub held: Option<String>,
@@ -249,6 +251,7 @@ impl Snapshot {
             max_temp_c: Some(c.safety.max_temp_c),
             alerts: Some(c.alerts.clone()),
             restart_in_secs: s.restart_in_secs,
+            hibernate_in_secs: s.hibernate_in_secs,
             job: s.job.as_ref().map(|j| JobSummary {
                 kind: j.kind.into(),
                 progress: j.progress,
@@ -299,6 +302,8 @@ pub struct Telemetry {
     pub arch: String,
     pub agent_version: String,
     pub addresses: Vec<String>,
+    /// Its wired network card, to wake it from another computer; `null` on Wi-Fi.
+    pub mac: Option<String>,
     pub system_uptime_secs: Option<u64>,
     pub cpu_model: String,
     pub cpu_usage: Option<f32>,
@@ -340,14 +345,16 @@ pub fn telemetry(e: &crate::rpc::Shared) -> Telemetry {
 /// Telemetry plus the engine's current alerts, from one status build (agent streams).
 pub fn telemetry_and_alerts(e: &crate::rpc::Shared) -> (Telemetry, Vec<crate::engine::Alert>) {
     let hw = hardware_cached(e, false);
+    let mac = crate::hibernate::mac();
     let g = crate::engine::lock(e);
     let s = g.status();
-    let t = Telemetry::new(
+    let mut t = Telemetry::new(
         &s,
         g.config(),
         device(g.data_dir()).unwrap_or_default(),
         &hw,
     );
+    t.mac = mac.filter(|_| !s.demo);
     (t, s.alerts)
 }
 
@@ -380,6 +387,7 @@ impl Telemetry {
             arch: hw.arch.clone(),
             agent_version: env!("CARGO_PKG_VERSION").into(),
             addresses: primary_address().into_iter().collect(),
+            mac: None,
             system_uptime_secs: Some(crate::sys::System::uptime()).filter(|u| *u > 0),
             cpu_model: hw.cpu_brand.clone(),
             cpu_usage: Some(h.cpu_usage),

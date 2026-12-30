@@ -38,6 +38,8 @@ pub const LOCAL_ID: &str = "local";
 /// `error` of an agent that said goodbye (its app quit, the agent stopped, the computer
 /// shut down): offline on purpose, not a problem.
 pub const AGENT_LEFT: &str = "agent_left";
+/// `error` of an agent that went silent right after saying it was hibernating.
+pub const HIBERNATED: &str = "hibernated";
 /// How long a device that was answering may be silent before "offline" is reported.
 const OFFLINE_GRACE: i64 = 30;
 /// Devices anyone may use Erebor on for free (LICENSE.md, Additional Use Grant).
@@ -134,6 +136,9 @@ pub struct Actions {
     pub configure: Capability,
     pub remove: Capability,
     pub rename: Capability,
+    /// Wake-on-LAN, from this network.
+    #[serde(default)]
+    pub wake: Capability,
 }
 
 /// One device as every view shows it. Unknown values are `null`.
@@ -264,6 +269,8 @@ const MIGRATIONS: &[&str] = &[
      DROP TABLE device_tags;
      DROP TABLE profiles;
      DELETE FROM settings WHERE k = 'curtailed' OR k LIKE 'quiet:%';",
+    // Its wired network card, to wake it (`hibernate::wake`).
+    "ALTER TABLE devices ADD COLUMN mac TEXT;",
 ];
 
 fn open_db(path: &Path) -> rusqlite::Result<Connection> {

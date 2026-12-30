@@ -182,7 +182,17 @@ impl Fleet {
         e.updated = crate::now_unix();
     }
 
-    fn update_from_telemetry(&self, id: &str, t: Telemetry) {
+    pub(super) fn update_from_telemetry(&self, id: &str, t: Telemetry) {
+        let known = self
+            .live()
+            .get(id)
+            .and_then(|l| l.telemetry.as_ref()?.mac.clone());
+        if t.mac.is_some() && t.mac != known {
+            let _ = self.db().execute(
+                "UPDATE devices SET mac = ?2 WHERE id = ?1",
+                params![id, t.mac],
+            );
+        }
         self.set_live(id, |l| {
             l.conn = Conn::Online;
             l.seen = crate::now_unix();
@@ -243,12 +253,29 @@ impl Fleet {
         }
     }
 
-    /// An agent that doesn't answer; one that said goodbye stays so until it is back.
-    fn lost(&self, id: &str, e: &str) {
+    pub(super) fn mac(&self, id: &str) -> Option<String> {
+        self.db()
+            .query_row("SELECT mac FROM devices WHERE id = ?1", [id], |r| r.get(0))
+            .ok()
+            .flatten()
+    }
+
+    /// Wake a computer that is off, over this local network.
+    pub fn wake(&self, id: &str) -> Result<(), String> {
+        let d = self.device(id)?;
+        crate::hibernate::wake(&self.mac(&d.id).ok_or("wake_unknown")?)
+    }
+
+    /// An agent that doesn't answer; one that went off on purpose stays so until it is back.
+    pub(super) fn lost(&self, id: &str, e: &str) {
         self.set_live(id, |l| {
             l.conn = conn_for(e);
-            if l.error.as_deref() != Some(AGENT_LEFT) {
-                l.error = Some(e.into());
+            let hibernating = l
+                .telemetry
+                .as_ref()
+                .is_some_and(|t| t.snapshot.hibernate_in_secs.is_some());
+            if !on_purpose(l.error.as_deref()) {
+                l.error = Some(if hibernating { HIBERNATED } else { e }.into());
             }
         });
     }
@@ -377,6 +404,11 @@ impl Fleet {
             }
         }
     }
+}
+
+/// Off because somebody (or its schedule) wanted it: not a problem.
+pub(super) fn on_purpose(error: Option<&str>) -> bool {
+    matches!(error, Some(AGENT_LEFT | HIBERNATED))
 }
 
 fn conn_for(e: &str) -> Conn {

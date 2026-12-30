@@ -11,9 +11,11 @@ mod doctor;
 mod firewall;
 mod fleet;
 mod gpu;
+mod hibernate;
 mod mining;
 mod money;
 mod onboard;
+mod schedule;
 mod settings;
 mod sim;
 mod status;
@@ -159,6 +161,8 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
         Cmd::Service { state } => service(dir, state, json),
         Cmd::Power { level } => power(dir, level, json),
         Cmd::Gpu { cmd } => gpu::gpu(dir, cmd.unwrap_or(GpuCmd::Show), json),
+        Cmd::Schedule(a) => schedule::schedule(dir, a, json),
+        Cmd::Hibernate { cmd } => hibernate::hibernate(dir, cmd, json),
         Cmd::Pair => pair(dir, json),
         Cmd::Update => update(dir, json),
         Cmd::Stop(t) => mining(dir, MiningCmd::Stop(t), json),
@@ -261,6 +265,9 @@ fn run(cli: Cli, dir: &Path) -> Result<(), Fail> {
 /// Commands that change or watch the engine: Erebor starts in the background for them.
 /// Read-only ones (status, doctor, lists) never start anything.
 fn needs_engine(cmd: &Cmd) -> bool {
+    if let Cmd::Schedule(a) = cmd {
+        return a.changes();
+    }
     // Mining on other devices goes to their agents, not to this computer's engine.
     if let Cmd::Start(t) | Cmd::Restart(t) = cmd {
         return !t.is_set();
@@ -272,6 +279,7 @@ fn needs_engine(cmd: &Cmd) -> bool {
             | Cmd::Demo { .. }
             | Cmd::Miner { .. }
             | Cmd::Payout
+            | Cmd::Hibernate { cmd: None }
             | Cmd::Coins { .. }
             | Cmd::Gpu {
                 cmd: Some(GpuCmd::Limit { .. })

@@ -284,7 +284,7 @@ impl Fleet {
             if pc == Conn::Online
                 && r.conn != Conn::Online
                 && !settling
-                && r.error.as_deref() != Some(AGENT_LEFT)
+                && !super::live::on_purpose(r.error.as_deref())
             {
                 self.alert(&r.id, "warning", "device_offline", r.error.clone(), cd);
             }
@@ -395,8 +395,8 @@ pub(super) fn issue(r: &DeviceRow) -> Option<Issue> {
         })
     };
     if r.conn != Conn::Online {
-        // Turned off or closed on purpose (it said goodbye): nothing to look at.
-        if r.error.as_deref() == Some(AGENT_LEFT) {
+        // Turned off or closed on purpose (it said so): nothing to look at.
+        if super::live::on_purpose(r.error.as_deref()) {
             return None;
         }
         let code = if r.conn == Conn::Offline {

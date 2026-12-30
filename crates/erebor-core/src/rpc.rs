@@ -219,6 +219,23 @@ pub fn call(e: &Shared, cmd: &str, args: &Value) -> R {
                 .map(|_| Value::Null)
                 .map_err(err)
         }
+        // Outside the lock: it asks the system.
+        "hibernate_info" => {
+            let blocker = crate::hibernate::blocker();
+            let wired = crate::hibernate::mac().is_some();
+            let suspends = crate::hibernate::suspends();
+            ok(
+                json!({"blocker": blocker, "suspends": suspends, "wired": wired, "seesUse": lock(e).sees_use()}),
+            )
+        }
+        "allow_hibernate" => crate::hibernate::allow("pkexec")
+            .map(|_| Value::Null)
+            .map_err(err),
+        "hibernate_now" => lock(e).hibernate_now().map(|_| Value::Null).map_err(err),
+        "cancel_hibernate" => {
+            lock(e).cancel_hibernate();
+            Ok(Value::Null)
+        }
         "pause_mining" => lock(e).pause().map(|_| Value::Null).map_err(err),
         "resume_mining" => lock(e).resume().map(|_| Value::Null).map_err(err),
         "get_status" => ok(lock(e).status()),

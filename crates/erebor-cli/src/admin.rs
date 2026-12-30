@@ -39,6 +39,24 @@ pub(super) fn gpu_power(json: bool) -> bool {
     false
 }
 
+/// Let Erebor put this computer to sleep, asked if it isn't allowed yet. An error when it
+/// can't, or the permission wasn't given.
+pub(super) fn sleep(json: bool) -> Result<(), Fail> {
+    match erebor_core::hibernate::blocker() {
+        None => Ok(()),
+        Some("hibernate_needs_allow") if can_ask(json) => {
+            eprintln!(
+                "Sleeping and waking by itself needs the administrator. Allow Erebor to do it\n(only that) and it won't ask again."
+            );
+            if !onboard::confirm("Allow it now", true).unwrap_or(false) {
+                return Err("hibernate_needs_allow".to_string().into());
+            }
+            erebor_core::hibernate::allow("sudo").map_err(Fail::from)
+        }
+        Some(b) => Err(b.to_string().into()),
+    }
+}
+
 /// Let this user's services run before anyone logs in (Linux). `None`: not needed here.
 pub(super) fn linger(json: bool) -> Option<bool> {
     if !cfg!(target_os = "linux") {

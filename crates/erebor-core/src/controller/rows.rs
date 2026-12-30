@@ -61,6 +61,9 @@ impl Fleet {
                     issue: None,
                 };
                 let local = d.id == LOCAL_ID;
+                let wake = Capability::unless(
+                    (l.conn == Conn::Online || self.mac(&d.id).is_none()).then_some("wake_unknown"),
+                );
                 let (remove, rename) = (
                     Capability::unless(local.then_some("cannot_remove_local")),
                     Capability::unless(None),
@@ -123,6 +126,7 @@ impl Fleet {
                         configure: Capability::unless(offline),
                         remove,
                         rename,
+                        wake,
                     };
                 } else {
                     let off = Capability::unless(Some(match l.conn {
@@ -136,6 +140,7 @@ impl Fleet {
                         configure: off,
                         remove,
                         rename,
+                        wake,
                     };
                 }
                 // No energy cost known (no price set, or no power reading): the revenue,

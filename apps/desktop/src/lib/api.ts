@@ -118,6 +118,8 @@ export interface AppConfig {
     startMinute: number;
     endMinute: number;
     days: boolean[];
+    /** Outside these hours it hibernates. Older agents: missing. */
+    hibernate?: boolean;
   };
   benchmark: {
     hashrate: number;
@@ -385,8 +387,21 @@ export interface Status {
   resumeInSecs: number | null;
   /** "Mine now": seconds until the rules count again. Absent from older agents. */
   rulesOffSecs?: number | null;
+  /** About to hibernate: seconds left, 0 while it goes off. Absent from older agents. */
+  hibernateInSecs?: number | null;
   /** Installed miners an antivirus took away (quarantined or refused to run). */
   blocked: MinerKind[];
+}
+
+/** `blocker`: why it can't hibernate, as an error code. */
+export interface HibernateInfo {
+  blocker: string | null;
+  /** Linux without a swap for it: suspends to memory instead. */
+  suspends: boolean;
+  /** On a network cable: another computer can wake it. */
+  wired: boolean;
+  /** The system says when somebody uses it. */
+  seesUse: boolean;
 }
 
 export interface AntivirusInfo {
@@ -706,6 +721,11 @@ export const api = {
   prepareUpdate: () => engine<void>("prepare_update"),
   mineNow: (minutes: number) => engine<void>("mine_now", { minutes }),
   stopFor: (minutes: number) => engine<void>("stop_for", { minutes }),
+  hibernateInfo: () => engine<HibernateInfo>("hibernate_info"),
+  hibernateNow: () => engine<void>("hibernate_now"),
+  cancelHibernate: () => engine<void>("cancel_hibernate"),
+  /** Asks for an administrator, once. On the computer itself only. */
+  allowHibernate: () => call<void>("allow_hibernate"),
   testNotify: () => engine<void>("test_notify"),
   tunePower: async () => {
     if (target == null) await own.ensureGpuPower();
@@ -735,6 +755,8 @@ export interface DeviceActions {
   configure: Capability;
   remove: Capability;
   rename: Capability;
+  /** Wake-on-LAN. */
+  wake?: Capability;
 }
 
 export interface DeviceRow {
@@ -860,6 +882,7 @@ export const fleet = {
     call<unknown>("fleet_add_agent", { address, code, kind }),
   remove: (id: string) => call<void>("fleet_remove", { id }),
   rename: (id: string, name: string) => call<void>("fleet_rename", { id, name }),
+  wake: (id: string) => call<void>("fleet_wake", { id }),
   /** Look again at once for the computers that do not answer. */
   refresh: () => call<void>("fleet_refresh"),
   mining: (ids: string[], action: "start" | "stop" | "restart") =>

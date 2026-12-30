@@ -76,6 +76,24 @@ This is for the per-user service and the app. The system service above is harden
 `NoNewPrivileges`, so it can't use sudo at all: there, set the limit at boot with a root
 unit that runs `nvidia-smi -pl <watts>`.
 
+## Hibernation
+
+```bash
+erebor schedule 22:00-07:00 --sleep   # mines then, sleeps in between; asks your password once
+erebor sleep                          # now
+```
+
+It installs `/usr/local/libexec/erebor-hibernate` (it can only set the clock's alarm, arm
+Wake-on-LAN and hibernate) and `/etc/sudoers.d/zz-erebor-hibernate`; delete both to take the
+permission back. To hibernate, the system needs a swap on disk with room for
+the memory in use (zram doesn't count) and a place to resume from; Erebor never changes the
+swap. Without it, Erebor suspends to memory (S3, `deep` in `/sys/power/mem_sleep`): the fans
+stop, it draws a few watts, and a power cut loses what is open.
+Wake-on-LAN also needs `ethtool` and the option in the BIOS.
+
+As with the power limit, the hardened system service can't use it: only the per-user service
+and the app.
+
 ## Uninstall
 
 ```bash

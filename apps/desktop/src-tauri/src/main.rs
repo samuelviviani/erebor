@@ -279,7 +279,7 @@ fn main() {
             let backend = match Engine::new(dir.clone(), engine::default_factory()) {
                 Ok(engine) => {
                     // Also after an app update that interrupted mining.
-                    let start = engine.config().start_on_launch | engine.take_resume_after_update();
+                    let start = engine.starts_on_launch() | engine.take_resume_after_update();
                     let engine = Arc::new(Mutex::new(engine));
                     engine::spawn_loops(engine.clone());
                     if start {

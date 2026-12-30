@@ -1,4 +1,5 @@
 import { WeekHours } from "../components/ComputerFigures";
+import { HibernateItem } from "../components/Hibernate";
 import { useLiveConfig } from "../components/LiveConfig";
 import { DAYS, Group, Item, TimeRange, Toggles } from "../components/rows";
 import { Switch } from "../components/ui";
@@ -38,6 +39,7 @@ export default function Schedule() {
           <WeekHours c={c} className="h-32 w-full pt-2" />
         </div>
       )}
+      {s.enabled && <HibernateItem />}
     </Group>
   );
 }

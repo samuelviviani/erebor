@@ -17,6 +17,7 @@ impl Engine {
         self.live = self.monitor.live();
         self.refresh_mined();
         self.keep_reading();
+        self.sleep_tick();
 
         if let Some(at) = self.restart_at {
             if now >= at {
@@ -630,16 +631,12 @@ impl Engine {
         if !self.config.schedule.enabled {
             return;
         }
-        use chrono::{Datelike, Local, Timelike};
-        let now = Local::now();
-        let active = self.config.schedule.is_active(
-            now.weekday().num_days_from_monday() as usize,
-            (now.hour() * 60 + now.minute()) as u16,
-        );
-        if active {
+        if self.config.schedule.is_active_now() {
             if self.state == RunState::Stopped
                 && self.held.is_none()
                 && !self.schedule_suppressed
+                && self.sleep.sent.is_none()
+                && self.sleep.woke.is_none()
                 && self.restart_at.is_none()
                 && self.can_start().is_ok()
             {

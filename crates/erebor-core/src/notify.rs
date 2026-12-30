@@ -102,6 +102,14 @@ pub fn message(code: &str, detail: Option<&str>) -> Option<(String, String)> {
             "Scheduled mining didn't start",
             "Mining didn't start at the time you set. Open Erebor to see why.".into(),
         ),
+        "hibernating_soon" => (
+            "This computer goes to sleep in a minute",
+            "Its mining hours are over. Move the mouse or open Erebor to keep it on.".into(),
+        ),
+        "hibernate_failed" => (
+            "The computer didn't go to sleep",
+            "It stays on until its next mining hours. Open Erebor to see why.".into(),
+        ),
         // "0.00076 BTC · unMineable": the amount, and who holds it.
         "payout_reached" => (
             "Your next payout is ready",
@@ -275,9 +283,9 @@ pub fn month_summary(month: &str, earnings: &serde_json::Value, currency: &str) 
     Some(s)
 }
 
-/// Good news worth a notification although it is not a problem: a payout.
+/// Worth a notification although it is not a problem: a payout, the computer going off.
 pub fn is_news(code: &str) -> bool {
-    code.starts_with("payout_")
+    code.starts_with("payout_") || code == "hibernating_soon"
 }
 
 /// A Telegram bot or a webhook is set up.

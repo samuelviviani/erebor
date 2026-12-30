@@ -203,7 +203,7 @@ fn run_until(data_dir: PathBuf, tx: Sender<()>, rx: Receiver<()>) -> Result<(), 
     })?;
     // After a restart on a new version: pick up where mining was.
     let resume = std::fs::remove_file(data_dir.join(RESUME_FILE)).is_ok();
-    let start = engine.config().start_on_launch || resume;
+    let start = engine.starts_on_launch() || resume;
     let engine = Arc::new(Mutex::new(engine));
     engine::spawn_loops(engine.clone());
     let cfg = remote::RemoteConfig::load(&data_dir);

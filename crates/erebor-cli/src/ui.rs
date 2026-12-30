@@ -79,6 +79,10 @@ pub const MAIN: &[(&str, &str)] = &[
     ),
     ("coins", "What this computer can mine · coins set <ID|auto>"),
     ("power", "How hard to work: eco, balanced or max"),
+    (
+        "schedule",
+        "When to mine, and sleep in between: schedule 22:00-07:00 --sleep",
+    ),
     ("wallet", "Where your earnings are paid"),
     ("payout", "How far the next payout is"),
     (
@@ -121,6 +125,10 @@ pub const ADVANCED: &[(&str, &[(&str, &str)])] = &[
             (
                 "gpu",
                 "Graphics card power: gpu limit <WATTS|off>, gpu tune",
+            ),
+            (
+                "hibernate",
+                "Sleep now, work kept (also: erebor sleep): [allow|cancel]",
             ),
             ("logs", "What the engine has been doing (-f to follow)"),
             ("export", "Mining history as CSV"),

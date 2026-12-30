@@ -650,3 +650,37 @@ fn polling_another_computer_reuses_one_checked_connection() {
     f.remove(&d.id).unwrap();
     assert!(f.idle.lock().unwrap().is_empty());
 }
+
+#[test]
+fn a_hibernated_computer_is_not_a_problem_and_can_be_woken() {
+    let d = tempfile::tempdir().unwrap();
+    let f = controller(d.path());
+    let id = "agent:pc";
+    f.insert(&DeviceRec {
+        id: id.into(),
+        kind: DeviceKind::RemotePc,
+        name: "pc".into(),
+        address: "x".into(),
+        fingerprint: None,
+        added_at: 0,
+        last_seen: None,
+    })
+    .unwrap();
+    let row = || f.rows().into_iter().find(|r| r.id == id).unwrap();
+    assert!(!row().actions.wake.supported);
+    let mut t = crate::fleet::Telemetry {
+        mac: Some("a4:bb:6d:00:12:ff".into()),
+        ..Default::default()
+    };
+    f.update_from_telemetry(id, t.clone());
+    assert!(!row().actions.wake.supported, "it is on");
+    f.lost(id, "timeout");
+    assert_eq!(row().error.as_deref(), Some("timeout"));
+    assert!(row().actions.wake.supported);
+    t.snapshot.hibernate_in_secs = Some(0);
+    f.update_from_telemetry(id, t);
+    f.lost(id, "timeout");
+    f.lost(id, "unreachable");
+    assert_eq!(row().error.as_deref(), Some(HIBERNATED));
+    assert!(row().issue.is_none());
+}

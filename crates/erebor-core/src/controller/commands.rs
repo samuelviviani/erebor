@@ -63,6 +63,7 @@ pub fn call(f: &Fleet, cmd: &str, args: &Value) -> Result<Value, Value> {
             )
             .map(|d| json!(d)),
         "fleet_remove" => f.remove(&arg::<String>(args, "id")?).map(|_| Value::Null),
+        "fleet_wake" => f.wake(&arg::<String>(args, "id")?).map(|_| Value::Null),
         "fleet_rename" => f
             .rename(&arg::<String>(args, "id")?, &arg::<String>(args, "name")?)
             .map(|_| Value::Null),

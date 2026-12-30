@@ -57,7 +57,7 @@ fn valid_user(u: &str) -> bool {
         && c.all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '_' || x == '-')
 }
 
-fn user() -> Result<String, String> {
+pub(crate) fn user() -> Result<String, String> {
     let u = std::env::var("USER")
         .or_else(|_| std::env::var("LOGNAME"))
         .unwrap_or_default();

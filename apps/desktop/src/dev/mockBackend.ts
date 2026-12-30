@@ -65,6 +65,7 @@ function defaultConfig(): AppConfig {
       startMinute: 1320,
       endMinute: 420,
       days: [true, true, true, true, true, true, true],
+      hibernate: false,
     },
     benchmark: null,
     autoUpdateMiners: true,
@@ -374,11 +375,13 @@ export function installMockBackend(
       gpus: [{ hashrate: st.running ? 2.9e9 : null, expected: 3.1e9 }],
       idleSecs: 0,
       resumeInSecs: null,
+      hibernateInSecs: hibernateAt && Math.max(0, Math.ceil((hibernateAt - Date.now()) / 1000)),
       rulesOffSecs: null,
       blocked: st.blocked,
     };
   };
 
+  let hibernateAt: number | null = null;
   const stats = (range: number, end?: number): StatsReport => {
     const to = end ?? now();
     const series = Array.from({ length: 60 }, (_, i) => ({
@@ -706,6 +709,21 @@ export function installMockBackend(
         );
       case "gpu_power_needs_allow":
         return false;
+      // ?hibernate=<blocker>: why it can't.
+      case "hibernate_info":
+        return {
+          blocker: q.get("hibernate") || null,
+          suspends: q.has("suspends"),
+          wired: true,
+          seesUse: true,
+        };
+      case "hibernate_now":
+        hibernateAt = Date.now() + 10_000;
+        return null;
+      case "cancel_hibernate":
+        hibernateAt = null;
+        return null;
+      case "allow_hibernate":
       case "remeasure_coin":
       case "allow_gpu_power":
       case "prepare_update":

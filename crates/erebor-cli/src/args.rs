@@ -117,6 +117,16 @@ pub(crate) enum Cmd {
         #[command(subcommand)]
         cmd: Option<GpuCmd>,
     },
+    /// The hours it mines in; with --sleep the computer sleeps outside them and wakes by
+    /// itself: erebor schedule 22:00-07:00 --sleep
+    Schedule(schedule::ScheduleArgs),
+    /// Put this computer to sleep now, work kept: hibernates, or sleeps in memory where the
+    /// system can't. Mining goes on when it wakes.
+    #[command(visible_alias = "sleep")]
+    Hibernate {
+        #[command(subcommand)]
+        cmd: Option<HibernateCmd>,
+    },
     /// Miner programs (pinned releases, SHA-256 verified).
     Miner {
         #[command(subcommand)]
@@ -253,6 +263,15 @@ pub(crate) enum Kind {
 pub(crate) enum OnOff {
     On,
     Off,
+}
+
+#[derive(Subcommand, Debug)]
+pub(crate) enum HibernateCmd {
+    /// Keep it on: stops the countdown.
+    Cancel,
+    /// Let Erebor hibernate this computer and wake it: installs a root helper that can only
+    /// do that, and a sudoers rule for it (Linux, asks the administrator password once).
+    Allow,
 }
 
 #[derive(Subcommand, Debug)]
