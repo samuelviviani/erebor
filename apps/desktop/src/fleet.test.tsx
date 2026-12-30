@@ -238,7 +238,9 @@ test("notifications are one list in a panel: each can be deleted, or all after a
 
 test("what needs attention is every computer's, whichever is picked", async () => {
   useApp.setState({ hiddenNotes: { before: 0, ids: [] }, events: [] });
+  history.replaceState(null, "", "?offline");
   installMockBackend({ onboardingCompleted: true, demoMode: true }, { devices: "fleet" });
+  history.replaceState(null, "", "/");
   render(<App />);
   await list();
   const now = Math.floor(Date.now() / 1000);

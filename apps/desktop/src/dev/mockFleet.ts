@@ -77,14 +77,14 @@ function row(p: Partial<DeviceRow> & Pick<DeviceRow, "id" | "name" | "kind">): D
   };
 }
 
-// The site's screenshots (?demo): one PC with an RTX 4070 mining Pearl, managed from this one.
-// Hashrate and power as measured; revenue from WhatToMine on 23 Dec 2026. Redo when it ages.
+// The site's screenshots (?demo): one PC with an RTX 4090 mining Pearl, managed from this one; with
+// &fleet three more. Same figures as `SPECS` in mockEngines.ts (WhatToMine, 30 Dec 2026).
 const SITE_PC = {
   id: "agent:site",
-  hashrate: 126e12,
-  powerW: 180,
-  revenueDay: 1.43,
-  costDay: 0.86,
+  hashrate: 320e12,
+  powerW: 340,
+  revenueDay: 3.68,
+  costDay: 1.86,
 };
 
 export function mockFleet(withDevices: boolean | "site" | "fleet") {
@@ -127,7 +127,7 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
         simulated: false,
         address: "192.168.1.20:7420",
         mining: "mining",
-        hardware: "NVIDIA GeForce RTX 4070",
+        hardware: "NVIDIA GeForce RTX 4090",
         coin: "PRL",
         algo: "pearlhash",
         pool: "prl.kryptex.network:7048",
@@ -144,6 +144,9 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
       }),
     ];
     if (withDevices === "fleet") {
+      // `?asleep` and `?offline`: one of the four doesn't answer.
+      const query = new URLSearchParams(location.search);
+      const away = query.has("asleep") ? "hibernated" : query.has("offline") ? "unreachable" : null;
       const mac = devices.shift()!;
       devices.push(
         row({
@@ -151,16 +154,65 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
           name: "living-room",
           kind: "remote_pc",
           simulated: false,
-          hardware: "AMD Radeon RX 9070 XT",
+          hardware: "NVIDIA GeForce RTX 5080",
           coin: "PRL",
           algo: "pearlhash",
           powerW: 24,
           tempC: 44,
-          revenueDay: 1.71,
-          costDay: 1.1,
-          netDay: 0.61,
+          revenueDay: 2.41,
+          costDay: 1.09,
+          netDay: 1.32,
           energyPrice: 0.22,
         }),
+        row({
+          id: "agent:studio",
+          name: "studio",
+          kind: "remote_pc",
+          simulated: false,
+          mining: "mining",
+          hardware: "NVIDIA GeForce RTX 4080 Super",
+          coin: "PRL",
+          algo: "pearlhash",
+          hashrate: 200e12,
+          powerW: 210,
+          tempC: 60,
+          revenueDay: 2.3,
+          costDay: 1.15,
+          netDay: 1.15,
+          energyPrice: 0.22,
+        }),
+        away
+          ? row({
+              id: "agent:workshop",
+              name: "workshop",
+              kind: "remote_pc",
+              simulated: false,
+              conn: "offline",
+              hardware: "NVIDIA GeForce RTX 5070 Ti",
+              coin: "PRL",
+              algo: "pearlhash",
+              tempC: null,
+              powerW: null,
+              error: away,
+              lastSeen: Math.floor(Date.now() / 1000) - 9600,
+            })
+          : row({
+              id: "agent:workshop",
+              name: "workshop",
+              kind: "remote_pc",
+              simulated: false,
+              mining: "mining",
+              hardware: "NVIDIA GeForce RTX 5070 Ti",
+              coin: "PRL",
+              algo: "pearlhash",
+              hashrate: 175e12,
+              powerW: 180,
+              tempC: 58,
+              revenueDay: 2.01,
+              costDay: 0.98,
+              netDay: 1.03,
+              energyPrice: 0.22,
+            }),
         {
           ...mac,
           name: "This Mac",
@@ -177,20 +229,6 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
           netDay: 0.07,
           energyPrice: 0.22,
         },
-        row({
-          id: "agent:workshop",
-          name: "workshop",
-          kind: "remote_pc",
-          simulated: false,
-          conn: "offline",
-          hardware: "AMD Radeon RX 6800",
-          coin: "CFX",
-          algo: "octopus",
-          tempC: null,
-          powerW: null,
-          error: new URLSearchParams(location.search).has("asleep") ? "hibernated" : "unreachable",
-          lastSeen: Math.floor(Date.now() / 1000) - 9600,
-        }),
       );
       const at = (h: number) => Math.floor(Date.now() / 1000 - h * 3600);
       const old = (h: number, id: string, level: FleetEvent["level"], code: string) =>
@@ -205,7 +243,7 @@ export function mockFleet(withDevices: boolean | "site" | "fleet") {
         });
       old(1.2, "agent:living", "info", "command_start");
       old(1.9, "agent:living", "warning", "temperature_high");
-      old(2.7, "agent:workshop", "error", "device_offline");
+      if (away) old(2.7, "agent:workshop", "error", "device_offline");
       old(4.3, "agent:site", "info", "device_reconnected");
     }
   } else if (withDevices) {
