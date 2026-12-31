@@ -102,7 +102,7 @@ const info: AppInfo = {
   xmrigPinnedVersion: "6.27.0",
   xmrigPinnedAvailable: true,
   xmrigDonatePercent: 1,
-  srbminerPinnedVersion: "3.9.9",
+  srbminerPinnedVersion: "4.0.1",
   srbminerPinnedAvailable: true,
   lolminerPinnedVersion: "1.98a",
   lolminerPinnedAvailable: true,
@@ -614,7 +614,7 @@ export function installMockBackend(
           st.job = { ...st.job, progress: 1, done: true };
           const installed = {
             path: `/demo/${st.installing}`,
-            version: st.installing === "xmrig" ? "6.27.0" : "3.9.9",
+            version: st.installing === "xmrig" ? "6.27.0" : "4.0.1",
             sha256: "0".repeat(64),
             verified: true,
           };

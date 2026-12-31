@@ -28,7 +28,7 @@ export const en = {
   "mining.installed": "Miners",
   "mining.install": "Install verified {m}",
   "mining.install.tip":
-    "Downloads the pinned official release ({v}) from GitHub and verifies its SHA-256 hash before use.",
+    "Downloads the official release ({v}) from GitHub and verifies its SHA-256 hash before use.",
   "mining.install.unavailable": "No {m} build for this system: you can choose an executable.",
   "mining.select": "Select existing {m}",
   "mining.verified": "Verified (manifest hash)",
@@ -227,6 +227,8 @@ export const en = {
     "This computer only manages the others: it does not mine. Turn it on from Add a computer.",
   "err.wallet_missing": "Set where your earnings go (Payouts).",
   "err.miner_not_configured": "Install or select XMRig.",
+  "err.no_hashrate":
+    "The new miner version doesn't mine here: Erebor is going back to the previous one.",
   "err.miner_binary_changed":
     "The XMRig binary changed after verification: reinstall or reselect it.",
   "err.job_running": "Wait for the current operation to finish.",

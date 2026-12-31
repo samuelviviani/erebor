@@ -2597,3 +2597,31 @@ fn usage_counts_a_computer_once_and_sends_nothing_about_who() {
     e.config.demo_mode = true;
     assert!(e.usage_report(None, noon).is_none());
 }
+
+#[test]
+fn a_new_miner_release_that_keeps_crashing_gives_way_to_erebors_own() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, s) = engine(d.path(), false);
+    let crash = |e: &mut Engine| {
+        e.start(false).unwrap();
+        e.restart_attempts = MAX_AUTO_RESTARTS;
+        s.crash.store(true, Ordering::SeqCst);
+        e.tick();
+    };
+    e.config.miner.verified = true;
+    // Erebor's own version: nothing to go back to.
+    let kind = e.coin.miner;
+    let own = install::embedded(kind).version;
+    e.config.miner_for_mut(kind).version = Some(own);
+    crash(&mut e);
+    assert!(!e.start_after_install);
+    assert!(e.alerts.iter().any(|a| a.code == "restart_failed"));
+    // A newer one: refused for good, and mining starts again on the other.
+    e.alerts.clear();
+    e.config.miner_for_mut(kind).version = Some("99.0.0".into());
+    crash(&mut e);
+    assert!(e.start_after_install && e.market_due());
+    assert!(!e.alerts.iter().any(|a| a.code == "restart_failed"));
+    let saved = std::fs::read_to_string(d.path().join("miners/releases.json")).unwrap();
+    assert!(saved.contains("99.0.0"));
+}

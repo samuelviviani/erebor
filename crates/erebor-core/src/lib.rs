@@ -16,6 +16,7 @@ pub mod install;
 pub mod ipc;
 pub mod lolminer;
 pub mod miner;
+mod miner_releases;
 pub mod notify;
 pub mod payouts;
 pub mod pools;

@@ -83,7 +83,7 @@ Then it shows how far your next payout is.
 
 ### Trust built in.
 
-Every supported miner is downloaded from its official source and checked against a pinned SHA-256 hash before execution.
+Every supported miner is downloaded from its official source and checked against its published SHA-256 hash before execution. New stable releases are found and installed automatically.
 
 Your computer deserves software you can verify.
 

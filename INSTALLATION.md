@@ -42,7 +42,7 @@ To manage another of your computers from Erebor Desktop: [Linux](docs/AGENT-LINU
 
 ## Miners
 
-On first run Erebor downloads the pinned official release of each miner it needs from GitHub
+On first run Erebor downloads the official release of each miner it needs from GitHub
 and checks its SHA-256; in the advanced settings you can pick an existing binary instead
 (marked "not verified"). XMRig's huge pages and MSR mod may need administrator rights: Erebor
 doesn't ask for them and doesn't change the system.
@@ -66,9 +66,9 @@ local data" (or delete the data folder shown there). CLI: `erebor service off`, 
 
 ## Common errors
 
-| Message | Fix |
-|---|---|
-| "Install or select a miner" | Let the setup install it, or `erebor miner install <miner>` |
-| "The miner binary changed after verification" | Reinstall or select it again: the file was modified |
-| "Blocked by the antivirus" | Use the Antivirus card on the Dashboard (one click with Defender, steps for other antivirus) |
-| Pool unreachable | Check firewall, network or company proxy |
+| Message                                       | Fix                                                                                          |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| "Install or select a miner"                   | Let the setup install it, or `erebor miner install <miner>`                                  |
+| "The miner binary changed after verification" | Reinstall or select it again: the file was modified                                          |
+| "Blocked by the antivirus"                    | Use the Antivirus card on the Dashboard (one click with Defender, steps for other antivirus) |
+| Pool unreachable                              | Check firewall, network or company proxy                                                     |

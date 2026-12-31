@@ -1,14 +1,14 @@
 {
-  "version": "3.9.9",
-  "source": "https://github.com/doktor83/SRBMiner-Multi/releases/tag/3.9.9",
+  "version": "4.0.1",
+  "source": "https://github.com/doktor83/SRBMiner-Multi/releases/tag/4.0.1",
   "assets": {
     "linux-x86_64": {
-      "url": "https://github.com/doktor83/SRBMiner-Multi/releases/download/3.9.9/SRBMiner-Multi-3-9-9-Linux.tar.gz",
-      "sha256": "556c3dda1d901d454683521e2a6e2ae4df4f221bf274b15e7ed5dc402cda1ede"
+      "url": "https://github.com/doktor83/SRBMiner-Multi/releases/download/4.0.1/SRBMiner-Multi-4-0-1-Linux.tar.gz",
+      "sha256": "3bae50a8e12b322c0481a399f217c14b96672cceb57fad2086e871e7cc139822"
     },
     "windows-x86_64": {
-      "url": "https://github.com/doktor83/SRBMiner-Multi/releases/download/3.9.9/SRBMiner-Multi-3-9-9-win64.zip",
-      "sha256": "b0bb6e883e7c850c55753ba29cd989f7e3bcd243233d3232ad067440b3700b8e"
+      "url": "https://github.com/doktor83/SRBMiner-Multi/releases/download/4.0.1/SRBMiner-Multi-4-0-1-win64.zip",
+      "sha256": "254b01366b85bcf9a0249be802bbb451ec1ced194bd3dea53c596a672474b9f2"
     }
   }
 }

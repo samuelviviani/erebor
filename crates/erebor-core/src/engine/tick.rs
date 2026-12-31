@@ -77,6 +77,19 @@ impl Engine {
                 .stats
                 .as_ref()
                 .is_some_and(|s| !s.paused && s.current_hashrate().is_some_and(|h| h > 0.0));
+        self.hashed |= hashing;
+        let ran = self.session.map_or(Duration::ZERO, |s| s.2.elapsed());
+        let online = self.offline_since.is_none();
+        if !self.hashed && online && self.state == RunState::Running && ran >= NO_SPEED_AFTER {
+            // Runs, but its speed can't be read or it doesn't mine: a new release may have
+            // changed. Erebor's own version is left alone, waiting as it always did.
+            if self.refuse_miner() {
+                self.end_session("miner_updated");
+                self.state = RunState::Error;
+                self.error = Some("no_hashrate".into());
+                return;
+            }
+        }
         let eff = if hashing { dt } else { 0.0 };
         self.accumulate(eff);
 

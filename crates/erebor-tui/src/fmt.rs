@@ -156,6 +156,10 @@ pub fn explain(code: &str) -> (String, Option<&'static str>) {
             "the miner is not installed",
             Some("erebor miner install xmrig"),
         ),
+        "no_hashrate" => (
+            "the new miner version doesn't mine here: going back to the previous one",
+            None,
+        ),
         "miner_binary_changed" => (
             "the miner binary changed since it was installed",
             Some("reinstall it: erebor miner install"),

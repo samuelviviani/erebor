@@ -74,7 +74,7 @@ More: [CLI](CLI.md) · [Agent](AGENT.md) · [TUI](TUI.md)
   without Tauri. Split only when a second consumer needs part of it.
 - **No shared JS packages.** The app and the website share nothing. The TS types in
   `apps/desktop/src/lib/api.ts` mirror the serde structs (camelCase): change both together.
-- **Miners are child processes, installed at runtime** from a manifest pinned by SHA-256
+- **Miners are child processes, installed at runtime** from a manifest with a SHA-256 (built in, or a newer official release found by `miner_releases`)
   (`crates/erebor-core/*-manifest.json`, URLs limited to each project's GitHub releases).
   Erebor's packages never redistribute miner code. A binary the user picks by hand is
   marked "not verified" and never auto-updated.

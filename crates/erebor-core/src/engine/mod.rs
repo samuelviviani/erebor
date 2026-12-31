@@ -47,6 +47,10 @@ const PAYOUT_BLOCKERS: [&str; 3] = [
     "kryptex_or_btc_required",
     "own_wallet_required",
 ];
+/// How often the miners' new releases are looked for.
+const MINER_RELEASES_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// A miner that never reaches a speed in this time doesn't work.
+const NO_SPEED_AFTER: Duration = Duration::from_secs(600);
 /// Larger gaps (sleep, suspended process) are not counted as mining time.
 const MAX_TICK_GAP: f64 = 10.0;
 const SAMPLE_SECS: f64 = 10.0;
@@ -424,6 +428,8 @@ pub struct Engine {
     last_shares: (u64, u64),
     stats: Option<MinerStats>,
     api_failures: u32,
+    /// This run reached a speed.
+    hashed: bool,
     live: LiveHardware,
     market: Market,
     /// The last attempt to fetch it.
@@ -669,6 +675,7 @@ impl Engine {
             last_shares: (0, 0),
             stats: None,
             api_failures: 0,
+            hashed: false,
             live,
             market: Market::default(),
             market_at: None,

@@ -4,11 +4,11 @@ Erebor is source-available mining and infrastructure management software, publis
 
 ## Supported versions
 
-| Version | Security support |
-| --- | --- |
-| Latest stable release | Supported |
-| Previous releases | Not supported |
-| Development builds | Best effort; not recommended for production |
+| Version               | Security support                            |
+| --------------------- | ------------------------------------------- |
+| Latest stable release | Supported                                   |
+| Previous releases     | Not supported                               |
+| Development builds    | Best effort; not recommended for production |
 
 Please update to the latest stable release before testing where practical. Reports affecting older versions are welcome, particularly if the issue may also affect the current release.
 
@@ -50,7 +50,9 @@ The following describes the project's documented implementation and intended sec
 
 ### Miner integrity and execution
 
-- Supported miners (XMRig, SRBMiner-MULTI and lolMiner) are installed by default using manifests containing pinned SHA-256 hashes and download URLs restricted to the respective upstream projects' GitHub releases.
+- Supported miners (XMRig, SRBMiner-MULTI and lolMiner) are installed from the respective upstream projects' GitHub releases only; no other download URL is accepted. Erebor carries a manifest with a pinned version and SHA-256 hash of each.
+- Every 6 hours Erebor looks for newer stable releases of the same projects. One published at least 24 hours earlier replaces the pinned version after its file matches the SHA-256 digest GitHub publishes for it. This digest comes from the same place as the file: it does not protect against a compromised upstream account. "Update miners automatically" can be turned off in Advanced.
+- A newer release that keeps crashing or never reaches a speed is refused on that computer, and the pinned version is restored.
 - Manually selected binaries are marked as unverified. Miner hashes are checked again at startup.
 - Hash verification establishes integrity relative to the expected hash. Authenticity depends on the trustworthiness of the manifest and upstream release process.
 - Miner processes are launched without shell interpretation, using validated configuration fields and structured arguments.

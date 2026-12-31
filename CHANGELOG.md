@@ -7,6 +7,8 @@
 Erebor now tells the project how much is mined and on which cards, never by whom.
 
 - Erebor now sends the project anonymous usage counts, every 15 minutes while it runs: version, system, whether it is mining, the time mined per coin, and each graphics card's model with the speed, draw and temperature measured while it mines. No identifier of any kind, wallet, computer name or pool account goes with them, and what was mined before this version is not sent. Always on, except in the demo. The code is `crates/erebor-core/src/engine/usage.rs`.
+- SRBMiner 4.0.1: faster Pearl on AMD, more efficient on GeForce 50, faster Quantus, Qubitcoin and Decred, according to its authors.
+- New miner versions no longer wait for a new Erebor: it looks for them every 6 hours and installs a stable release a day after it comes out, checked against the SHA-256 published by GitHub. If it keeps crashing or never reaches a speed, Erebor goes back to its own version by itself. "Update miners automatically" still turns it off.
 - Fewer files in a release: one installer per system, and the terminal binaries that `install.sh` and the updates download. The separate `.sig` files, read only by `erebor` up to 0.1.5, are gone.
 
 ## [1.2.0] - 2026-12-30

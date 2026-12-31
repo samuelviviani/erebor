@@ -285,6 +285,7 @@ impl Engine {
         self.last_shares = (0, 0);
         self.stats = None;
         self.api_failures = 0;
+        self.hashed = false;
         self.hot_ticks = 0;
         self.restart_at = None;
         self.started_by_schedule = by_schedule;
@@ -601,7 +602,7 @@ impl Engine {
             self.restart_attempts += 1;
             self.restart_at =
                 Some(Instant::now() + Duration::from_secs(10 * self.restart_attempts as u64));
-        } else {
+        } else if !self.refuse_miner() {
             // Not coming back by itself: the one crash the person has to know about.
             self.alert(Level::Error, "restart_failed", Some(reason));
         }

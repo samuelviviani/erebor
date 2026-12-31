@@ -3,7 +3,7 @@
 
 use super::*;
 
-/// Miners Erebor installed that are older than the build pinned in this app version:
+/// Miners Erebor installed that aren't the build `install::manifest_for` names:
 /// update them in the background (or only announce it, when automatic updates are off).
 /// The new build goes to its own folder; a miner at work restarts on it (`use_installed`).
 /// Binaries the user picked by hand are never replaced.
@@ -17,7 +17,8 @@ pub(super) fn update_miners(engine: &Arc<Mutex<Engine>>) {
                 continue;
             }
             let key = format!("{}-{}", kind.dir_prefix(), pinned.version);
-            if !e.config.auto_update_miners {
+            // One refused here is replaced in any case: it doesn't mine.
+            if !e.config.auto_update_miners && !e.start_after_install {
                 if e.update_notified.insert(key) {
                     let what = format!("{} {}", kind.label(), pinned.version);
                     e.alert(Level::Info, "miner_update_available", Some(what));
@@ -32,7 +33,14 @@ pub(super) fn update_miners(engine: &Arc<Mutex<Engine>>) {
             Ok(inst) => {
                 let what = format!("{} {}", kind.label(), inst.version);
                 match e.use_installed(kind, inst) {
-                    Ok(()) => e.alert(Level::Info, "miner_updated", Some(what)),
+                    Ok(()) => {
+                        e.alert(Level::Info, "miner_updated", Some(what));
+                        if e.coin.miner == kind && std::mem::take(&mut e.start_after_install) {
+                            if let Err(err) = e.start(false) {
+                                e.alert(Level::Error, "restart_failed", Some(err));
+                            }
+                        }
+                    }
                     Err(err) => e.alert(Level::Warning, "miner_update_failed", Some(err)),
                 }
             }
@@ -47,7 +55,7 @@ pub(super) fn update_miners(engine: &Arc<Mutex<Engine>>) {
     }
 }
 
-/// Installed by Erebor, but not the build pinned in this app version.
+/// Installed by Erebor, but not the build to use now.
 fn outdated(e: &Engine, kind: MinerKind) -> bool {
     let pinned = install::manifest_for(kind);
     let m = e.config.miner_for(kind);
@@ -59,6 +67,24 @@ fn outdated(e: &Engine, kind: MinerKind) -> bool {
 }
 
 impl Engine {
+    /// A release newer than the one built into Erebor doesn't work here: never again, and the
+    /// built-in one is put back and started by `update_miners`. `false`: it wasn't one.
+    pub(super) fn refuse_miner(&mut self) -> bool {
+        let kind = self.coin.miner;
+        let m = self.config.miner_for(kind);
+        let Some(version) = m.version.clone().filter(|_| m.verified) else {
+            return false;
+        };
+        if self.config.demo_mode || version == install::embedded(kind).version {
+            return false;
+        }
+        crate::miner_releases::refuse(kind, &version, &self.data_dir.join("miners"));
+        self.restart_attempts = 0;
+        self.start_after_install = true;
+        self.market_at = None; // `update_miners` runs with the next market refresh: now
+        true
+    }
+
     /// Mine with a build just installed: from now on, restarting a miner of that kind that
     /// is at work (one that never stops would otherwise never be updated).
     pub(super) fn use_installed(
@@ -271,6 +297,9 @@ pub fn spawn_benchmark(engine: Arc<Mutex<Engine>>) -> Result<(), String> {
 /// anonymous usage counts.
 pub fn spawn_loops(engine: Arc<Mutex<Engine>>) {
     usage::spawn(engine.clone());
+    let miners_dir = lock(&engine).data_dir.join("miners");
+    crate::miner_releases::load(&miners_dir);
+    let looked = Mutex::new(None::<Instant>);
     let e2 = engine.clone();
     every(TICK, "tick", move || lock(&e2).tick());
     // Fetched outside the engine lock: a slow server never stalls the UI.
@@ -344,6 +373,11 @@ pub fn spawn_loops(engine: Arc<Mutex<Engine>>) {
                 if let Some(t) = t {
                     e.set_gpu_table(&t);
                 }
+            }
+            let mut at = crate::lock(&looked);
+            if at.is_none_or(|t| t.elapsed() >= MINER_RELEASES_EVERY) {
+                *at = Some(Instant::now());
+                crate::miner_releases::look(&miners_dir);
             }
             update_miners(&engine);
         }

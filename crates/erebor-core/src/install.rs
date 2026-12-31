@@ -9,10 +9,12 @@
 //!   pinned (`scripts/update-srbminer-manifest.mjs`).
 //! - `lolminer-manifest.json`: SHA-256 published by GitHub for each release asset, checked
 //!   on download (`scripts/update-github-manifest.mjs`).
+//!
+//! Newer releases than these are found by `miner_releases`.
 
 use crate::miner::MinerKind;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::Read;
@@ -27,13 +29,13 @@ fn official_prefix(kind: MinerKind) -> &'static str {
 }
 const MAX_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Asset {
     pub url: String,
     pub sha256: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {
     #[serde(skip, default = "default_kind")]
     pub kind: MinerKind,
@@ -50,7 +52,14 @@ pub fn manifest() -> Manifest {
     manifest_for(MinerKind::Xmrig)
 }
 
+/// The version to install: Erebor's own, or a newer release found since (`miner_releases`).
 pub fn manifest_for(kind: MinerKind) -> Manifest {
+    let own = embedded(kind);
+    crate::miner_releases::found(kind, &own).unwrap_or(own)
+}
+
+/// The manifest built into this Erebor.
+pub(crate) fn embedded(kind: MinerKind) -> Manifest {
     let raw = match kind {
         MinerKind::Xmrig => include_str!("../xmrig-manifest.json"),
         MinerKind::Srbminer => include_str!("../srbminer-manifest.json"),
@@ -66,6 +75,13 @@ pub fn platform_key() -> String {
 }
 
 impl Manifest {
+    /// "owner/name" on GitHub.
+    pub(crate) fn repo(&self) -> Option<&'static str> {
+        official_prefix(self.kind)
+            .strip_prefix("https://github.com/")?
+            .strip_suffix("/releases/download/")
+    }
+
     pub fn asset_for_platform(&self) -> Result<&Asset, String> {
         let a = self.assets.get(&platform_key()).ok_or_else(|| {
             format!(
