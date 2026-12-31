@@ -33,6 +33,7 @@ mod sleep;
 #[cfg(test)]
 mod tests;
 mod tick;
+mod usage;
 mod views;
 
 pub use discover::{look, Assumptions, Card, CoinMonth, Discovery, Known};

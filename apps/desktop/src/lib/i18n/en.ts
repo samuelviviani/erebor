@@ -164,7 +164,7 @@ export const en = {
   "settings.price": "Electricity price (per kWh)",
   "settings.currency": "Currency",
   "settings.privacy.desc":
-    "Erebor keeps configuration and statistics on this computer only. External services contacted: the pool (mining and public API with your public address), CoinGecko (XMR price), GitHub (only to install XMRig).",
+    "Your settings and statistics stay on this computer. Erebor sends the project anonymous usage counts, with no identifier: version, system, coin, time mined, and the graphics card's model, speed, draw and temperature. Details: samuelviviani.com/erebor/privacy.",
   "settings.licenses.desc":
     "Erebor is distributed under the Business Source License 1.1: free on up to 10 devices, each version becomes open source (GPLv3) four years after its release. XMRig is a separate GPLv3 project, downloaded from its official releases.",
 

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-31
+
+Erebor now tells the project how much is mined and on which cards, never by whom.
+
+- Erebor now sends the project anonymous usage counts, every 15 minutes while it runs: version, system, whether it is mining, the time mined per coin, and each graphics card's model with the speed, draw and temperature measured while it mines. No identifier of any kind, wallet, computer name or pool account goes with them, and what was mined before this version is not sent. Always on, except in the demo. The code is `crates/erebor-core/src/engine/usage.rs`.
+- Fewer files in a release: one installer per system, and the terminal binaries that `install.sh` and the updates download. The separate `.sig` files, read only by `erebor` up to 0.1.5, are gone.
+
 ## [1.2.0] - 2026-12-30
 
 Outside its mining hours a computer can now sleep, fans still, and wake by itself when they start.

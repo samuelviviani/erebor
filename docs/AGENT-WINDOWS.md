@@ -15,7 +15,7 @@ notepad install-agent.ps1            # read what it does
 powershell -ExecutionPolicy Bypass -File install-agent.ps1 [-Listen 100.64.0.5:7420] [-Version vX.Y.Z]
 ```
 
-It downloads the signed `erebor-windows-x86_64.exe` of the release (SHA-256 checked) into
+It downloads the signed `erebor-windows-x86_64` of the release (SHA-256 checked) into
 `C:\Program Files\Erebor` as `erebor.exe` and `erebor-agent.exe`, creates
 `C:\ProgramData\Erebor\agent` (only LOCAL SERVICE and Administrators), turns remote control
 on, adds firewall rules for TCP/UDP 7420 on private and domain networks only, and registers

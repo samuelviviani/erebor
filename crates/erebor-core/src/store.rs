@@ -101,6 +101,15 @@ pub struct CoinAmount {
     pub secs: f64,
 }
 
+/// Work on one coin: seconds for the user and for the project.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Mined {
+    pub coin: String,
+    pub secs: f64,
+    pub fee_secs: f64,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct HashStats {
@@ -247,6 +256,23 @@ impl Store {
                 amount: r.get(1)?,
                 secs: r.get(2)?,
                 confirmed: r.get(3)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// Effective work in `from..to`, per coin (`engine/usage.rs`).
+    pub fn mined(&self, from: i64, to: i64) -> rusqlite::Result<Vec<Mined>> {
+        let mut st = self.conn.prepare(
+            "SELECT coin, SUM(secs*(target='user')), SUM(secs*(target='project'))
+             FROM samples WHERE ts >= ?1 AND ts < ?2 AND hashrate > 0 AND secs > 0
+             GROUP BY coin ORDER BY coin",
+        )?;
+        let rows = st.query_map(params![from, to], |r| {
+            Ok(Mined {
+                coin: r.get(0)?,
+                secs: r.get(1)?,
+                fee_secs: r.get(2)?,
             })
         })?;
         rows.collect()

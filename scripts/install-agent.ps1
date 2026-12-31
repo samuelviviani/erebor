@@ -39,7 +39,7 @@ if ($Uninstall) {
 }
 
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "aarch64" } else { "x86_64" }
-$asset = "erebor-windows-$arch.exe"
+$asset = "erebor-windows-$arch"
 $base = if ($Version) { "https://github.com/$Repo/releases/download/$Version" } else { "https://github.com/$Repo/releases/latest/download" }
 $tmp = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("erebor-" + [guid]::NewGuid()))
 Write-Host "Downloading $asset"

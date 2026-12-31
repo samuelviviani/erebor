@@ -133,7 +133,7 @@ Already mining? Set your own wallet and pool for each coin, a backup pool, a cus
 Privacy and control are built into Erebor from the beginning.
 
 **Private by design.**  
-No account. No telemetry. No Erebor cloud. Your settings and statistics remain on your devices.
+No account. No Erebor cloud. Your settings and statistics remain on your devices. Erebor sends the project anonymous usage counts (version, system, coin, time mined, graphics card model with its speed, draw and temperature) with no identifier: [what exactly](https://samuelviviani.com/erebor/privacy).
 
 **Your earnings stay yours.**  
 Mining pools pay your public wallet address directly. Erebor never holds your funds or requires access to your private keys.

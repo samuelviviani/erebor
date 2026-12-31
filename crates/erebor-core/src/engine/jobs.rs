@@ -267,8 +267,10 @@ pub fn spawn_benchmark(engine: Arc<Mutex<Engine>>) -> Result<(), String> {
     Ok(())
 }
 
-/// Background loops: engine tick every TICK, market data when due, balances, tariffs.
+/// Background loops: engine tick every TICK, market data when due, balances, tariffs,
+/// anonymous usage counts.
 pub fn spawn_loops(engine: Arc<Mutex<Engine>>) {
+    usage::spawn(engine.clone());
     let e2 = engine.clone();
     every(TICK, "tick", move || lock(&e2).tick());
     // Fetched outside the engine lock: a slow server never stalls the UI.

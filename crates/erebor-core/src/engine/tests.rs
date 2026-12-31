@@ -2521,3 +2521,79 @@ fn the_hours_end_mining_that_was_started_before_or_by_hand() {
     e.tick();
     assert_eq!(e.state, RunState::Stopped);
 }
+
+#[test]
+fn usage_counts_a_computer_once_and_sends_nothing_about_who() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut e, _) = engine(d.path(), false);
+    let mine = |e: &Engine, ts: i64, target: Target| {
+        let s = Sample {
+            ts,
+            secs: 10.0,
+            hashrate: Some(1000.0),
+            target,
+            accepted: 0,
+            rejected: 0,
+            xmr_per_hash: None,
+            power_w: None,
+            power_measured: false,
+            temp_c: None,
+            coin: "PRL".into(),
+            btc_per_hash: Some(1e-12),
+            price_kwh: None,
+            dest: None,
+        };
+        e.store.insert_sample(&s).unwrap();
+    };
+    let noon = 1_798_718_400; // 2026-12-31 12:00 UTC
+    mine(&e, noon - 100, Target::User);
+    // The first one: what was mined before it stays here.
+    let (r, sent) = e.usage_report(None, noon).unwrap();
+    assert!(r.install && r.day && r.month && !r.mined_day && r.mined.is_empty());
+    assert!(e.usage_report(Some(&sent), noon + 899).is_none());
+    // Then only what is new, and no flag twice in a day.
+    mine(&e, noon + 10, Target::User);
+    mine(&e, noon + 20, Target::Project);
+    let (r, sent) = e.usage_report(Some(&sent), noon + 900).unwrap();
+    assert!(!r.install && !r.day && !r.month && r.mined_day);
+    assert_eq!((r.mined[0].secs, r.mined[0].fee_secs), (10.0, 10.0));
+    let json = serde_json::to_string(&r).unwrap();
+    let id = e.project_worker.clone();
+    for secret in [KRX, &id, &crate::rpc::hostname()] {
+        assert!(!json.contains(secret), "{json}");
+    }
+    let (r, sent) = e.usage_report(Some(&sent), noon + 1800).unwrap();
+    assert!(!r.mined_day && r.mined.is_empty());
+    // The next day (here also the next month) counts again; a clock set back still reports.
+    let (r, _) = e.usage_report(Some(&sent), noon + 86_400).unwrap();
+    assert!(!r.install && r.day && r.month);
+    assert!(e.usage_report(Some(&sent), noon - 86_400).is_some());
+    // A card says what it measured, once every reading is of the coin it mines.
+    e.live.gpus = vec![crate::hardware::GpuLive {
+        name: "GeForce RTX 4070".into(),
+        vendor: "NVIDIA".into(),
+        ..Default::default()
+    }];
+    for (hash, power) in [(Some(10e6), 100.0), (Some(20e6), 120.0), (None, 10.0)] {
+        e.keep_reading();
+        e.readings.back_mut().unwrap().gpus = vec![GpuSample {
+            util: None,
+            temp: None,
+            power: Some(power),
+            hash,
+        }];
+    }
+    e.state = RunState::Running;
+    e.coin = coins::find("PRL").unwrap();
+    e.coin_since = Some(Instant::now());
+    let card = |e: &Engine| e.usage_report(None, noon).unwrap().0.gpus[0].clone();
+    assert_eq!((card(&e).hashrate, card(&e).coin), (None, None));
+    e.coin_since = Instant::now().checked_sub(Duration::from_secs(300));
+    assert_eq!(
+        (card(&e).hashrate, card(&e).coin),
+        (Some(15e6), Some("PRL"))
+    );
+    assert_eq!((card(&e).watts, card(&e).temp), (Some(110.0), None));
+    e.config.demo_mode = true;
+    assert!(e.usage_report(None, noon).is_none());
+}
